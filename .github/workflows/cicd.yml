@@ -80,18 +80,18 @@ jobs:
           OWNER=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
           echo "tag=$TAG"                                                >> "$GITHUB_OUTPUT"
           echo "extra=$EXTRA"                                            >> "$GITHUB_OUTPUT"
-          echo "api_image=ghcr.io/$OWNER/orion-key-api:$TAG"            >> "$GITHUB_OUTPUT"
-          echo "web_image=ghcr.io/$OWNER/orion-key-web:$TAG"            >> "$GITHUB_OUTPUT"
+          echo "api_image=ghcr.io/$OWNER/forest-api:$TAG"            >> "$GITHUB_OUTPUT"
+          echo "web_image=ghcr.io/$OWNER/forest-web:$TAG"            >> "$GITHUB_OUTPUT"
           # 前端 build-push-action 支持多行 tags，用 heredoc 生成
           if [ -n "$EXTRA" ]; then
             {
               echo "web_tags<<EOF"
-              echo "ghcr.io/$OWNER/orion-key-web:$TAG"
-              echo "ghcr.io/$OWNER/orion-key-web:$EXTRA"
+              echo "ghcr.io/$OWNER/forest-web:$TAG"
+              echo "ghcr.io/$OWNER/forest-web:$EXTRA"
               echo "EOF"
             } >> "$GITHUB_OUTPUT"
           else
-            echo "web_tags=ghcr.io/$OWNER/orion-key-web:$TAG"           >> "$GITHUB_OUTPUT"
+            echo "web_tags=ghcr.io/$OWNER/forest-web:$TAG"           >> "$GITHUB_OUTPUT"
           fi
 
       # ── 后端镜像：Jib 构建（无需 Docker daemon，无需 Dockerfile）──
@@ -157,8 +157,8 @@ jobs:
           fi
           OWNER=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
           echo "tag=$TAG"                                                >> "$GITHUB_OUTPUT"
-          echo "api_image=ghcr.io/$OWNER/orion-key-api:$TAG"            >> "$GITHUB_OUTPUT"
-          echo "web_image=ghcr.io/$OWNER/orion-key-web:$TAG"            >> "$GITHUB_OUTPUT"
+          echo "api_image=ghcr.io/$OWNER/forest-api:$TAG"            >> "$GITHUB_OUTPUT"
+          echo "web_image=ghcr.io/$OWNER/forest-web:$TAG"            >> "$GITHUB_OUTPUT"
 
       - name: Login to GHCR
         run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
@@ -180,7 +180,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          DEPLOY_DIR="/opt/orion-key"
+          DEPLOY_DIR="/opt/forest"
 
           # ① 将 docker-compose.yml 复制到部署目录（每次部署自动同步最新配置）
           cp docker-compose.yml "$DEPLOY_DIR/docker-compose.yml"

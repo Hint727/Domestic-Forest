@@ -40,8 +40,8 @@ Automated Digital Goods Delivery Platform
 
 | | 地址 |
 |---|---|
-| 🛒 **前台** | <a href="https://www.orionkey-demo.com/" target="_blank" rel="noopener noreferrer">https://www.orionkey-demo.com/</a> |
-| 🛠️ **管理后台** | <a href="https://www.orionkey-demo.com/admin" target="_blank" rel="noopener noreferrer">https://www.orionkey-demo.com/admin</a> |
+| 🛒 **前台** | <a href="https://www.forest-demo.com/" target="_blank" rel="noopener noreferrer">https://www.forest-demo.com/</a> |
+| 🛠️ **管理后台** | <a href="https://www.forest-demo.com/admin" target="_blank" rel="noopener noreferrer">https://www.forest-demo.com/admin</a> |
 | 🔑 **管理员账号** | `admin` / `123456` |
 
 ---
@@ -91,7 +91,7 @@ Automated Digital Goods Delivery Platform
 > 基于 pnpm workspaces 的 Monorepo 架构，前后端统一管理。
 
 ```
-orion-key/
+forest/
 ├── apps/
 │   ├── web/                          # Next.js 前端
 │   │   ├── app/
@@ -106,7 +106,7 @@ orion-key/
 │   │
 │   └── api/                          # Spring Boot 后端
 │       └── src/main/
-│           ├── java/com/orionkey/
+│           ├── java/com/forest/
 │           │   ├── controller/       # REST 控制器（前台 + Admin）
 │           │   ├── entity/           # JPA 实体（16 张表）
 │           │   ├── repository/       # 数据访问层
@@ -149,8 +149,8 @@ orion-key/
 ```yaml
 spring:
   datasource:
-    url: ${DB_URL:jdbc:postgresql://localhost:5432/orion_key}
-    username: ${DB_USERNAME:orionkey}
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/forest}
+    username: ${DB_USERNAME:forest}
     password: ${DB_PASSWORD:your_password}
 ```
 
@@ -221,8 +221,8 @@ upload:
 
 镜像已发布至 GHCR 公开仓库，默认 `:latest` tag 跟随最新 release，无需登录即可匿名拉取：
 
-- `ghcr.io/rivenlau/orion-key-api:latest`
-- `ghcr.io/rivenlau/orion-key-web:latest`
+- `ghcr.io/rivenlau/forest-api:latest`
+- `ghcr.io/rivenlau/forest-web:latest`
 
 ```bash
 # 1. 准备 .env（变量含义见上方「配置」章节）
@@ -304,11 +304,11 @@ pnpm dev:web
 
 ## Star History
 
-<a href="https://star-history.com/#RivenLau/orion-key&Date">
+<a href="https://star-history.com/#RivenLau/forest&Date">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=RivenLau/orion-key&type=Date&theme=dark" />
-    <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=RivenLau/orion-key&type=Date" />
-    <img alt="Star History Chart" src="https://api.star-history.com/svg?repos=RivenLau/orion-key&type=Date" />
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=RivenLau/forest&type=Date&theme=dark" />
+    <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=RivenLau/forest&type=Date" />
+    <img alt="Star History Chart" src="https://api.star-history.com/svg?repos=RivenLau/forest&type=Date" />
   </picture>
 </a>
 

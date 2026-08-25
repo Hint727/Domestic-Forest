@@ -31,4 +31,4 @@ upload:
 
 logging:
   level:
-    com.orionkey: DEBUG
+    com.forest: DEBUG

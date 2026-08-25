@@ -11,10 +11,10 @@
         <relativePath/>
     </parent>
 
-    <groupId>com.orionkey</groupId>
-    <artifactId>orion-key</artifactId>
+    <groupId>com.forest</groupId>
+    <artifactId>forest</artifactId>
     <version>1.0.0-SNAPSHOT</version>
-    <name>orion-key</name>
+    <name>forest</name>
     <description>Forest - Secure Automated Digital Goods Delivery Platform</description>
 
     <properties>

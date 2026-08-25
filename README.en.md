@@ -40,8 +40,8 @@
 
 | | URL |
 |---|---|
-| 🛒 **Storefront** | <a href="https://www.orionkey-demo.com/" target="_blank" rel="noopener noreferrer">https://www.orionkey-demo.com/</a> |
-| 🛠️ **Admin Panel** | <a href="https://www.orionkey-demo.com/admin" target="_blank" rel="noopener noreferrer">https://www.orionkey-demo.com/admin</a> |
+| 🛒 **Storefront** | <a href="https://www.forest-demo.com/" target="_blank" rel="noopener noreferrer">https://www.forest-demo.com/</a> |
+| 🛠️ **Admin Panel** | <a href="https://www.forest-demo.com/admin" target="_blank" rel="noopener noreferrer">https://www.forest-demo.com/admin</a> |
 | 🔑 **Admin Credentials** | `admin` / `123456` |
 
 ---
@@ -91,7 +91,7 @@
 > pnpm workspaces monorepo — frontend and backend managed together.
 
 ```
-orion-key/
+forest/
 ├── apps/
 │   ├── web/                          # Next.js frontend
 │   │   ├── app/
@@ -106,7 +106,7 @@ orion-key/
 │   │
 │   └── api/                          # Spring Boot backend
 │       └── src/main/
-│           ├── java/com/orionkey/
+│           ├── java/com/forest/
 │           │   ├── controller/       # REST controllers (storefront + admin)
 │           │   ├── entity/           # JPA entities (16 tables)
 │           │   ├── repository/       # Data access layer
@@ -149,15 +149,15 @@ All settings support **environment variable overrides** (`${ENV_VAR:default}`). 
 ```yaml
 spring:
   datasource:
-    url: ${DB_URL:jdbc:postgresql://localhost:5432/orion_key}
-    username: ${DB_USERNAME:orionkey}
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/forest}
+    username: ${DB_USERNAME:forest}
     password: ${DB_PASSWORD:your_password}
 ```
 
 Tables are auto-created on first startup (`ddl-auto: update`). After startup, run the seed SQL once to insert admin account, site config, and payment channels:
 
 ```bash
-psql -U orionkey -d orion_key -f apps/api/src/main/resources/data.sql
+psql -U forest -d forest -f apps/api/src/main/resources/data.sql
 ```
 
 > The SQL uses `WHERE NOT EXISTS` guards — safe to run multiple times.
@@ -221,8 +221,8 @@ The repo ships `docker-compose.yml` orchestrating **api / web / bepusdt** contai
 
 Public images are published to GHCR; the `:latest` tag tracks the latest release and can be pulled anonymously:
 
-- `ghcr.io/rivenlau/orion-key-api:latest`
-- `ghcr.io/rivenlau/orion-key-web:latest`
+- `ghcr.io/rivenlau/forest-api:latest`
+- `ghcr.io/rivenlau/forest-web:latest`
 
 ```bash
 # 1. Prepare .env (see "Configuration" section above for variable meanings)
@@ -304,11 +304,11 @@ pnpm dev:web
 
 ## Star History
 
-<a href="https://star-history.com/#RivenLau/orion-key&Date">
+<a href="https://star-history.com/#RivenLau/forest&Date">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=RivenLau/orion-key&type=Date&theme=dark" />
-    <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=RivenLau/orion-key&type=Date" />
-    <img alt="Star History Chart" src="https://api.star-history.com/svg?repos=RivenLau/orion-key&type=Date" />
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=RivenLau/forest&type=Date&theme=dark" />
+    <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=RivenLau/forest&type=Date" />
+    <img alt="Star History Chart" src="https://api.star-history.com/svg?repos=RivenLau/forest&type=Date" />
   </picture>
 </a>
 

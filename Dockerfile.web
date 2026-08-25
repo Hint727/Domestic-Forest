@@ -51,9 +51,9 @@ RUN pnpm install --frozen-lockfile
 COPY apps/web/ ./apps/web/
 
 # 构建 Next.js 生产版本
-# --filter @orion-key/web: pnpm 工作区过滤器，只构建前端包
+# --filter @forest/web: pnpm 工作区过滤器，只构建前端包
 # 构建产物在 apps/web/.next/ 目录下
-RUN pnpm --filter @orion-key/web build
+RUN pnpm --filter @forest/web build
 
 
 # ── Stage 2: 运行阶段 ──

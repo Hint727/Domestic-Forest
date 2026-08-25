@@ -1,9 +1,9 @@
 {
-  "name": "orion-key",
+  "name": "forest",
   "private": true,
   "scripts": {
-    "dev:web": "pnpm --filter @orion-key/web dev",
-    "build:web": "pnpm --filter @orion-key/web build",
-    "lint:web": "pnpm --filter @orion-key/web lint"
+    "dev:web": "pnpm --filter @forest/web dev",
+    "build:web": "pnpm --filter @forest/web build",
+    "lint:web": "pnpm --filter @forest/web lint"
   }
 }

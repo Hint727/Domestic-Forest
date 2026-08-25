@@ -35,7 +35,7 @@ jdbc:postgresql://POOLER_HOST:5432/postgres?sslmode=require
 ## 2. 构建 API 镜像
 
 1. 将代码推送到 GitHub。
-2. GitHub → Actions → `Forest CI/CD`（旧仓库中可能仍显示 Orion 名称）。
+2. GitHub → Actions → `Forest CI/CD`（旧仓库中可能仍显示 Forest 名称）。
 3. Run workflow，`deploy` 保持关闭。
 4. 完成后在 GitHub Packages 中把 API package 可见性设为 Public，或在 Koyeb 配置
    GHCR 认证。
@@ -43,7 +43,7 @@ jdbc:postgresql://POOLER_HOST:5432/postgres?sslmode=require
 镜像地址格式：
 
 ```text
-ghcr.io/你的github用户名/orion-key-api:本次标签
+ghcr.io/你的github用户名/forest-api:本次标签
 ```
 
 ## 3. 创建 Koyeb API
