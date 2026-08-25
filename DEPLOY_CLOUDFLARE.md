@@ -3,7 +3,8 @@
 目标架构：`forest-web`（Next.js/OpenNext Worker）+ `forest-api`（Worker）+
 D1（业务数据）。不再依赖 Java 容器、Koyeb、Render、Supabase 或 R2 付费订阅。
 
-首次部署只需在 Cloudflare 创建 D1 数据库 `forest-db`，以及一个限定到当前账户的
+Cloudflare D1 数据库 `forest-db` 已创建并绑定，数据库 ID 为
+`70845ce6-9b7f-4e96-bd2f-e82e1fb544b6`。首次部署还需要一个限定到当前账户的
 Workers/D1 API Token。商品图片使用外部 HTTPS 地址；不要开通 R2 按量计费订阅。
 
 GitHub Actions Secrets：

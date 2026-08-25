@@ -9,7 +9,7 @@
   "d1_databases": [{
     "binding": "DB",
     "database_name": "forest-db",
-    "database_id": "REPLACE_AFTER_D1_CREATE",
+    "database_id": "70845ce6-9b7f-4e96-bd2f-e82e1fb544b6",
     "migrations_dir": "../../deploy/cloudflare/migrations"
   }],
   "vars": {
