@@ -1,0 +1,62 @@
+import type { Context } from "./types";
+import { body, decrypt, fail, id, iso, json, money, now, page, paginated } from "./utils";
+import { fulfillItem } from "./supplier";
+
+type Row = Record<string, any>;
+function canAccess(ctx: Context, order: Row) { return ctx.user?.role === "ADMIN" || (ctx.user && order.owner_id === ctx.user.id) || (!order.owner_id && order.session_hash === ctx.sessionToken); }
+function brief(o: Row) { return { id: o.id, order_no: o.order_no, total_amount: Number(o.fiat_amount), actual_amount: Number(o.fiat_amount), status: o.status, order_type: o.order_type, payment_method: o.payment_method, created_at: iso(o.created_at), usdt_tx_id: o.txid || undefined }; }
+async function detail(ctx: Context, o: Row) {
+  const rows = await ctx.env.DB.prepare("SELECT * FROM order_items WHERE order_id=? ORDER BY created_at").bind(o.id).all<Row>();
+  return { ...brief(o), email: o.email || "", points_deducted: 0, points_discount: 0, expires_at: iso(o.expires_at), paid_at: iso(o.paid_at), delivered_at: iso(o.delivered_at), items: (rows.results || []).map(i => ({ id: i.id, product_id: i.product_id, product_title: i.product_title, spec_name: i.spec_name, quantity: i.quantity, unit_price: Number(i.unit_price), subtotal: Number(i.unit_price) * i.quantity })) };
+}
+function payment(o: Row) { return { order_id: o.id, payment_url: "", expires_at: iso(o.expires_at), wallet_address: o.wallet_address, crypto_amount: o.crypto_amount, chain: o.payment_method }; }
+async function channel(ctx: Context, code: string) {
+  const row = await ctx.env.DB.prepare("SELECT * FROM payment_channels WHERE channel_code=? AND is_enabled=1 AND is_deleted=0").bind(code).first<Row>();
+  if (!row) return null; const config = JSON.parse(row.config_data || "{}"); return { row, config };
+}
+async function configNumber(ctx: Context, key: string, fallback: number) { const r = await ctx.env.DB.prepare("SELECT config_value FROM site_configs WHERE config_key=?").bind(key).first<Row>(); return Number(r?.config_value || fallback); }
+
+export async function createOrder(ctx: Context) {
+  const data = await body<Row>(ctx.request); const existing = data.idempotency_key ? await ctx.env.DB.prepare("SELECT * FROM orders WHERE idempotency_key=?").bind(String(data.idempotency_key)).first<Row>() : null;
+  if (existing) { if (!canAccess(ctx, existing)) return fail(10003, "无权访问该订单", 403); return json({ order: await detail(ctx, existing), payment: payment(existing) }); }
+  const quantity = Math.max(1, Math.floor(Number(data.quantity || 1))); const product = await ctx.env.DB.prepare("SELECT * FROM products WHERE id=? AND is_enabled=1 AND is_deleted=0").bind(String(data.product_id || "")).first<Row>();
+  if (!product) return fail(30001, "商品不存在", 404); if (quantity > 100) return fail(30004, "购买数量过大");
+  let unitPrice = Number(product.base_price), spec: Row | null = null;
+  if (data.spec_id) { spec = await ctx.env.DB.prepare("SELECT * FROM product_specs WHERE id=? AND product_id=? AND is_deleted=0 AND is_visible=1").bind(String(data.spec_id), product.id).first<Row>(); if (!spec) return fail(30003, "商品规格不存在"); unitPrice = Number(spec.price); }
+  if (Number(product.wholesale_enabled)) { const rule = await ctx.env.DB.prepare("SELECT unit_price FROM wholesale_rules WHERE product_id=? AND (spec_id=? OR spec_id IS NULL) AND min_quantity<=? ORDER BY min_quantity DESC LIMIT 1").bind(product.id, spec?.id || null, quantity).first<Row>(); if (rule) unitPrice = Number(rule.unit_price); }
+  const pay = await channel(ctx, String(data.payment_method || "")); if (!pay) return fail(50001, "支付渠道不可用");
+  const total = Number((unitPrice * quantity).toFixed(2)), rate = Number(pay.config.cny_per_usdt || ctx.env.CNY_PER_USDT || 7.2); if (!(rate > 0)) return fail(50001, "USDT 汇率配置错误");
+  const oid = id(), ts = now(), expires = ts + (await configNumber(ctx, "order_expire_minutes", 30)) * 60; const cryptoAmount = (total / rate).toFixed(6); const ownerId = ctx.user?.id || null; const sessionHash = ownerId ? null : ctx.sessionToken; const idem = String(data.idempotency_key || id());
+  const statements = [ctx.env.DB.prepare("INSERT INTO orders(id,order_no,idempotency_key,owner_id,session_hash,email,status,order_type,payment_method,wallet_address,crypto_amount,fiat_amount,expires_at,created_at,updated_at) VALUES(?,?,?,?,?,?,'PENDING','DIRECT',?,?,?,?,?,?,?)").bind(oid, `F${Date.now()}${Math.floor(Math.random()*900+100)}`, idem, ownerId, sessionHash, String(data.email || ""), String(data.payment_method), String(pay.config.wallet_address), cryptoAmount, money(total), expires, ts, ts), ctx.env.DB.prepare("INSERT INTO order_items(id,order_id,product_id,spec_id,product_title,spec_name,quantity,unit_price,created_at) VALUES(?,?,?,?,?,?,?,?,?)").bind(id(), oid, product.id, spec?.id || null, product.title, spec?.name || null, quantity, money(unitPrice), ts)];
+  if (product.delivery_type === "LOCAL") {
+    const inv = await ctx.env.DB.prepare("SELECT id FROM inventory WHERE product_id=? AND ((? IS NULL AND spec_id IS NULL) OR spec_id=?) AND status='AVAILABLE' LIMIT ?").bind(product.id, spec?.id || null, spec?.id || null, quantity).all<Row>();
+    if ((inv.results || []).length < quantity) return fail(30002, "库存不足", 409, { available: (inv.results || []).length });
+    for (const card of inv.results || []) statements.push(ctx.env.DB.prepare("UPDATE inventory SET status='RESERVED',order_id=? WHERE id=? AND status='AVAILABLE'").bind(oid, card.id));
+  }
+  await ctx.env.DB.batch(statements); const order = await ctx.env.DB.prepare("SELECT * FROM orders WHERE id=?").bind(oid).first<Row>(); return json({ order: await detail(ctx, order!), payment: payment(order!) }, 201);
+}
+
+export async function orderStatus(ctx: Context) {
+  const o = await ctx.env.DB.prepare("SELECT * FROM orders WHERE id=?").bind(ctx.params.id).first<Row>(); if (!o || !canAccess(ctx, o)) return fail(40001, "订单不存在", 404);
+  if (o.status === "PENDING" && o.expires_at <= now()) { await expire(ctx, o.id); o.status = "EXPIRED"; }
+  return json({ order_id: o.id, status: o.status, expires_at: iso(o.expires_at), remaining_seconds: Math.max(0, o.expires_at - now()), payment_url: "" });
+}
+export async function refreshStatus(ctx: Context) { const r = await orderStatus(ctx); if (!r.ok) return r; const wrapped = await r.json() as Row; return json({ status: wrapped.data.status }); }
+async function expire(ctx: Context, orderId: string) { await ctx.env.DB.batch([ctx.env.DB.prepare("UPDATE orders SET status='EXPIRED',updated_at=? WHERE id=? AND status='PENDING'").bind(now(), orderId), ctx.env.DB.prepare("UPDATE inventory SET status='AVAILABLE',order_id=NULL WHERE order_id=? AND status='RESERVED'").bind(orderId)]); }
+
+export async function queryOrders(ctx: Context) {
+  const data = await body<Row>(ctx.request); const ids = Array.isArray(data.order_ids) ? data.order_ids.slice(0, 20).map(String) : [];
+  if (!ids.length) return json([]); const placeholders = ids.map(() => "?").join(","); const rows = await ctx.env.DB.prepare(`SELECT * FROM orders WHERE id IN (${placeholders}) ORDER BY created_at DESC`).bind(...ids).all<Row>(); return json((rows.results || []).filter(o => canAccess(ctx, o)).map(brief));
+}
+export async function userOrders(ctx: Context) { if (!ctx.user) return fail(10002, "请先登录", 401); const p = page(ctx.url); const status = ctx.url.searchParams.get("status"); const params: unknown[] = [ctx.user.id]; let where = "owner_id=?"; if (status) { where += " AND status=?"; params.push(status); } const c = await ctx.env.DB.prepare(`SELECT COUNT(*) n FROM orders WHERE ${where}`).bind(...params).first<Row>(); const rows = await ctx.env.DB.prepare(`SELECT * FROM orders WHERE ${where} ORDER BY created_at DESC LIMIT ? OFFSET ?`).bind(...params, p.pageSize, p.offset).all<Row>(); return json(paginated((rows.results || []).map(brief), Number(c?.n || 0), p.page, p.pageSize)); }
+
+export async function deliver(ctx: Context) {
+  const data = await body<Row>(ctx.request); const ids = Array.isArray(data.order_ids) ? data.order_ids.slice(0, 20).map(String) : []; const results = [];
+  for (const oid of ids) { const o = await ctx.env.DB.prepare("SELECT * FROM orders WHERE id=?").bind(oid).first<Row>(); if (!o || !canAccess(ctx, o)) continue; if (!["PAID","DELIVERED"].includes(o.status)) { results.push({ order_id: oid, status: o.status, groups: [] }); continue; }
+    const items = await ctx.env.DB.prepare("SELECT * FROM order_items WHERE order_id=?").bind(oid).all<Row>(); const groups = []; let fulfilled = true;
+    for (const item of items.results || []) { const product = await ctx.env.DB.prepare("SELECT * FROM products WHERE id=?").bind(item.product_id).first<Row>(); if (o.status === "PAID" && product?.delivery_type === "API") { try { await fulfillItem(ctx.env, item, product); } catch { fulfilled = false; } } const cards = await ctx.env.DB.prepare("SELECT * FROM inventory WHERE order_id=? AND product_id=? AND status IN('RESERVED','SOLD') LIMIT ?").bind(oid, item.product_id, item.quantity).all<Row>(); const keys = []; for (const card of cards.results || []) keys.push(await decrypt(ctx.env.INVENTORY_SECRET, card.encrypted_content, card.content_iv)); if (keys.length < Number(item.quantity)) fulfilled = false; groups.push({ product_title: item.product_title, spec_name: item.spec_name, card_keys: keys }); }
+    if (o.status === "PAID" && fulfilled) await ctx.env.DB.batch([ctx.env.DB.prepare("UPDATE inventory SET status='SOLD',sold_at=? WHERE order_id=? AND status='RESERVED'").bind(now(), oid), ctx.env.DB.prepare("UPDATE orders SET status='DELIVERED',delivered_at=?,updated_at=? WHERE id=? AND status='PAID'").bind(now(), now(), oid)]); results.push({ order_id: oid, status: fulfilled ? "DELIVERED" : o.status, groups });
+  } return json(results);
+}
+
+export async function exportKeys(ctx: Context) { const o = await ctx.env.DB.prepare("SELECT * FROM orders WHERE id=?").bind(ctx.params.id).first<Row>(); if (!o || !canAccess(ctx, o) || o.status !== "DELIVERED") return fail(40003, "订单尚未交付"); const cards = await ctx.env.DB.prepare("SELECT encrypted_content,content_iv FROM inventory WHERE order_id=? AND status='SOLD'").bind(o.id).all<Row>(); const values = []; for (const c of cards.results || []) values.push(await decrypt(ctx.env.INVENTORY_SECRET, c.encrypted_content, c.content_iv)); return json(values.join("\n")); }

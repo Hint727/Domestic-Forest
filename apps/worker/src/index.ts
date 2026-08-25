@@ -1,0 +1,121 @@
+import type { AuthUser, Env } from "./types";
+import { Router } from "./router";
+import { cors, fail, id, json, now } from "./utils";
+import { guestSession, hashPassword, parseToken } from "./auth";
+import { captcha, categories, changePassword, currencies, getProfile, login, paymentChannels, productDetail, productList, register, siteConfig } from "./public";
+import { createOrder, deliver, exportKeys, orderStatus, queryOrders, refreshStatus, userOrders } from "./orders";
+import { submitTxid } from "./payment";
+import { batchInvalidate, createCategory, createProduct, createSpec, deleteCategory, deleteProduct, deleteSpec, getRules, importBatches, importCards, invalidateCard, listCards, listSpecs, serveUpload, setRules, stockSummary, updateCategory, updateProduct, updateSpec, uploadImage } from "./admin-catalog";
+import { adminOrder, adminOrders, approveTx, cardsByOrder, createPayment, dashboard, deletePayment, flagged, listPayments, logs, maintenance, markPaid, rejectTx, riskConfig, salesTrend, siteConfigs, toggleUser, txReviews, updateConfigs, updatePayment, updateRisk, users } from "./admin-system";
+import { addCart, createCartOrder, getCart, points, removeCart, repay, updateCart } from "./cart";
+import { retryFulfillment } from "./supplier";
+
+const router = new Router();
+router.on("GET", "/api/health", async () => json({ status: "ok", runtime: "cloudflare-workers" }));
+router.on("GET", "/api/auth/captcha", captcha);
+router.on("POST", "/api/auth/register", register);
+router.on("POST", "/api/auth/login", login);
+router.on("POST", "/api/auth/logout", async () => json(null));
+router.on("GET", "/api/user/profile", getProfile);
+router.on("PUT", "/api/user/password", changePassword);
+router.on("GET", "/api/categories", ctx => categories(ctx));
+router.on("GET", "/api/products", ctx => productList(ctx));
+router.on("GET", "/api/products/:id", ctx => productDetail(ctx));
+router.on("GET", "/api/site/config", siteConfig);
+router.on("GET", "/api/payment-channels", ctx => paymentChannels(ctx));
+router.on("GET", "/api/currencies", currencies);
+router.on("POST", "/api/orders", createOrder);
+router.on("GET", "/api/orders/:id/status", orderStatus);
+router.on("POST", "/api/orders/:id/refresh", refreshStatus);
+router.on("POST", "/api/orders/query", queryOrders);
+router.on("POST", "/api/orders/deliver", deliver);
+router.on("GET", "/api/orders/:id/export", exportKeys);
+router.on("POST", "/api/orders/:id/txid-verify", submitTxid);
+router.on("GET", "/api/user/orders", userOrders);
+router.on("GET", "/api/user/points", points);
+router.on("GET", "/api/cart", getCart);
+router.on("POST", "/api/cart/items", addCart);
+router.on("PUT", "/api/cart/items/:id", updateCart);
+router.on("DELETE", "/api/cart/items/:id", removeCart);
+router.on("POST", "/api/orders/from-cart", createCartOrder);
+router.on("POST", "/api/orders/:id/repay", repay);
+router.on("GET", "/api/admin/categories", ctx => categories(ctx, true));
+router.on("GET", "/api/admin/products", ctx => productList(ctx, true));
+router.on("GET", "/api/admin/products/:id", ctx => productDetail(ctx, true));
+router.on("GET", "/api/admin/payment-channels", ctx => paymentChannels(ctx, true));
+router.on("GET", "/api/admin/dashboard", dashboard);
+router.on("GET", "/api/admin/dashboard/sales-trend", salesTrend);
+router.on("GET", "/api/admin/orders", adminOrders);
+router.on("GET", "/api/admin/orders/:id", adminOrder);
+router.on("POST", "/api/admin/orders/:id/mark-paid", markPaid);
+router.on("GET", "/api/admin/users", users);
+router.on("POST", "/api/admin/users/:id/toggle", toggleUser);
+router.on("GET", "/api/admin/payment-channels", listPayments);
+router.on("POST", "/api/admin/payment-channels", createPayment);
+router.on("PUT", "/api/admin/payment-channels/:id", updatePayment);
+router.on("DELETE", "/api/admin/payment-channels/:id", deletePayment);
+router.on("GET", "/api/admin/site-config", siteConfigs);
+router.on("PUT", "/api/admin/site-config", updateConfigs);
+router.on("POST", "/api/admin/site-config/maintenance", maintenance);
+router.on("GET", "/api/admin/operation-logs", logs);
+router.on("GET", "/api/admin/risk-config", riskConfig);
+router.on("PUT", "/api/admin/risk-config", updateRisk);
+router.on("GET", "/api/admin/risk/flagged-orders", flagged);
+router.on("GET", "/api/admin/txid-reviews", txReviews);
+router.on("POST", "/api/admin/txid-reviews/:id/approve", approveTx);
+router.on("POST", "/api/admin/txid-reviews/:id/reject", rejectTx);
+router.on("POST", "/api/admin/categories", createCategory);
+router.on("PUT", "/api/admin/categories/:id", updateCategory);
+router.on("DELETE", "/api/admin/categories/:id", deleteCategory);
+router.on("POST", "/api/admin/products", createProduct);
+router.on("PUT", "/api/admin/products/:id", updateProduct);
+router.on("DELETE", "/api/admin/products/:id", deleteProduct);
+router.on("GET", "/api/admin/products/:id/specs", listSpecs);
+router.on("POST", "/api/admin/products/:id/specs", createSpec);
+router.on("PUT", "/api/admin/products/:id/specs/:specId", updateSpec);
+router.on("DELETE", "/api/admin/products/:id/specs/:specId", deleteSpec);
+router.on("GET", "/api/admin/products/:id/wholesale-rules", getRules);
+router.on("POST", "/api/admin/products/:id/wholesale-rules", setRules);
+router.on("POST", "/api/admin/card-keys/import", importCards);
+router.on("GET", "/api/admin/card-keys/list", listCards);
+router.on("GET", "/api/admin/card-keys/stock", stockSummary);
+router.on("GET", "/api/admin/card-keys/import-batches", importBatches);
+router.on("GET", "/api/admin/card-keys/by-order/:id", cardsByOrder);
+router.on("POST", "/api/admin/card-keys/:id/invalidate", invalidateCard);
+router.on("POST", "/api/admin/card-keys/batch-invalidate", batchInvalidate);
+router.on("POST", "/api/upload/image", uploadImage);
+router.on("GET", "/api/uploads/:key", serveUpload);
+
+let bootstrapped = false;
+async function bootstrap(env: Env) {
+  if (bootstrapped || !env.ADMIN_USERNAME || !env.ADMIN_EMAIL || !env.ADMIN_PASSWORD) return;
+  const existing = await env.DB.prepare("SELECT id FROM users WHERE role='ADMIN' LIMIT 1").first();
+  if (!existing) { const hp = await hashPassword(env.ADMIN_PASSWORD); const ts = now(); await env.DB.prepare("INSERT INTO users(id,username,email,password_hash,password_salt,role,created_at,updated_at) VALUES(?,?,?,?,?,'ADMIN',?,?)").bind(id(), env.ADMIN_USERNAME, env.ADMIN_EMAIL.toLowerCase(), hp.hash, hp.salt, ts, ts).run(); }
+  bootstrapped = true;
+}
+
+export default {
+  async fetch(request: Request, env: Env): Promise<Response> {
+    const headers = cors(env);
+    if (request.method === "OPTIONS") return new Response(null, { status: 204, headers });
+    try {
+      await bootstrap(env);
+      const url = new URL(request.url); const matched = router.match(request.method, url.pathname);
+      if (!matched) return withCors(fail(10004, "接口不存在", 404), headers);
+      const raw = request.headers.get("Authorization"); const token = raw?.startsWith("Bearer ") ? raw.slice(7) : null;
+      const user: AuthUser | null = await parseToken(env, token); const guest = await guestSession(request);
+      const response = await matched.handler({ env, request, url, params: matched.params, user, sessionToken: guest.hash });
+      if (guest.fresh) response.headers.set("X-Session-Token", guest.token);
+      return withCors(response, headers);
+    } catch (error) {
+      console.error(error); return withCors(fail(10006, error instanceof Error ? error.message : "服务器错误", 500), headers);
+    }
+  },
+  async scheduled(_controller: unknown, env: Env): Promise<void> {
+    const expired = await env.DB.prepare("SELECT id FROM orders WHERE status='PENDING' AND expires_at<=? LIMIT 100").bind(now()).all<{id:string}>();
+    for (const order of expired.results || []) await env.DB.batch([env.DB.prepare("UPDATE orders SET status='EXPIRED',updated_at=? WHERE id=? AND status='PENDING'").bind(now(), order.id), env.DB.prepare("UPDATE inventory SET status='AVAILABLE',order_id=NULL WHERE order_id=? AND status='RESERVED'").bind(order.id)]);
+    await retryFulfillment(env);
+  }
+};
+
+function withCors(response: Response, headers: HeadersInit) { const next = new Response(response.body, response); new Headers(headers).forEach((v, k) => next.headers.set(k, v)); return next; }

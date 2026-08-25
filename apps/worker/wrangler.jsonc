@@ -1,0 +1,23 @@
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "forest-api",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-08-25",
+  "compatibility_flags": ["nodejs_compat"],
+  "observability": { "enabled": true },
+  "triggers": { "crons": ["*/5 * * * *"] },
+  "d1_databases": [{
+    "binding": "DB",
+    "database_name": "forest-db",
+    "database_id": "REPLACE_AFTER_D1_CREATE",
+    "migrations_dir": "../../deploy/cloudflare/migrations"
+  }],
+  "r2_buckets": [{ "binding": "UPLOADS", "bucket_name": "forest-uploads" }],
+  "vars": {
+    "TRC20_WALLET_ADDRESS": "TJNUPCkn4feLgEmGWZMqfXdkj6Krqmdwb5",
+    "BEP20_WALLET_ADDRESS": "0x5ad73a46e1af2594b9af5bf6692d1327c0e3bafd",
+    "CNY_PER_USDT": "7.20",
+    "BSC_CONFIRMATIONS": "12",
+    "CORS_ALLOWED_ORIGIN": "http://localhost:3000"
+  }
+}

@@ -1,0 +1,87 @@
+import type { Context } from "./types";
+import { body, fail, id, iso, json, money, now, page, paginated } from "./utils";
+import { createToken, hashPassword, verifyPassword } from "./auth";
+
+type Row = Record<string, any>;
+const bool = (v: unknown) => Number(v) === 1;
+
+async function profile(ctx: Context, userId: string) {
+  const u = await ctx.env.DB.prepare("SELECT id,username,email,role,points,created_at FROM users WHERE id=? AND is_deleted=0").bind(userId).first<Row>();
+  return u ? { ...u, created_at: iso(u.created_at) } : null;
+}
+
+export async function captcha() { return json({ captcha_id: id(), captcha_image: "", captcha_required: false }); }
+
+export async function register(ctx: Context) {
+  const data = await body<Row>(ctx.request); const username = String(data.username || "").trim(); const email = String(data.email || "").trim().toLowerCase(); const password = String(data.password || "");
+  if (!/^[A-Za-z0-9_]{3,32}$/.test(username) || !email.includes("@") || password.length < 8) return fail(10001, "用户名、邮箱或密码格式不正确");
+  const exists = await ctx.env.DB.prepare("SELECT username,email FROM users WHERE username=? OR email=?").bind(username, email).first<Row>();
+  if (exists?.username === username) return fail(20001, "用户名已存在"); if (exists) return fail(20002, "邮箱已存在");
+  const uid = id(), ts = now(), hp = await hashPassword(password);
+  await ctx.env.DB.prepare("INSERT INTO users(id,username,email,password_hash,password_salt,role,created_at,updated_at) VALUES(?,?,?,?,?,'USER',?,?)").bind(uid, username, email, hp.hash, hp.salt, ts, ts).run();
+  const user = await profile(ctx, uid); const token = await createToken(ctx.env, { id: uid, username, role: "USER" }); return json({ token, user }, 201);
+}
+
+export async function login(ctx: Context) {
+  const data = await body<Row>(ctx.request); const account = String(data.account || "").trim(); const password = String(data.password || "");
+  const u = await ctx.env.DB.prepare("SELECT * FROM users WHERE (username=? OR email=?) AND is_deleted=0").bind(account, account.toLowerCase()).first<Row>();
+  if (!u || !(await verifyPassword(password, u.password_salt, u.password_hash))) return fail(20004, "账号或密码错误", 401);
+  const token = await createToken(ctx.env, { id: u.id, username: u.username, role: u.role }); return json({ token, user: await profile(ctx, u.id) });
+}
+
+export async function getProfile(ctx: Context) { if (!ctx.user) return fail(10002, "请先登录", 401); return json(await profile(ctx, ctx.user.id)); }
+export async function changePassword(ctx: Context) {
+  if (!ctx.user) return fail(10002, "请先登录", 401); const data = await body<Row>(ctx.request);
+  const u = await ctx.env.DB.prepare("SELECT password_hash,password_salt FROM users WHERE id=?").bind(ctx.user.id).first<Row>();
+  if (!u || !(await verifyPassword(String(data.old_password || ""), u.password_salt, u.password_hash))) return fail(20005, "原密码错误");
+  const next = String(data.new_password || ""); if (next.length < 8) return fail(10001, "新密码至少8位"); const hp = await hashPassword(next);
+  await ctx.env.DB.prepare("UPDATE users SET password_hash=?,password_salt=?,updated_at=? WHERE id=?").bind(hp.hash, hp.salt, now(), ctx.user.id).run(); return json(null);
+}
+
+export async function categories(ctx: Context, admin = false) {
+  if (admin && ctx.user?.role !== "ADMIN") return fail(10003, "无权访问", 403);
+  const rows = await ctx.env.DB.prepare("SELECT id,name,sort_order FROM categories WHERE is_deleted=0 ORDER BY sort_order,name").all<Row>(); return json(rows.results || []);
+}
+
+async function stock(ctx: Context, productId: string, specId?: string | null) {
+  const query = specId ? "SELECT COUNT(*) n FROM inventory WHERE product_id=? AND spec_id=? AND status='AVAILABLE'" : "SELECT COUNT(*) n FROM inventory WHERE product_id=? AND status='AVAILABLE'";
+  const r = await ctx.env.DB.prepare(query).bind(...(specId ? [productId, specId] : [productId])).first<Row>(); return Number(r?.n || 0);
+}
+
+async function productMap(ctx: Context, row: Row, detail = false, admin = false) {
+  const specs = await ctx.env.DB.prepare("SELECT * FROM product_specs WHERE product_id=? AND is_deleted=0 " + (admin ? "" : "AND is_visible=1 ") + "ORDER BY sort_order,name").bind(row.id).all<Row>();
+  const mappedSpecs = await Promise.all((specs.results || []).map(async s => ({ id: s.id, name: s.name, price: Number(s.price), stock_available: row.delivery_type === "API" ? 999999 : await stock(ctx, row.id, s.id), card_key_count: await stock(ctx, row.id, s.id), is_visible: bool(s.is_visible), sort_order: s.sort_order })));
+  const result: Row = { id: row.id, title: row.title, description: row.description, cover_url: row.cover_url, base_price: Number(row.base_price), currency: "CNY", category_id: row.category_id, category_name: row.category_name, stock_available: row.delivery_type === "API" ? 999999 : await stock(ctx, row.id), has_specs: mappedSpecs.length > 0, delivery_type: row.delivery_type, wholesale_enabled: bool(row.wholesale_enabled), is_enabled: bool(row.is_enabled), sort_order: row.sort_order, created_at: iso(row.created_at) };
+  if (admin) { result.supplier_code = row.supplier_code; result.external_product_id = row.external_product_id; result.low_stock_threshold = row.low_stock_threshold; result.updated_at = iso(row.updated_at); }
+  if (detail) { const rules = await ctx.env.DB.prepare("SELECT min_quantity,unit_price FROM wholesale_rules WHERE product_id=? ORDER BY min_quantity").bind(row.id).all<Row>(); result.detail_md = row.detail_md; result.specs = mappedSpecs; result.spec_enabled = mappedSpecs.length > 0; result.wholesale_rules = (rules.results || []).map(r => ({ min_quantity: r.min_quantity, unit_price: Number(r.unit_price) })); }
+  return result;
+}
+
+export async function productList(ctx: Context, admin = false) {
+  if (admin && ctx.user?.role !== "ADMIN") return fail(10003, "无权访问", 403); const p = page(ctx.url); const params: unknown[] = []; let where = "p.is_deleted=0";
+  if (!admin) where += " AND p.is_enabled=1"; const categoryId = ctx.url.searchParams.get("category_id"); const keyword = ctx.url.searchParams.get("keyword");
+  if (categoryId) { where += " AND p.category_id=?"; params.push(categoryId); } if (keyword) { where += " AND (p.title LIKE ? OR p.description LIKE ?)"; params.push(`%${keyword}%`, `%${keyword}%`); }
+  const enabled = ctx.url.searchParams.get("is_enabled"); if (admin && enabled !== null && enabled !== "") { where += " AND p.is_enabled=?"; params.push(Number(enabled)); }
+  const count = await ctx.env.DB.prepare(`SELECT COUNT(*) n FROM products p WHERE ${where}`).bind(...params).first<Row>();
+  const rows = await ctx.env.DB.prepare(`SELECT p.*,c.name category_name FROM products p LEFT JOIN categories c ON c.id=p.category_id WHERE ${where} ORDER BY p.sort_order,p.created_at DESC LIMIT ? OFFSET ?`).bind(...params, p.pageSize, p.offset).all<Row>();
+  const items = await Promise.all((rows.results || []).map(r => productMap(ctx, r, admin, admin))); return json(paginated(items, Number(count?.n || 0), p.page, p.pageSize));
+}
+
+export async function productDetail(ctx: Context, admin = false) {
+  if (admin && ctx.user?.role !== "ADMIN") return fail(10003, "无权访问", 403);
+  const row = await ctx.env.DB.prepare("SELECT p.*,c.name category_name FROM products p LEFT JOIN categories c ON c.id=p.category_id WHERE p.id=? AND p.is_deleted=0" + (admin ? "" : " AND p.is_enabled=1")).bind(ctx.params.id).first<Row>();
+  return row ? json(await productMap(ctx, row, true, admin)) : fail(30001, "商品不存在", 404);
+}
+
+export async function siteConfig(ctx: Context) {
+  const rows = await ctx.env.DB.prepare("SELECT config_key,config_value FROM site_configs").all<Row>(); const map: Row = {};
+  for (const row of rows.results || []) map[row.config_key] = row.config_value;
+  return json({ site_name: map.site_name || "Forest", site_slogan: map.site_slogan || "", site_description: map.site_description || "", logo_url: map.logo_url || "", favicon_url: map.favicon_url || "", announcement_enabled: map.announcement_enabled === "true", announcement: map.announcement || "", popup_enabled: map.popup_enabled === "true", popup_content: map.popup_content || "", contact_email: map.contact_email || "", contact_telegram: map.contact_telegram || "", contact_telegram_group: map.contact_telegram_group || "", points_enabled: map.points_enabled === "true", points_rate: Number(map.points_rate || 0), maintenance_enabled: map.maintenance_enabled === "true", maintenance_message: map.maintenance_message || "", footer_text: map.footer_text || "", github_url: map.github_url || "", custom_css: map.custom_css || "" });
+}
+
+export async function paymentChannels(ctx: Context, admin = false) {
+  if (admin && ctx.user?.role !== "ADMIN") return fail(10003, "无权访问", 403);
+  const rows = await ctx.env.DB.prepare("SELECT * FROM payment_channels WHERE is_deleted=0" + (admin ? "" : " AND is_enabled=1") + " ORDER BY sort_order").all<Row>();
+  return json((rows.results || []).map(r => ({ id: r.id, channel_code: r.channel_code, channel_name: r.channel_name, provider_type: r.provider_type, config_data: admin ? JSON.parse(r.config_data || "{}") : null, is_enabled: bool(r.is_enabled), sort_order: r.sort_order, created_at: iso(r.created_at) })));
+}
+export async function currencies() { return json([{ code: "CNY", name: "人民币", symbol: "¥" }, { code: "USDT", name: "USDT", symbol: "₮" }]); }
