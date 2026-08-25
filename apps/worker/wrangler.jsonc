@@ -12,7 +12,6 @@
     "database_id": "REPLACE_AFTER_D1_CREATE",
     "migrations_dir": "../../deploy/cloudflare/migrations"
   }],
-  "r2_buckets": [{ "binding": "UPLOADS", "bucket_name": "forest-uploads" }],
   "vars": {
     "TRC20_WALLET_ADDRESS": "TJNUPCkn4feLgEmGWZMqfXdkj6Krqmdwb5",
     "BEP20_WALLET_ADDRESS": "0x5ad73a46e1af2594b9af5bf6692d1327c0e3bafd",

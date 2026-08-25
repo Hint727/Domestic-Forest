@@ -6,7 +6,6 @@ export interface R2Bucket { put(key: string, value: ReadableStream | ArrayBuffer
 
 export interface Env {
   DB: D1Database;
-  UPLOADS: R2Bucket;
   JWT_SECRET: string;
   INVENTORY_SECRET: string;
   ADMIN_USERNAME?: string;

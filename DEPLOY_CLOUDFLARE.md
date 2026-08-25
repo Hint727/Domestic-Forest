@@ -1,10 +1,10 @@
 # Forest Cloudflare 零服务器部署
 
 目标架构：`forest-web`（Next.js/OpenNext Worker）+ `forest-api`（Worker）+
-D1（业务数据）+ R2（商品图片）。不再依赖 Java 容器、Koyeb、Render 或 Supabase。
+D1（业务数据）。不再依赖 Java 容器、Koyeb、Render、Supabase 或 R2 付费订阅。
 
-首次部署需要在 Cloudflare 创建 D1 数据库 `forest-db`、R2 Bucket
-`forest-uploads`，以及一个限定到当前账户的 Workers/D1/R2 API Token。
+首次部署只需在 Cloudflare 创建 D1 数据库 `forest-db`，以及一个限定到当前账户的
+Workers/D1 API Token。商品图片使用外部 HTTPS 地址；不要开通 R2 按量计费订阅。
 
 GitHub Actions Secrets：
 
