@@ -7,10 +7,14 @@ process.emitWarning = function (warning, ...args) {
 }
 
 /** @type {import('next').NextConfig} */
+const workspaceRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..")
+
 const nextConfig = {
   output: 'standalone',   // Docker 部署必须：生成独立运行的 server.js，不依赖完整 node_modules
+  // pnpm 的依赖实际位于工作区根目录；OpenNext 与 Turbopack 必须使用同一个根目录。
+  outputFileTracingRoot: workspaceRoot,
   turbopack: {
-    root: path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../.."),
+    root: workspaceRoot,
   },
   images: {
     unoptimized: true,
