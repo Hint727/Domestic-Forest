@@ -22,7 +22,6 @@ jobs:
       - name: Build and deploy OpenNext Worker
         working-directory: apps/web
         env:
-          NEXT_PUBLIC_API_BASE: ${{ vars.FOREST_API_URL }}/api
           BACKEND_URL: ${{ vars.FOREST_API_URL }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

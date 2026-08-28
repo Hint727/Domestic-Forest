@@ -3,7 +3,7 @@
 import { createContext, useContext, useState, useEffect, useCallback, useMemo, type ReactNode } from "react"
 import { type Locale, getDictionary, type TranslationKey } from "./i18n"
 import type { UserProfile, CartItem, SiteConfig } from "@/types"
-import { clearToken, clearSessionToken, cartApi, siteApi, currencyApi, withMockFallback } from "@/services/api"
+import { clearToken, clearSessionToken, cartApi, siteApi, currencyApi, userApi, withMockFallback } from "@/services/api"
 import { mockCartData, mockSiteConfig } from "./mock-data"
 import { initCurrencySymbols } from "./utils"
 
@@ -305,14 +305,18 @@ export function AppProviders({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const saved = localStorage.getItem("userProfile")
-    if (saved) {
-      try {
-        setUserState(JSON.parse(saved))
-      } catch (e) {
-        console.error("Failed to parse saved user profile:", e)
-      }
-    }
-    setAuthLoaded(true)
+    if (!saved) { setAuthLoaded(true); return }
+    let cancelled = false
+    userApi.getProfile().then((verified) => {
+      if (cancelled) return
+      setUserState(verified)
+      localStorage.setItem("userProfile", JSON.stringify(verified))
+    }).catch(() => {
+      if (cancelled) return
+      setUserState(null)
+      localStorage.removeItem("userProfile")
+    }).finally(() => { if (!cancelled) setAuthLoaded(true) })
+    return () => { cancelled = true }
   }, [])
 
   const setUser = useCallback((u: UserProfile | null) => {
@@ -353,14 +357,10 @@ export function AppProviders({ children }: { children: ReactNode }) {
     }
   }, [])
 
-  // Fetch cart on mount (if logged in or has session token)
+  // 同域代理用 HttpOnly Cookie 管理登录及游客会话；初始化后直接同步购物车。
   useEffect(() => {
-    const hasAuth = localStorage.getItem("auth_token")
-    const hasSession = localStorage.getItem("session_token")
-    if (hasAuth || hasSession) {
-      refreshCart()
-    }
-  }, [refreshCart, user])
+    if (authLoaded) refreshCart()
+  }, [authLoaded, refreshCart, user])
 
   const addItem = useCallback(async (data: { product_id: string; spec_id: string | null; quantity: number }) => {
     await withMockFallback(

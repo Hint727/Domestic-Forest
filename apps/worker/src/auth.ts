@@ -2,12 +2,13 @@ import type { AuthUser, Env } from "./types";
 import { base64ToBytes, bytesToBase64, hmac, id, now, sha256 } from "./utils";
 
 const encoder = new TextEncoder();
-export async function hashPassword(password: string, salt = bytesToBase64(crypto.getRandomValues(new Uint8Array(16)))) {
+export const PASSWORD_ITERATIONS = 600_000;
+export async function hashPassword(password: string, salt = bytesToBase64(crypto.getRandomValues(new Uint8Array(16))), iterations = PASSWORD_ITERATIONS) {
   const key = await crypto.subtle.importKey("raw", encoder.encode(password), "PBKDF2", false, ["deriveBits"]);
-  const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", salt: base64ToBytes(salt), iterations: 100_000, hash: "SHA-256" }, key, 256);
+  const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", salt: base64ToBytes(salt), iterations, hash: "SHA-256" }, key, 256);
   return { hash: bytesToBase64(new Uint8Array(bits)), salt };
 }
-export async function verifyPassword(password: string, salt: string, expected: string) { return (await hashPassword(password, salt)).hash === expected; }
+export async function verifyPassword(password: string, salt: string, expected: string, iterations = PASSWORD_ITERATIONS) { return (await hashPassword(password, salt, iterations)).hash === expected; }
 export async function createToken(env: Env, user: AuthUser): Promise<string> {
   const payload = bytesToBase64(encoder.encode(JSON.stringify({ ...user, exp: now() + 86400 }))).replaceAll("=", "");
   return `${payload}.${(await hmac(env.JWT_SECRET, payload)).replaceAll("=", "")}`;

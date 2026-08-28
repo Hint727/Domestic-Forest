@@ -56,6 +56,10 @@ export function formatAmount(amount: number, currency?: string): string {
   return amount.toFixed(digits).replace(/(\.\d*?[1-9])0+$|\.0+$/, "$1")
 }
 
+export function safeJsonLd(value: unknown): string {
+  return JSON.stringify(value).replace(/</g, "\\u003c").replace(/>/g, "\\u003e").replace(/&/g, "\\u0026")
+}
+
 export function detectPaymentDevice(): string {
   if (typeof window === 'undefined') return 'pc'
   const ua = navigator.userAgent.toLowerCase()

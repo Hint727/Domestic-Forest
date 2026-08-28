@@ -40,7 +40,7 @@ import type {
 // Config
 // ============================================================
 
-const API_BASE = process.env.NEXT_PUBLIC_API_BASE || "/api"
+const API_BASE = "/api"
 
 // ============================================================
 // Error
@@ -61,17 +61,14 @@ class ApiError extends Error {
 // Token management
 // ============================================================
 
-function getToken(): string | null {
-  if (typeof window === "undefined") return null
-  return localStorage.getItem("auth_token")
-}
-
-export function setToken(token: string) {
-  localStorage.setItem("auth_token", token)
+export function setToken(_token: string) {
+  // 登录令牌由同域代理写入 HttpOnly Cookie，JavaScript 不再持有令牌。
+  localStorage.removeItem("auth_token")
 }
 
 export function clearToken() {
   localStorage.removeItem("auth_token")
+  if (typeof window !== "undefined") void fetch("/api/auth/logout", { method: "POST", keepalive: true }).catch(() => undefined)
 }
 
 /**
@@ -98,12 +95,12 @@ function handleUnauthorized() {
 // ============================================================
 
 function getSessionToken(): string | null {
-  if (typeof window === "undefined") return null
-  return localStorage.getItem("session_token")
+  if (typeof window !== "undefined") localStorage.removeItem("session_token")
+  return null
 }
 
-function setSessionToken(token: string) {
-  localStorage.setItem("session_token", token)
+function setSessionToken(_token: string) {
+  localStorage.removeItem("session_token")
 }
 
 export function clearSessionToken() {
@@ -173,15 +170,11 @@ async function request<T>(
   path: string,
   options: RequestInit = {}
 ): Promise<T> {
-  const token = getToken()
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
     ...(options.headers as Record<string, string>),
   }
 
-  if (token) {
-    headers["Authorization"] = `Bearer ${token}`
-  }
   // 始终发送 session token（购物车等功能需要：JWT 无效/过期时作为身份回退）
   const sessionToken = getSessionToken()
   if (sessionToken) {
@@ -229,11 +222,7 @@ async function request<T>(
 }
 
 async function uploadRequest<T>(path: string, formData: FormData): Promise<T> {
-  const token = getToken()
   const headers: Record<string, string> = {}
-  if (token) {
-    headers["Authorization"] = `Bearer ${token}`
-  }
 
   const res = await fetch(`${API_BASE}${path}`, {
     method: "POST",

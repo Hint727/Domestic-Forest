@@ -1,0 +1,66 @@
+import { NextRequest, NextResponse } from "next/server"
+
+export const runtime = "nodejs"
+export const dynamic = "force-dynamic"
+
+const BACKEND_URL = process.env.BACKEND_URL || "http://localhost:8083"
+const TOKEN_COOKIE = "forest_auth"
+const SESSION_COOKIE = "forest_session"
+
+async function proxy(request: NextRequest, context: { params: Promise<{ path: string[] }> }) {
+  const method = request.method.toUpperCase()
+  const origin = request.headers.get("origin")
+  const fetchSite = request.headers.get("sec-fetch-site")
+  if (!["GET", "HEAD", "OPTIONS"].includes(method) && ((origin && origin !== request.nextUrl.origin) || fetchSite === "cross-site")) {
+    return NextResponse.json({ code: 10003, message: "请求来源不可信" }, { status: 403 })
+  }
+
+  const { path } = await context.params
+  const pathname = path.join("/")
+  const target = new URL(`/api/${pathname}${request.nextUrl.search}`, BACKEND_URL)
+  const headers = new Headers()
+  for (const name of ["content-type", "x-device-id", "x-turnstile-token"]) {
+    const value = request.headers.get(name)
+    if (value) headers.set(name, value)
+  }
+  const token = request.cookies.get(TOKEN_COOKIE)?.value
+  if (token) headers.set("authorization", `Bearer ${token}`)
+  const guestSession = request.cookies.get(SESSION_COOKIE)?.value
+  if (guestSession) headers.set("x-session-token", guestSession)
+
+  const upstream = await fetch(target, {
+    method,
+    headers,
+    body: ["GET", "HEAD"].includes(method) ? undefined : await request.arrayBuffer(),
+    cache: "no-store",
+    redirect: "manual",
+  })
+  const responseBody = await upstream.arrayBuffer()
+  let outgoingBody: BodyInit = responseBody
+  let loginToken: string | null = null
+
+  if ((pathname === "auth/login" || pathname === "auth/register") && upstream.ok) {
+    try {
+      const payload = JSON.parse(new TextDecoder().decode(responseBody))
+      loginToken = pathname === "auth/login" && typeof payload?.data?.token === "string" ? payload.data.token : null
+      if (payload?.data) payload.data.token = ""
+      outgoingBody = JSON.stringify(payload)
+    } catch { /* preserve upstream response */ }
+  }
+
+  const response = new NextResponse(outgoingBody, { status: upstream.status })
+  response.headers.set("content-type", upstream.headers.get("content-type") || "application/json; charset=utf-8")
+  response.headers.set("cache-control", "no-store")
+  const sessionToken = upstream.headers.get("x-session-token")
+  const secureCookie = request.nextUrl.protocol === "https:"
+  if (sessionToken) response.cookies.set(SESSION_COOKIE, sessionToken, { httpOnly: true, secure: secureCookie, sameSite: "lax", path: "/", maxAge: 2592000 })
+  if (loginToken) response.cookies.set(TOKEN_COOKIE, loginToken, { httpOnly: true, secure: secureCookie, sameSite: "lax", path: "/", maxAge: 86400 })
+  if (pathname === "auth/logout" || upstream.status === 401) response.cookies.set(TOKEN_COOKIE, "", { httpOnly: true, secure: secureCookie, sameSite: "lax", path: "/", maxAge: 0 })
+  return response
+}
+
+export const GET = proxy
+export const POST = proxy
+export const PUT = proxy
+export const DELETE = proxy
+export const OPTIONS = proxy

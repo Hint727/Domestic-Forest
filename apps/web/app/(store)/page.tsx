@@ -1,6 +1,7 @@
 import { getProducts, getCategories, getSiteConfig } from "@/services/api-server"
 import { HomeContent } from "./home-content"
 import type { Metadata } from "next"
+import { safeJsonLd } from "@/lib/utils"
 
 export async function generateMetadata(): Promise<Metadata> {
   try {
@@ -39,7 +40,7 @@ export default async function HomePage() {
     <>
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+        dangerouslySetInnerHTML={{ __html: safeJsonLd(jsonLd) }}
       />
       <HomeContent
         products={productsData.list}

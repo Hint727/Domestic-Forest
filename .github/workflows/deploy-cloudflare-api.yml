@@ -27,7 +27,8 @@ jobs:
         env:
           D1_DATABASE_ID: ${{ vars.CLOUDFLARE_D1_DATABASE_ID }}
           FOREST_WEB_URL: ${{ vars.FOREST_WEB_URL }}
-        run: jq --arg id "$D1_DATABASE_ID" --arg origin "${FOREST_WEB_URL:-https://placeholder.invalid}" '.d1_databases[0].database_id=$id | .vars.CORS_ALLOWED_ORIGIN=$origin' wrangler.jsonc > wrangler.ci.jsonc
+          TURNSTILE_SITE_KEY: ${{ vars.FOREST_TURNSTILE_SITE_KEY }}
+        run: jq --arg id "$D1_DATABASE_ID" --arg origin "${FOREST_WEB_URL:-https://placeholder.invalid}" --arg turnstile "$TURNSTILE_SITE_KEY" '.d1_databases[0].database_id=$id | .vars.CORS_ALLOWED_ORIGIN=$origin | .vars.TURNSTILE_SITE_KEY=$turnstile' wrangler.jsonc > wrangler.ci.jsonc
       - name: Apply D1 schema
         working-directory: apps/worker
         env:
@@ -50,8 +51,9 @@ jobs:
           ADMIN_USERNAME: ${{ secrets.FOREST_ADMIN_USERNAME }}
           ADMIN_EMAIL: ${{ secrets.FOREST_ADMIN_EMAIL }}
           ADMIN_PASSWORD: ${{ secrets.FOREST_ADMIN_PASSWORD }}
+          TURNSTILE_SECRET: ${{ secrets.FOREST_TURNSTILE_SECRET }}
         run: |
-          jq -n --arg jwt "$JWT_SECRET" --arg inventory "$INVENTORY_SECRET" --arg username "$ADMIN_USERNAME" --arg email "$ADMIN_EMAIL" --arg password "$ADMIN_PASSWORD" '{JWT_SECRET:$jwt,INVENTORY_SECRET:$inventory,ADMIN_USERNAME:$username,ADMIN_EMAIL:$email,ADMIN_PASSWORD:$password}' | pnpm wrangler secret bulk --config wrangler.ci.jsonc
+          jq -n --arg jwt "$JWT_SECRET" --arg inventory "$INVENTORY_SECRET" --arg username "$ADMIN_USERNAME" --arg email "$ADMIN_EMAIL" --arg password "$ADMIN_PASSWORD" --arg turnstile "$TURNSTILE_SECRET" '{JWT_SECRET:$jwt,INVENTORY_SECRET:$inventory,ADMIN_USERNAME:$username,ADMIN_EMAIL:$email,ADMIN_PASSWORD:$password,TURNSTILE_SECRET:$turnstile}' | pnpm wrangler secret bulk --config wrangler.ci.jsonc
       - name: Deploy API Worker
         working-directory: apps/worker
         env:

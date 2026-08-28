@@ -6,6 +6,7 @@ import { ProductBreadcrumb } from "./product-breadcrumb"
 import { ProductDescription } from "./product-description"
 import { ScrollToTop } from "./scroll-to-top"
 import type { Metadata } from "next"
+import { safeJsonLd } from "@/lib/utils"
 import type { PaymentChannelItem } from "@/types"
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
@@ -80,11 +81,11 @@ export default async function ProductDetailPage({ params }: { params: Promise<{ 
     <div className="flex flex-col gap-4">
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+        dangerouslySetInnerHTML={{ __html: safeJsonLd(jsonLd) }}
       />
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbLd) }}
+        dangerouslySetInnerHTML={{ __html: safeJsonLd(breadcrumbLd) }}
       />
 
       {/* Breadcrumb */}

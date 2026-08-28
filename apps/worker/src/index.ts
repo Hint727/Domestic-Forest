@@ -1,7 +1,7 @@
 import type { AuthUser, Env } from "./types";
 import { Router } from "./router";
 import { cors, fail, id, json, now } from "./utils";
-import { guestSession, hashPassword, parseToken } from "./auth";
+import { guestSession, hashPassword, PASSWORD_ITERATIONS, parseToken } from "./auth";
 import { captcha, categories, changePassword, currencies, getProfile, login, paymentChannels, productDetail, productList, register, siteConfig } from "./public";
 import { createOrder, deliver, exportKeys, orderStatus, queryOrders, refreshStatus, userOrders } from "./orders";
 import { submitTxid } from "./payment";
@@ -87,10 +87,13 @@ router.on("POST", "/api/upload/image", uploadImage);
 router.on("GET", "/api/uploads/:key", serveUpload);
 
 let bootstrapped = false;
+function validSecrets(env: Env) {
+  return typeof env.JWT_SECRET === "string" && env.JWT_SECRET.length >= 48 && typeof env.INVENTORY_SECRET === "string" && env.INVENTORY_SECRET.length >= 32 && env.JWT_SECRET !== env.INVENTORY_SECRET;
+}
 async function bootstrap(env: Env) {
   if (bootstrapped || !env.ADMIN_USERNAME || !env.ADMIN_EMAIL || !env.ADMIN_PASSWORD) return;
   const existing = await env.DB.prepare("SELECT id FROM users WHERE role='ADMIN' LIMIT 1").first();
-  if (!existing) { const hp = await hashPassword(env.ADMIN_PASSWORD); const ts = now(); await env.DB.prepare("INSERT INTO users(id,username,email,password_hash,password_salt,role,created_at,updated_at) VALUES(?,?,?,?,?,'ADMIN',?,?)").bind(id(), env.ADMIN_USERNAME, env.ADMIN_EMAIL.toLowerCase(), hp.hash, hp.salt, ts, ts).run(); }
+  if (!existing) { const hp = await hashPassword(env.ADMIN_PASSWORD); const ts = now(); await env.DB.prepare("INSERT INTO users(id,username,email,password_hash,password_salt,password_iterations,role,created_at,updated_at) VALUES(?,?,?,?,?,?,'ADMIN',?,?)").bind(id(), env.ADMIN_USERNAME, env.ADMIN_EMAIL.toLowerCase(), hp.hash, hp.salt, PASSWORD_ITERATIONS, ts, ts).run(); }
   bootstrapped = true;
 }
 
@@ -98,6 +101,7 @@ export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const headers = cors(env);
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers });
+    if (!validSecrets(env)) { console.error("Forest security secrets are missing, too short, or identical"); return withCors(fail(10010, "服务安全配置错误", 503), headers); }
     try {
       await bootstrap(env);
       const url = new URL(request.url); const matched = router.match(request.method, url.pathname);
@@ -110,12 +114,13 @@ export default {
       if (guest.fresh) response.headers.set("X-Session-Token", guest.token);
       return withCors(response, headers);
     } catch (error) {
-      console.error(error); return withCors(fail(10006, error instanceof Error ? error.message : "服务器错误", 500), headers);
+      const incidentId = id(); console.error("Unhandled Forest API error", incidentId, error); return withCors(fail(10006, "服务器内部错误", 500, { incident_id: incidentId }), headers);
     }
   },
   async scheduled(_controller: unknown, env: Env): Promise<void> {
     const expired = await env.DB.prepare("SELECT id FROM orders WHERE status='PENDING' AND expires_at<=? LIMIT 100").bind(now()).all<{id:string}>();
-    for (const order of expired.results || []) await env.DB.batch([env.DB.prepare("UPDATE orders SET status='EXPIRED',updated_at=? WHERE id=? AND status='PENDING'").bind(now(), order.id), env.DB.prepare("UPDATE inventory SET status='AVAILABLE',order_id=NULL WHERE order_id=? AND status='RESERVED'").bind(order.id)]);
+    for (const order of expired.results || []) await env.DB.batch([env.DB.prepare("UPDATE orders SET status='EXPIRED',updated_at=? WHERE id=? AND status='PENDING'").bind(now(), order.id), env.DB.prepare("UPDATE inventory SET status='AVAILABLE',order_id=NULL,reserved_at=NULL WHERE order_id=? AND status='RESERVED'").bind(order.id)]);
+    await env.DB.prepare("UPDATE inventory SET status='AVAILABLE',order_id=NULL,reserved_at=NULL WHERE status='RESERVED' AND reserved_at<? AND NOT EXISTS(SELECT 1 FROM orders o WHERE o.id=inventory.order_id)").bind(now()-300).run();
     await env.DB.prepare("DELETE FROM request_limits WHERE updated_at<?").bind(now() - 172800).run();
     await retryFulfillment(env);
   }

@@ -64,13 +64,12 @@ export async function createCartOrder(ctx: Context) {
   for (const row of pricedItems) {
     statements.push(ctx.env.DB.prepare("INSERT INTO order_items(id,order_id,product_id,spec_id,product_title,spec_name,quantity,unit_price,currency,created_at) VALUES(?,?,?,?,?,?,?,?,?,?)").bind(id(), oid, row.product_id, row.spec_id, row.title, row.spec_name, row.quantity, decimal(row.unit_price), currency, ts));
     if (row.delivery_type === "LOCAL") {
-      const cards = await ctx.env.DB.prepare("SELECT id FROM inventory WHERE product_id=? AND ((? IS NULL AND spec_id IS NULL) OR spec_id=?) AND status='AVAILABLE' LIMIT ?").bind(row.product_id, row.spec_id, row.spec_id, Number(row.quantity)).all<Row>();
-      if ((cards.results || []).length < Number(row.quantity)) return fail(30002, `${row.title} 库存不足`, 409);
-      for (const card of cards.results || []) statements.push(ctx.env.DB.prepare("UPDATE inventory SET status='RESERVED',order_id=? WHERE id=? AND status='AVAILABLE'").bind(oid, card.id));
+      const reserved = await ctx.env.DB.prepare("UPDATE inventory SET status='RESERVED',order_id=?,reserved_at=? WHERE id IN (SELECT id FROM inventory WHERE product_id=? AND ((? IS NULL AND spec_id IS NULL) OR spec_id=?) AND status='AVAILABLE' LIMIT ?) AND status='AVAILABLE' RETURNING id").bind(oid, ts, row.product_id, row.spec_id, row.spec_id, row.quantity).all<Row>();
+      if ((reserved.results || []).length < row.quantity) { await ctx.env.DB.prepare("UPDATE inventory SET status='AVAILABLE',order_id=NULL,reserved_at=NULL WHERE order_id=? AND status='RESERVED'").bind(oid).run(); return fail(30002, `${row.title} 库存不足`, 409); }
     }
   }
   statements.push(ctx.env.DB.prepare("DELETE FROM carts WHERE owner_key=?").bind(owner(ctx)));
-  await ctx.env.DB.batch(statements);
+  try { await ctx.env.DB.batch(statements); } catch (error) { await ctx.env.DB.prepare("UPDATE inventory SET status='AVAILABLE',order_id=NULL,reserved_at=NULL WHERE order_id=? AND status='RESERVED'").bind(oid).run(); throw error; }
   const order = await ctx.env.DB.prepare("SELECT * FROM orders WHERE id=?").bind(oid).first<Row>();
   return json({ order: await orderDetail(ctx, order!), payment: payment(order!) }, 201);
 }

@@ -17,6 +17,7 @@ export interface Env {
   BSC_CONFIRMATIONS: string;
   CORS_ALLOWED_ORIGIN: string;
   TURNSTILE_SECRET?: string;
+  TURNSTILE_SITE_KEY?: string;
   SUPPLIER_GENERIC_BASE_URL?: string;
   SUPPLIER_GENERIC_API_KEY?: string;
   SUPPLIER_GENERIC_API_SECRET?: string;
