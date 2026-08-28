@@ -66,7 +66,7 @@ export default function AdminProductsPage() {
     is_enabled: true,
     initial_sales: "",
     sort_order: "",
-    delivery_type: "AUTO",
+    delivery_type: "LOCAL",
     supplier_code: "generic",
     external_product_id: "",
   })
@@ -160,7 +160,7 @@ export default function AdminProductsPage() {
       is_enabled: product.is_enabled !== false,
       initial_sales: String(product.initial_sales ?? ""),
       sort_order: String(product.sort_order ?? ""),
-      delivery_type: product.delivery_type || "AUTO",
+      delivery_type: product.delivery_type || "LOCAL",
       supplier_code: product.supplier_code || "generic",
       external_product_id: product.external_product_id || "",
     })
@@ -332,7 +332,7 @@ export default function AdminProductsPage() {
   const handleCloseModal = () => {
     setShowModal(false)
     setEditingProduct(null)
-    setFormData({ title: "", description: "", detail_md: "", category_id: "", base_price: "", currency: "CNY", cover_url: "", low_stock_threshold: "10", wholesale_enabled: false, is_enabled: true, initial_sales: "", sort_order: "", delivery_type: "AUTO", supplier_code: "generic", external_product_id: "" })
+    setFormData({ title: "", description: "", detail_md: "", category_id: "", base_price: "", currency: "CNY", cover_url: "", low_stock_threshold: "10", wholesale_enabled: false, is_enabled: true, initial_sales: "", sort_order: "", delivery_type: "LOCAL", supplier_code: "generic", external_product_id: "" })
     setFormSpecs([])
     setSpecsEnabled(false)
     setSpecDeleteConfirm(null)
@@ -646,25 +646,13 @@ export default function AdminProductsPage() {
                     type="button"
                     className={cn(
                       "flex-1 rounded-lg border px-3 py-2 text-sm font-medium transition-colors",
-                      formData.delivery_type === "AUTO"
+                      formData.delivery_type === "LOCAL"
                         ? "border-primary bg-primary/10 text-primary"
                         : "border-input text-foreground hover:border-primary/30"
                     )}
-                    onClick={() => setFormData({ ...formData, delivery_type: "AUTO" })}
+                    onClick={() => setFormData({ ...formData, delivery_type: "LOCAL" })}
                   >
                     自动发货
-                  </button>
-                  <button
-                    type="button"
-                    className={cn(
-                      "flex-1 rounded-lg border px-3 py-2 text-sm font-medium transition-colors",
-                      formData.delivery_type === "MANUAL"
-                        ? "border-primary bg-primary/10 text-primary"
-                        : "border-input text-foreground hover:border-primary/30"
-                    )}
-                    onClick={() => setFormData({ ...formData, delivery_type: "MANUAL" })}
-                  >
-                    手动发货
                   </button>
                   <button
                     type="button"
