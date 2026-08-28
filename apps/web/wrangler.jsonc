@@ -7,6 +7,10 @@
   "vars": {
     "BACKEND_URL": "https://forest-api.1910210716.workers.dev"
   },
+  "services": [{
+    "binding": "FOREST_API",
+    "service": "forest-api"
+  }],
   "assets": {
     "directory": ".open-next/assets",
     "binding": "ASSETS"

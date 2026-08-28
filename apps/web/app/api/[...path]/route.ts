@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server"
+import { getCloudflareContext } from "@opennextjs/cloudflare"
 
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
@@ -6,6 +7,18 @@ export const dynamic = "force-dynamic"
 const BACKEND_URL = process.env.BACKEND_URL || "http://localhost:8083"
 const TOKEN_COOKIE = "forest_auth"
 const SESSION_COOKIE = "forest_session"
+
+type ApiService = { fetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> }
+
+function apiService(): ApiService | null {
+  try {
+    const { env } = getCloudflareContext()
+    return ((env as CloudflareEnv & { FOREST_API?: ApiService }).FOREST_API || null)
+  } catch {
+    // next dev 没有 Cloudflare 上下文时，使用 BACKEND_URL 连接本地 API。
+    return null
+  }
+}
 
 async function proxy(request: NextRequest, context: { params: Promise<{ path: string[] }> }) {
   const method = request.method.toUpperCase()
@@ -28,13 +41,15 @@ async function proxy(request: NextRequest, context: { params: Promise<{ path: st
   const guestSession = request.cookies.get(SESSION_COOKIE)?.value
   if (guestSession) headers.set("x-session-token", guestSession)
 
-  const upstream = await fetch(target, {
+  const upstreamInit: RequestInit = {
     method,
     headers,
     body: ["GET", "HEAD"].includes(method) ? undefined : await request.arrayBuffer(),
     cache: "no-store",
     redirect: "manual",
-  })
+  }
+  const service = apiService()
+  const upstream = service ? await service.fetch(target, upstreamInit) : await fetch(target, upstreamInit)
   const responseBody = await upstream.arrayBuffer()
   let outgoingBody: BodyInit = responseBody
   let loginToken: string | null = null

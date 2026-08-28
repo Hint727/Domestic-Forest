@@ -55,7 +55,8 @@ export async function requestGuard(ctx: Context): Promise<Response | null> {
     if (!(await increment(ctx, rule[1], limit))) return fail(10008, "请求过于频繁，请稍后再试", 429);
   }
 
-  if (values.turnstile_enabled === "true" && !(await verifyTurnstile(ctx))) {
+  // 获取图片验证码本身只做频率限制，否则会形成“先通过验证才能获取验证码”的死循环。
+  if (rule[1] !== "captcha" && values.turnstile_enabled === "true" && !(await verifyTurnstile(ctx))) {
     return fail(10009, "人机验证失败或尚未配置", 403);
   }
   return null;
