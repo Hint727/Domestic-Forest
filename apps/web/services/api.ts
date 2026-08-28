@@ -277,9 +277,12 @@ export async function withMockFallback<T>(
     if (err instanceof ApiError) {
       throw err // business error — let UI handle it
     }
-    // Network error (TypeError) or unexpected — fallback to mock
-    console.warn("[API] Network error, falling back to mock data:", err)
-    return mockFn()
+    // 演示数据只能由本地开发显式开启；生产环境绝不能把假数据当作保存/下单成功。
+    if (process.env.NEXT_PUBLIC_ENABLE_MOCKS === "true") {
+      console.warn("[API] Network error, falling back to mock data:", err)
+      return mockFn()
+    }
+    throw err
   }
 }
 

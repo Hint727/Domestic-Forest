@@ -9,6 +9,7 @@ import { batchInvalidate, createCategory, createProduct, createSpec, deleteCateg
 import { adminOrder, adminOrders, approveTx, cardsByOrder, createPayment, dashboard, deletePayment, flagged, logs, maintenance, markPaid, rejectTx, riskConfig, salesTrend, siteConfigs, toggleUser, txReviews, updateConfigs, updatePayment, updateRisk, users } from "./admin-system";
 import { addCart, createCartOrder, getCart, points, removeCart, repay, updateCart } from "./cart";
 import { retryFulfillment } from "./supplier";
+import { requestGuard } from "./guard";
 
 const router = new Router();
 router.on("GET", "/api/health", async () => json({ status: "ok", runtime: "cloudflare-workers" }));
@@ -103,7 +104,9 @@ export default {
       if (!matched) return withCors(fail(10004, "接口不存在", 404), headers);
       const raw = request.headers.get("Authorization"); const token = raw?.startsWith("Bearer ") ? raw.slice(7) : null;
       const user: AuthUser | null = await parseToken(env, token); const guest = await guestSession(request);
-      const response = await matched.handler({ env, request, url, params: matched.params, user, sessionToken: guest.hash });
+      const ctx = { env, request, url, params: matched.params, user, sessionToken: guest.hash };
+      const blocked = await requestGuard(ctx); if (blocked) return withCors(blocked, headers);
+      const response = await matched.handler(ctx);
       if (guest.fresh) response.headers.set("X-Session-Token", guest.token);
       return withCors(response, headers);
     } catch (error) {
@@ -113,6 +116,7 @@ export default {
   async scheduled(_controller: unknown, env: Env): Promise<void> {
     const expired = await env.DB.prepare("SELECT id FROM orders WHERE status='PENDING' AND expires_at<=? LIMIT 100").bind(now()).all<{id:string}>();
     for (const order of expired.results || []) await env.DB.batch([env.DB.prepare("UPDATE orders SET status='EXPIRED',updated_at=? WHERE id=? AND status='PENDING'").bind(now(), order.id), env.DB.prepare("UPDATE inventory SET status='AVAILABLE',order_id=NULL WHERE order_id=? AND status='RESERVED'").bind(order.id)]);
+    await env.DB.prepare("DELETE FROM request_limits WHERE updated_at<?").bind(now() - 172800).run();
     await retryFulfillment(env);
   }
 };

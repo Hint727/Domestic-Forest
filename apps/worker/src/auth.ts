@@ -16,7 +16,12 @@ export async function parseToken(env: Env, token: string | null): Promise<AuthUs
   if (!token) return null;
   const [payload, signature] = token.split("."); if (!payload || !signature) return null;
   if ((await hmac(env.JWT_SECRET, payload)).replaceAll("=", "") !== signature) return null;
-  try { const parsed = JSON.parse(new TextDecoder().decode(base64ToBytes(payload))) as AuthUser & { exp: number }; return parsed.exp > now() ? parsed : null; } catch { return null; }
+  try {
+    const parsed = JSON.parse(new TextDecoder().decode(base64ToBytes(payload))) as AuthUser & { exp: number };
+    if (parsed.exp <= now()) return null;
+    const active = await env.DB.prepare("SELECT id,username,role FROM users WHERE id=? AND is_deleted=0").bind(parsed.id).first<AuthUser>();
+    return active || null;
+  } catch { return null; }
 }
 export async function guestSession(request: Request): Promise<{ token: string; hash: string; fresh: boolean }> {
   const current = request.headers.get("X-Session-Token");

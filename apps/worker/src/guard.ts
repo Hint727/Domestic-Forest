@@ -1,0 +1,61 @@
+import type { Context } from "./types";
+import { fail, now, sha256 } from "./utils";
+
+type Row = Record<string, any>;
+
+async function configs(ctx: Context) {
+  const rows = await ctx.env.DB.prepare("SELECT config_key,config_value FROM site_configs WHERE config_key IN ('maintenance_enabled','device_rate_limit_enabled','turnstile_enabled','device_order_limit_per_hour','device_txid_limit_per_hour','device_login_limit_per_hour','device_register_limit_per_hour')").all<Row>();
+  return Object.fromEntries((rows.results || []).map(row => [row.config_key, row.config_value])) as Record<string, string>;
+}
+
+async function increment(ctx: Context, scope: string, limit: number) {
+  const identity = ctx.request.headers.get("X-Device-Id") || ctx.request.headers.get("CF-Connecting-IP") || "unknown";
+  const windowId = Math.floor(now() / 3600);
+  const key = await sha256(`${scope}:${identity}`);
+  const row = await ctx.env.DB.prepare("INSERT INTO request_limits(rate_key,window_id,request_count,updated_at) VALUES(?,?,1,?) ON CONFLICT(rate_key,window_id) DO UPDATE SET request_count=request_count+1,updated_at=excluded.updated_at RETURNING request_count").bind(key, windowId, now()).first<Row>();
+  return Number(row?.request_count || 1) <= limit;
+}
+
+async function verifyTurnstile(ctx: Context) {
+  if (!ctx.env.TURNSTILE_SECRET) return false;
+  const token = ctx.request.headers.get("X-Turnstile-Token");
+  if (!token) return false;
+  const form = new FormData();
+  form.set("secret", ctx.env.TURNSTILE_SECRET);
+  form.set("response", token);
+  const ip = ctx.request.headers.get("CF-Connecting-IP");
+  if (ip) form.set("remoteip", ip);
+  const response = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", { method: "POST", body: form });
+  if (!response.ok) return false;
+  const result = await response.json() as { success?: boolean };
+  return result.success === true;
+}
+
+export async function requestGuard(ctx: Context): Promise<Response | null> {
+  if (ctx.user?.role === "ADMIN") return null;
+  const values = await configs(ctx);
+  const path = ctx.url.pathname;
+
+  if (values.maintenance_enabled === "true" && !["/api/site/config", "/api/auth/login", "/api/health"].includes(path)) {
+    return fail(10007, "系统维护中，请稍后访问", 503);
+  }
+
+  const rules: Array<[RegExp, string, string, number]> = [
+    [/^\/api\/auth\/login$/, "login", "device_login_limit_per_hour", 20],
+    [/^\/api\/auth\/register$/, "register", "device_register_limit_per_hour", 10],
+    [/^\/api\/orders(?:\/from-cart)?$/, "order", "device_order_limit_per_hour", 20],
+    [/^\/api\/orders\/[^/]+\/txid-verify$/, "txid", "device_txid_limit_per_hour", 10],
+  ];
+  const rule = rules.find(([pattern]) => pattern.test(path));
+  if (!rule) return null;
+
+  if (values.device_rate_limit_enabled !== "false") {
+    const limit = Math.max(1, Number(values[rule[2]] || rule[3]));
+    if (!(await increment(ctx, rule[1], limit))) return fail(10008, "请求过于频繁，请稍后再试", 429);
+  }
+
+  if (values.turnstile_enabled === "true" && !(await verifyTurnstile(ctx))) {
+    return fail(10009, "人机验证失败或尚未配置", 403);
+  }
+  return null;
+}

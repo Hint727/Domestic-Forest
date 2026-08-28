@@ -16,6 +16,7 @@ export interface Env {
   CNY_PER_USDT: string;
   BSC_CONFIRMATIONS: string;
   CORS_ALLOWED_ORIGIN: string;
+  TURNSTILE_SECRET?: string;
   SUPPLIER_GENERIC_BASE_URL?: string;
   SUPPLIER_GENERIC_API_KEY?: string;
   SUPPLIER_GENERIC_API_SECRET?: string;

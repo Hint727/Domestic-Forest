@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from "react"
 import { Search, ChevronDown, Eye, Download, ChevronLeft, ChevronRight, X, CheckCircle } from "lucide-react"
-import { cn, stripInvisible } from "@/lib/utils"
+import { cn, formatAmount, getCurrencySymbol, stripInvisible } from "@/lib/utils"
 import { useLocale } from "@/lib/context"
 import { toast } from "sonner"
 import { adminOrderApi, adminCardKeyApi, withMockFallback } from "@/services/api"
@@ -402,7 +402,7 @@ export default function AdminOrdersPage() {
                         {item.spec_name && <span className="text-muted-foreground"> - {item.spec_name}</span>}
                         <span className="ml-2 text-muted-foreground">×{item.quantity}</span>
                       </span>
-                      <span className="font-medium text-foreground">¥{item.subtotal.toFixed(2)}</span>
+                      <span className="font-medium text-foreground">{getCurrencySymbol(item.currency)}{formatAmount(item.subtotal, item.currency)}</span>
                     </div>
                   )) : (
                     <div className="px-3 py-2 text-sm text-muted-foreground">-</div>

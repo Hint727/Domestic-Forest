@@ -166,6 +166,7 @@ export interface OrderItemDetail {
   product_title: string
   spec_name: string | null
   quantity: number
+  currency?: string
   unit_price: number
   subtotal: number
 }
