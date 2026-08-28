@@ -21,7 +21,15 @@ export function page(url: URL) {
   return { page, pageSize, offset: (page - 1) * pageSize };
 }
 export function paginated<T>(items: T[], total: number, current: number, pageSize: number) {
-  return { items, total, page: current, page_size: pageSize, total_pages: Math.max(1, Math.ceil(total / pageSize)) };
+  return {
+    list: items,
+    pagination: {
+      page: current,
+      page_size: pageSize,
+      total,
+      total_pages: Math.max(1, Math.ceil(total / pageSize)),
+    },
+  };
 }
 export function bytesToBase64(bytes: Uint8Array): string {
   let value = ""; for (const byte of bytes) value += String.fromCharCode(byte); return btoa(value);
