@@ -563,7 +563,7 @@ export const mockAdminUser: UserProfile = {
 // ============================================================
 
 export function mockCaptcha(): CaptchaResult {
-  return { captcha_id: uuid(9999), captcha_image: "data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMTIwIiBoZWlnaHQ9IjQwIiB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciPjx0ZXh0IHg9IjEwIiB5PSIzMCIgZm9udC1zaXplPSIyNCIgZmlsbD0iIzMzMyI+QUI4RjwvdGV4dD48L3N2Zz4=" }
+  return { captcha_id: uuid(9999), captcha_image: "", captcha_required: false }
 }
 
 export function mockLogin(): AuthResult {

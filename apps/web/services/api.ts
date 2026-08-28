@@ -282,7 +282,7 @@ export async function withMockFallback<T>(
 
 export const authApi = {
   getCaptcha: () =>
-    request<CaptchaResult>("/auth/captcha"),
+    request<CaptchaResult>(`/auth/captcha?t=${Date.now()}`, { cache: "no-store" }),
   register: (data: { username: string; password: string; email: string; captcha_id: string; captcha: string }) =>
     request<AuthResult>("/auth/register", { method: "POST", body: JSON.stringify(data) }),
   login: (data: { account: string; password: string }) =>

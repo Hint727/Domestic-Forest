@@ -40,6 +40,7 @@ export interface RegisterRequest {
 export interface CaptchaResult {
   captcha_id: string
   captcha_image: string
+  captcha_required: boolean
 }
 
 export interface AuthResult {

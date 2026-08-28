@@ -41,6 +41,7 @@ export async function requestGuard(ctx: Context): Promise<Response | null> {
   }
 
   const rules: Array<[RegExp, string, string, number]> = [
+    [/^\/api\/auth\/captcha$/, "captcha", "device_captcha_limit_per_hour", 60],
     [/^\/api\/auth\/login$/, "login", "device_login_limit_per_hour", 20],
     [/^\/api\/auth\/register$/, "register", "device_register_limit_per_hour", 10],
     [/^\/api\/orders(?:\/from-cart)?$/, "order", "device_order_limit_per_hour", 20],

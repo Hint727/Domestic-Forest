@@ -7,7 +7,6 @@ import { Eye, EyeOff, UserPlus, RefreshCw } from "lucide-react"
 import { toast } from "sonner"
 import { useLocale } from "@/lib/context"
 import { authApi, withMockFallback, getApiErrorMessage, setTurnstileHeaders } from "@/services/api"
-import { mockCaptcha } from "@/lib/mock-data"
 import { Turnstile, useTurnstile } from "@/components/shared/turnstile"
 
 export default function RegisterPage() {
@@ -30,17 +29,14 @@ export default function RegisterPage() {
   const fetchCaptcha = useCallback(async () => {
     setCaptchaLoading(true)
     try {
-      const result = await withMockFallback(
-        () => authApi.getCaptcha(),
-        () => mockCaptcha()
-      )
+      const result = await authApi.getCaptcha()
       setCaptchaId(result.captcha_id)
       setCaptchaImage(result.captcha_image)
-    } catch {
-      // silent fail — use mock
-      const mock = mockCaptcha()
-      setCaptchaId(mock.captcha_id)
-      setCaptchaImage(mock.captcha_image)
+      setForm((prev) => ({ ...prev, captcha: "" }))
+    } catch (error) {
+      setCaptchaId("")
+      setCaptchaImage("")
+      toast.error(error instanceof Error && error.message ? error.message : "验证码加载失败，请点击重试")
     } finally {
       setCaptchaLoading(false)
     }
@@ -174,7 +170,7 @@ export default function RegisterPage() {
                 />
                 <div
                   className="relative flex h-10 w-24 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-border bg-muted overflow-hidden"
-                  onClick={fetchCaptcha}
+                  onClick={() => { if (!captchaLoading) void fetchCaptcha() }}
                   title={t("auth.clickToRefresh")}
                 >
                   {captchaLoading ? (

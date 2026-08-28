@@ -1,5 +1,5 @@
 import type { Context } from "./types";
-import { body, fail, id, iso, json, money, now, page, paginated } from "./utils";
+import { body, bytesToBase64, decrypt, encrypt, fail, id, iso, json, money, now, page, paginated, sha256 } from "./utils";
 import { createToken, hashPassword, PASSWORD_ITERATIONS, verifyPassword } from "./auth";
 
 type Row = Record<string, any>;
@@ -10,11 +10,36 @@ async function profile(ctx: Context, userId: string) {
   return u ? { ...u, created_at: iso(u.created_at) } : null;
 }
 
-export async function captcha() { return json({ captcha_id: id(), captcha_image: "", captcha_required: false }); }
+const CAPTCHA_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
+function captchaCode() {
+  const random = crypto.getRandomValues(new Uint8Array(4));
+  return Array.from(random, value => CAPTCHA_ALPHABET[value % CAPTCHA_ALPHABET.length]).join("");
+}
+
+export async function captcha(ctx: Context) {
+  const code = captchaCode();
+  const device = ctx.request.headers.get("X-Device-Id") || "unknown";
+  const sealed = await encrypt(ctx.env.JWT_SECRET, JSON.stringify({ code, exp: now() + 300, device: await sha256(device) }));
+  const noise = crypto.getRandomValues(new Uint8Array(8));
+  const lines = Array.from({ length: 4 }, (_, index) => `<line x1="${noise[index] % 90}" y1="${noise[index + 4] % 36}" x2="${20 + noise[index + 2] % 80}" y2="${noise[index + 1] % 36}" stroke="#94a3b8" stroke-width="1" opacity=".45"/>`).join("");
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="120" height="40" viewBox="0 0 120 40"><rect width="120" height="40" rx="6" fill="#f1f5f9"/>${lines}<text x="60" y="28" text-anchor="middle" font-family="monospace" font-size="24" font-weight="700" letter-spacing="5" fill="#0f172a">${code}</text></svg>`;
+  return json({ captcha_id: `${sealed.iv}.${sealed.encrypted}`, captcha_image: `data:image/svg+xml;base64,${bytesToBase64(new TextEncoder().encode(svg))}`, captcha_required: true });
+}
+
+async function validCaptcha(ctx: Context, captchaId: string, answer: string) {
+  try {
+    const [iv, encrypted, extra] = captchaId.split(".");
+    if (!iv || !encrypted || extra) return false;
+    const payload = JSON.parse(await decrypt(ctx.env.JWT_SECRET, encrypted, iv)) as { code?: string; exp?: number; device?: string };
+    const device = ctx.request.headers.get("X-Device-Id") || "unknown";
+    return Number(payload.exp || 0) >= now() && payload.device === await sha256(device) && payload.code === answer.trim().toUpperCase();
+  } catch { return false; }
+}
 
 export async function register(ctx: Context) {
   const data = await body<Row>(ctx.request); const username = String(data.username || "").trim(); const email = String(data.email || "").trim().toLowerCase(); const password = String(data.password || "");
   if (!/^[A-Za-z0-9_]{3,32}$/.test(username) || !email.includes("@") || password.length < 8) return fail(10001, "用户名、邮箱或密码格式不正确");
+  if (!(await validCaptcha(ctx, String(data.captcha_id || ""), String(data.captcha || "")))) return fail(20003, "验证码错误或已过期");
   const exists = await ctx.env.DB.prepare("SELECT username,email FROM users WHERE username=? OR email=?").bind(username, email).first<Row>();
   if (exists?.username === username) return fail(20001, "用户名已存在"); if (exists) return fail(20002, "邮箱已存在");
   const uid = id(), ts = now(), hp = await hashPassword(password);
