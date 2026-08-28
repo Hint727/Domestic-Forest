@@ -1,5 +1,5 @@
 import type { Context } from "./types";
-import { body, decrypt, fail, id, iso, json, money, now, page, paginated } from "./utils";
+import { body, decimal, decrypt, fail, id, iso, json, money, now, page, paginated } from "./utils";
 import { fulfillItem } from "./supplier";
 
 type Row = Record<string, any>;
@@ -25,9 +25,12 @@ export async function createOrder(ctx: Context) {
   if (data.spec_id) { spec = await ctx.env.DB.prepare("SELECT * FROM product_specs WHERE id=? AND product_id=? AND is_deleted=0 AND is_visible=1").bind(String(data.spec_id), product.id).first<Row>(); if (!spec) return fail(30003, "商品规格不存在"); unitPrice = Number(spec.price); }
   if (Number(product.wholesale_enabled)) { const rule = await ctx.env.DB.prepare("SELECT unit_price FROM wholesale_rules WHERE product_id=? AND (spec_id=? OR spec_id IS NULL) AND min_quantity<=? ORDER BY min_quantity DESC LIMIT 1").bind(product.id, spec?.id || null, quantity).first<Row>(); if (rule) unitPrice = Number(rule.unit_price); }
   const pay = await channel(ctx, String(data.payment_method || "")); if (!pay) return fail(50001, "支付渠道不可用");
-  const total = Number((unitPrice * quantity).toFixed(2)), rate = Number(pay.config.cny_per_usdt || ctx.env.CNY_PER_USDT || 7.2); if (!(rate > 0)) return fail(50001, "USDT 汇率配置错误");
-  const oid = id(), ts = now(), expires = ts + (await configNumber(ctx, "order_expire_minutes", 30)) * 60; const cryptoAmount = (total / rate).toFixed(6); const ownerId = ctx.user?.id || null; const sessionHash = ownerId ? null : ctx.sessionToken; const idem = String(data.idempotency_key || id());
-  const statements = [ctx.env.DB.prepare("INSERT INTO orders(id,order_no,idempotency_key,owner_id,session_hash,email,status,order_type,payment_method,wallet_address,crypto_amount,fiat_amount,expires_at,created_at,updated_at) VALUES(?,?,?,?,?,?,'PENDING','DIRECT',?,?,?,?,?,?,?)").bind(oid, `F${Date.now()}${Math.floor(Math.random()*900+100)}`, idem, ownerId, sessionHash, String(data.email || ""), String(data.payment_method), String(pay.config.wallet_address), cryptoAmount, money(total), expires, ts, ts), ctx.env.DB.prepare("INSERT INTO order_items(id,order_id,product_id,spec_id,product_title,spec_name,quantity,unit_price,created_at) VALUES(?,?,?,?,?,?,?,?,?)").bind(id(), oid, product.id, spec?.id || null, product.title, spec?.name || null, quantity, money(unitPrice), ts)];
+  const total = Number((unitPrice * quantity).toFixed(6)), rate = Number(pay.config.cny_per_usdt || ctx.env.CNY_PER_USDT || 7.2); if (!(rate > 0)) return fail(50001, "USDT 汇率配置错误");
+  const currency = String(product.currency || "CNY").toUpperCase();
+  const cryptoAmount = currency === "USDT" ? decimal(total) : decimal(total / rate);
+  const fiatAmount = currency === "USDT" ? money(total * rate) : money(total);
+  const oid = id(), ts = now(), expires = ts + (await configNumber(ctx, "order_expire_minutes", 30)) * 60; const ownerId = ctx.user?.id || null; const sessionHash = ownerId ? null : ctx.sessionToken; const idem = String(data.idempotency_key || id());
+  const statements = [ctx.env.DB.prepare("INSERT INTO orders(id,order_no,idempotency_key,owner_id,session_hash,email,status,order_type,payment_method,wallet_address,crypto_amount,fiat_amount,expires_at,created_at,updated_at) VALUES(?,?,?,?,?,?,'PENDING','DIRECT',?,?,?,?,?,?,?)").bind(oid, `F${Date.now()}${Math.floor(Math.random()*900+100)}`, idem, ownerId, sessionHash, String(data.email || ""), String(data.payment_method), String(pay.config.wallet_address), cryptoAmount, fiatAmount, expires, ts, ts), ctx.env.DB.prepare("INSERT INTO order_items(id,order_id,product_id,spec_id,product_title,spec_name,quantity,unit_price,created_at) VALUES(?,?,?,?,?,?,?,?,?)").bind(id(), oid, product.id, spec?.id || null, product.title, spec?.name || null, quantity, decimal(unitPrice), ts)];
   if (product.delivery_type === "LOCAL") {
     const inv = await ctx.env.DB.prepare("SELECT id FROM inventory WHERE product_id=? AND ((? IS NULL AND spec_id IS NULL) OR spec_id=?) AND status='AVAILABLE' LIMIT ?").bind(product.id, spec?.id || null, spec?.id || null, quantity).all<Row>();
     if ((inv.results || []).length < quantity) return fail(30002, "库存不足", 409, { available: (inv.results || []).length });

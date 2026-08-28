@@ -6,7 +6,7 @@ import { captcha, categories, changePassword, currencies, getProfile, login, pay
 import { createOrder, deliver, exportKeys, orderStatus, queryOrders, refreshStatus, userOrders } from "./orders";
 import { submitTxid } from "./payment";
 import { batchInvalidate, createCategory, createProduct, createSpec, deleteCategory, deleteProduct, deleteSpec, getRules, importBatches, importCards, invalidateCard, listCards, listSpecs, serveUpload, setRules, stockSummary, updateCategory, updateProduct, updateSpec, uploadImage } from "./admin-catalog";
-import { adminOrder, adminOrders, approveTx, cardsByOrder, createPayment, dashboard, deletePayment, flagged, listPayments, logs, maintenance, markPaid, rejectTx, riskConfig, salesTrend, siteConfigs, toggleUser, txReviews, updateConfigs, updatePayment, updateRisk, users } from "./admin-system";
+import { adminOrder, adminOrders, approveTx, cardsByOrder, createPayment, dashboard, deletePayment, flagged, logs, maintenance, markPaid, rejectTx, riskConfig, salesTrend, siteConfigs, toggleUser, txReviews, updateConfigs, updatePayment, updateRisk, users } from "./admin-system";
 import { addCart, createCartOrder, getCart, points, removeCart, repay, updateCart } from "./cart";
 import { retryFulfillment } from "./supplier";
 
@@ -50,7 +50,6 @@ router.on("GET", "/api/admin/orders/:id", adminOrder);
 router.on("POST", "/api/admin/orders/:id/mark-paid", markPaid);
 router.on("GET", "/api/admin/users", users);
 router.on("POST", "/api/admin/users/:id/toggle", toggleUser);
-router.on("GET", "/api/admin/payment-channels", listPayments);
 router.on("POST", "/api/admin/payment-channels", createPayment);
 router.on("PUT", "/api/admin/payment-channels/:id", updatePayment);
 router.on("DELETE", "/api/admin/payment-channels/:id", deletePayment);

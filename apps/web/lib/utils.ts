@@ -48,7 +48,12 @@ export function getCurrencySymbol(currency?: string): string {
 }
 
 export function formatPrice(amount: number, currency?: string): string {
-  return `${getCurrencySymbol(currency)}${amount.toFixed(2)}`
+  return `${getCurrencySymbol(currency)}${formatAmount(amount, currency)}`
+}
+
+export function formatAmount(amount: number, currency?: string): string {
+  const digits = currency === "USDT" ? 6 : 2
+  return amount.toFixed(digits).replace(/(\.\d*?[1-9])0+$|\.0+$/, "$1")
 }
 
 export function detectPaymentDevice(): string {

@@ -7,7 +7,7 @@ import { toast } from "sonner"
 import { useLocale, useCart } from "@/lib/context"
 import { orderApi, paymentApi, withMockFallback, getApiErrorMessage } from "@/services/api"
 import { mockPaymentChannels, mockCreateOrder } from "@/lib/mock-data"
-import { validateEmail, generateIdempotencyKey, getCurrencySymbol, detectPaymentDevice, isMobileDevice } from "@/lib/utils"
+import { validateEmail, generateIdempotencyKey, formatAmount, getCurrencySymbol, detectPaymentDevice, isMobileDevice } from "@/lib/utils"
 import { PaymentSelector } from "@/components/shared/payment-selector"
 import { Turnstile, useTurnstile } from "@/components/shared/turnstile"
 import { setTurnstileHeaders } from "@/services/api"
@@ -128,13 +128,13 @@ export default function CheckoutPage() {
                   {item.spec_name ? ` (${item.spec_name})` : ""}
                   {" x"}{item.quantity}
                 </span>
-                <span className="font-medium text-foreground">{getCurrencySymbol(item.currency)}{item.subtotal.toFixed(2)}</span>
+                <span className="font-medium text-foreground">{getCurrencySymbol(item.currency)}{formatAmount(item.subtotal, item.currency)}</span>
               </div>
             ))}
             <div className="flex items-center justify-between border-t border-border pt-3">
               <span className="text-base font-medium text-foreground">{t("checkout.totalAmount")}</span>
               <span className="text-2xl font-bold text-primary">
-                {getCurrencySymbol(items[0]?.currency)}{totalAmount.toFixed(2)}
+                {getCurrencySymbol(items[0]?.currency)}{formatAmount(totalAmount, items[0]?.currency)}
               </span>
             </div>
           </div>
@@ -204,7 +204,7 @@ export default function CheckoutPage() {
               {t("checkout.processingOrder")}
             </span>
           ) : (
-            <>{t("checkout.confirmOrder")} {getCurrencySymbol(items[0]?.currency)}{totalAmount.toFixed(2)}</>
+            <>{t("checkout.confirmOrder")} {getCurrencySymbol(items[0]?.currency)}{formatAmount(totalAmount, items[0]?.currency)}</>
           )}
         </button>
       </div>

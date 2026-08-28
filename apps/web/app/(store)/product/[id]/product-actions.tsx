@@ -8,7 +8,7 @@ import { useLocale, useAuth, useCart } from "@/lib/context"
 import { orderApi, withMockFallback, getApiErrorMessage, setTurnstileHeaders } from "@/services/api"
 import { mockCreateOrder } from "@/lib/mock-data"
 import { Turnstile, useTurnstile } from "@/components/shared/turnstile"
-import { cn, validateEmail, generateIdempotencyKey, getCurrencySymbol, detectPaymentDevice, isMobileDevice } from "@/lib/utils"
+import { cn, validateEmail, generateIdempotencyKey, formatAmount, getCurrencySymbol, detectPaymentDevice, isMobileDevice } from "@/lib/utils"
 import { PaymentSelector } from "@/components/shared/payment-selector"
 import type { ProductDetail, ProductSpec, PaymentChannelItem } from "@/types"
 
@@ -156,7 +156,7 @@ export function ProductActions({ product, channels }: ProductActionsProps) {
             <div className="flex items-baseline gap-0.5">
               <span className="text-lg font-extrabold text-primary">{getCurrencySymbol(product.currency)}</span>
               <span className="text-2xl font-extrabold text-primary">
-                {currentPrice.toFixed(2)}
+                {formatAmount(currentPrice, product.currency)}
               </span>
             </div>
           </div>
@@ -316,7 +316,7 @@ export function ProductActions({ product, channels }: ProductActionsProps) {
           <div className="flex items-baseline gap-0.5">
             <span className="text-lg font-bold text-primary">{getCurrencySymbol(product.currency)}</span>
             <span className="text-2xl font-bold text-primary">
-              {totalPrice.toFixed(2)}
+              {formatAmount(totalPrice, product.currency)}
             </span>
           </div>
         </div>

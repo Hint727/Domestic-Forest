@@ -7,7 +7,7 @@ import { Trash2, Minus, Plus, ShoppingCart, ArrowRight, Package } from "lucide-r
 import { toast } from "sonner"
 import { useLocale, useCart } from "@/lib/context"
 import { getApiErrorMessage } from "@/services/api"
-import { cn } from "@/lib/utils"
+import { formatAmount, getCurrencySymbol } from "@/lib/utils"
 
 export default function CartPage() {
   const { t } = useLocale()
@@ -100,7 +100,7 @@ export default function CartPage() {
               )}
               <div className="flex items-center gap-3">
                 <span className="text-sm font-semibold text-foreground">
-                  {"\u00A5"}{item.unit_price.toFixed(2)}
+                  {getCurrencySymbol(item.currency)}{formatAmount(item.unit_price, item.currency)}
                 </span>
 
                 {/* Quantity Control */}
@@ -132,7 +132,7 @@ export default function CartPage() {
             {/* Subtotal & Remove */}
             <div className="flex flex-col items-end gap-2">
               <span className="text-sm font-bold text-foreground">
-                {"\u00A5"}{item.subtotal.toFixed(2)}
+                {getCurrencySymbol(item.currency)}{formatAmount(item.subtotal, item.currency)}
               </span>
               <button
                 onClick={() => handleRemoveItem(item.id)}
@@ -157,7 +157,7 @@ export default function CartPage() {
             <div className="text-right">
               <span className="text-sm text-muted-foreground">{t("cart.total")}:</span>
               <span className="ml-2 text-xl font-bold text-foreground">
-                {"\u00A5"}{totalAmount.toFixed(2)}
+                {getCurrencySymbol(items[0]?.currency)}{formatAmount(totalAmount, items[0]?.currency)}
               </span>
             </div>
             <button

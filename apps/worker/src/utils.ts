@@ -5,6 +5,7 @@ export const now = () => Math.floor(Date.now() / 1000);
 export const id = () => crypto.randomUUID();
 export const iso = (seconds?: number | null) => seconds ? new Date(seconds * 1000).toISOString() : null;
 export const money = (value: unknown) => Number(value || 0).toFixed(2);
+export const decimal = (value: unknown) => Number(value || 0).toFixed(6);
 
 export function json(data: unknown, status = 200, headers: HeadersInit = {}): Response {
   return new Response(JSON.stringify({ code: 0, message: "success", data }), { status, headers: { "content-type": "application/json; charset=utf-8", ...headers } });

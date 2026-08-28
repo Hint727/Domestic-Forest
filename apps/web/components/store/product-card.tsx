@@ -4,7 +4,7 @@ import Link from "next/link"
 import { Zap, Package, AlertTriangle } from "lucide-react"
 import type { ProductCard as ProductCardType } from "@/types"
 import { useLocale } from "@/lib/context"
-import { cn, getCurrencySymbol } from "@/lib/utils"
+import { cn, formatAmount, getCurrencySymbol } from "@/lib/utils"
 
 interface ProductCardProps {
   product: ProductCardType
@@ -88,7 +88,7 @@ export function ProductCard({ product }: ProductCardProps) {
               {getCurrencySymbol(product.currency)}
             </span>
             <span className="text-xl font-extrabold tracking-tight text-primary">
-              {product.base_price.toFixed(2)}
+              {formatAmount(product.base_price, product.currency)}
             </span>
             {product.has_specs && (
               <span className="ml-0.5 text-xs text-muted-foreground">
