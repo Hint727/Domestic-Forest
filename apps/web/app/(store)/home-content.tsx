@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useMemo } from "react"
+import { useEffect, useState, useMemo } from "react"
 import {
   Search,
   Zap,
@@ -11,21 +11,47 @@ import {
 import { useLocale, useSearch, useSiteConfig } from "@/lib/context"
 import { ProductCard } from "@/components/store/product-card"
 import { cn } from "@/lib/utils"
+import { getApiErrorMessage, productApi, siteApi } from "@/services/api"
 import type { ProductCard as ProductCardType, Category } from "@/types"
 
-interface HomeContentProps {
-  products: ProductCardType[]
-  categories: Category[]
-  siteSlogan: string
-  siteDescription: string
-}
-
-export function HomeContent({ products, categories, siteSlogan, siteDescription }: HomeContentProps) {
+export function HomeContent() {
   const { t } = useLocale()
   const { config } = useSiteConfig()
   const { searchQuery, sortBy, inStockOnly, priceMin, priceMax } = useSearch()
 
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null)
+  const [products, setProducts] = useState<ProductCardType[]>([])
+  const [categories, setCategories] = useState<Category[]>([])
+  const [siteSlogan, setSiteSlogan] = useState("")
+  const [siteDescription, setSiteDescription] = useState("")
+  const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState("")
+
+  useEffect(() => {
+    let active = true
+    async function loadStorefront() {
+      setLoading(true)
+      setLoadError("")
+      try {
+        const [productsData, categoryData, siteConfig] = await Promise.all([
+          productApi.getList({ page: 1, page_size: 100 }),
+          productApi.getCategories().catch(() => [] as Category[]),
+          siteApi.getConfig().catch(() => null),
+        ])
+        if (!active) return
+        setProducts(productsData.list)
+        setCategories(categoryData)
+        setSiteSlogan(siteConfig?.site_slogan || "")
+        setSiteDescription(siteConfig?.site_description || "")
+      } catch (error) {
+        if (active) setLoadError(getApiErrorMessage(error, t))
+      } finally {
+        if (active) setLoading(false)
+      }
+    }
+    void loadStorefront()
+    return () => { active = false }
+  }, [t])
 
   const trustBadges = [
     { icon: SquareCheckBig, label: t("home.trustAuto"), color: "text-emerald-600 dark:text-emerald-400", bg: "bg-emerald-100 dark:bg-emerald-900/40" },
@@ -163,7 +189,14 @@ export function HomeContent({ products, categories, siteSlogan, siteDescription 
       </div>
 
       {/* Product Grid */}
-      {filteredProducts.length > 0 ? (
+      {loading ? (
+        <div className="flex items-center justify-center py-24 text-sm text-muted-foreground">正在加载商品…</div>
+      ) : loadError ? (
+        <div className="flex flex-col items-center justify-center gap-3 py-24 text-center">
+          <p className="text-sm text-destructive">商品加载失败：{loadError}</p>
+          <button className="rounded-lg bg-primary px-4 py-2 text-sm text-primary-foreground" onClick={() => window.location.reload()}>重新加载</button>
+        </div>
+      ) : filteredProducts.length > 0 ? (
         <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3 lg:gap-8 2xl:grid-cols-4">
           {filteredProducts.map((product) => (
             <ProductCard key={product.id} product={product} />
