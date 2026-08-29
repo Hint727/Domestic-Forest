@@ -21,6 +21,8 @@ export interface Env {
   SUPPLIER_GENERIC_BASE_URL?: string;
   SUPPLIER_GENERIC_API_KEY?: string;
   SUPPLIER_GENERIC_API_SECRET?: string;
+  HSTORA_API_KEY?: string;
+  HSTORA_API_SECRET?: string;
 }
 
 export interface AuthUser { id: string; username: string; role: string }

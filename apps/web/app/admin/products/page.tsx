@@ -45,6 +45,8 @@ export default function AdminProductsPage() {
   const [saving, setSaving] = useState(false)
   const [uploading, setUploading] = useState(false)
   const [detailUploading, setDetailUploading] = useState(false)
+  const [supplierChecking, setSupplierChecking] = useState(false)
+  const [hstoraProduct, setHstoraProduct] = useState<Awaited<ReturnType<typeof adminProductApi.checkHstoraProduct>> | null>(null)
   const [specsEnabled, setSpecsEnabled] = useState(false)
   const detailTextareaRef = useRef<HTMLTextAreaElement>(null)
   const titleRef = useRef<HTMLInputElement>(null)
@@ -67,7 +69,7 @@ export default function AdminProductsPage() {
     initial_sales: "",
     sort_order: "",
     delivery_type: "LOCAL",
-    supplier_code: "generic",
+    supplier_code: "hstora",
     external_product_id: "",
   })
   const [formSpecs, setFormSpecs] = useState<{ id?: string; name: string; price: string; card_key_count?: number }[]>([])
@@ -146,6 +148,7 @@ export default function AdminProductsPage() {
   const getCategoryName = (id: string) => categories.find(c => c.id === id)?.name || "-"
 
   const handleEdit = (product: ProductDetail) => {
+    setHstoraProduct(null)
     setEditingProduct(product)
     setFormData({
       title: product.title,
@@ -219,6 +222,10 @@ export default function AdminProductsPage() {
     if (!specsEnabled && (!formData.base_price || parseFloat(formData.base_price) <= 0)) errors.base_price = true
     if (formData.delivery_type === "API" && (!formData.supplier_code.trim() || !formData.external_product_id.trim())) {
       toast.error("API 发货商品必须填写供应商代码和供应商商品 ID")
+      return
+    }
+    if (formData.delivery_type === "API" && formData.supplier_code === "hstora" && !/^\d+$/.test(formData.external_product_id.trim())) {
+      toast.error("请先检测并选择有效的 HStora 商品")
       return
     }
 
@@ -332,11 +339,29 @@ export default function AdminProductsPage() {
   const handleCloseModal = () => {
     setShowModal(false)
     setEditingProduct(null)
-    setFormData({ title: "", description: "", detail_md: "", category_id: "", base_price: "", currency: "CNY", cover_url: "", low_stock_threshold: "10", wholesale_enabled: false, is_enabled: true, initial_sales: "", sort_order: "", delivery_type: "LOCAL", supplier_code: "generic", external_product_id: "" })
+    setFormData({ title: "", description: "", detail_md: "", category_id: "", base_price: "", currency: "CNY", cover_url: "", low_stock_threshold: "10", wholesale_enabled: false, is_enabled: true, initial_sales: "", sort_order: "", delivery_type: "LOCAL", supplier_code: "hstora", external_product_id: "" })
     setFormSpecs([])
     setSpecsEnabled(false)
     setSpecDeleteConfirm(null)
     setFormErrors({})
+    setHstoraProduct(null)
+  }
+
+  const handleCheckHstoraProduct = async () => {
+    const productRef = formData.external_product_id.trim()
+    if (!productRef) { toast.error("请输入 HStora 商品 ID 或商品链接"); return }
+    setSupplierChecking(true)
+    setHstoraProduct(null)
+    try {
+      const product = await adminProductApi.checkHstoraProduct(productRef)
+      setHstoraProduct(product)
+      setFormData(current => ({ ...current, supplier_code: "hstora", external_product_id: product.id }))
+      toast.success("HStora 商品检测成功")
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "HStora 商品检测失败")
+    } finally {
+      setSupplierChecking(false)
+    }
   }
 
   const handleImport = async () => {
@@ -670,13 +695,35 @@ export default function AdminProductsPage() {
                 {formData.delivery_type === "API" && (
                   <div className="mt-3 grid grid-cols-2 gap-3 rounded-lg border border-border bg-muted/20 p-3">
                     <div className="flex flex-col gap-1.5">
-                      <label className="text-xs font-medium text-foreground">供应商代码</label>
-                      <input className="h-9 rounded-lg border border-input bg-background px-3 text-sm" value={formData.supplier_code} onChange={(e) => setFormData({ ...formData, supplier_code: e.target.value })} placeholder="generic" />
+                      <label className="text-xs font-medium text-foreground">供应平台</label>
+                      <select className="h-9 rounded-lg border border-input bg-background px-3 text-sm" value={formData.supplier_code} onChange={(e) => { setFormData({ ...formData, supplier_code: e.target.value, external_product_id: "" }); setHstoraProduct(null) }}>
+                        <option value="hstora">HStora</option>
+                        <option value="generic">通用 API</option>
+                      </select>
                     </div>
                     <div className="flex flex-col gap-1.5">
-                      <label className="text-xs font-medium text-foreground">供应商商品 ID</label>
-                      <input className="h-9 rounded-lg border border-input bg-background px-3 text-sm" value={formData.external_product_id} onChange={(e) => setFormData({ ...formData, external_product_id: e.target.value })} placeholder="供应商平台中的商品编号" />
+                      <label className="text-xs font-medium text-foreground">{formData.supplier_code === "hstora" ? "HStora 商品 ID 或链接" : "供应商商品 ID"}</label>
+                      <div className="flex gap-2">
+                        <input className="h-9 min-w-0 flex-1 rounded-lg border border-input bg-background px-3 text-sm" value={formData.external_product_id} onChange={(e) => { setFormData({ ...formData, external_product_id: e.target.value }); setHstoraProduct(null) }} placeholder={formData.supplier_code === "hstora" ? "例如 381 或完整商品链接" : "供应商平台中的商品编号"} />
+                        {formData.supplier_code === "hstora" && (
+                          <button type="button" disabled={supplierChecking} onClick={handleCheckHstoraProduct} className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg border border-primary px-3 text-sm font-medium text-primary disabled:opacity-50">
+                            {supplierChecking && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                            检测商品
+                          </button>
+                        )}
+                      </div>
                     </div>
+                    {hstoraProduct && (
+                      <div className="col-span-2 rounded-lg border border-emerald-500/30 bg-emerald-500/5 p-3 text-xs">
+                        <div className="font-semibold text-foreground">{hstoraProduct.name}</div>
+                        <div className="mt-2 grid gap-1 text-muted-foreground sm:grid-cols-3">
+                          <span>ID：{hstoraProduct.id}</span>
+                          <span>供应价：{hstoraProduct.price} {hstoraProduct.currency}</span>
+                          <span>实时库存：{hstoraProduct.stock_available}</span>
+                        </div>
+                        <a className="mt-2 inline-block text-primary hover:underline" href={hstoraProduct.product_url} target="_blank" rel="noopener noreferrer">打开 HStora 商品页面</a>
+                      </div>
+                    )}
                     <p className="col-span-2 text-xs text-muted-foreground">API 密钥只通过服务器环境变量配置，不会保存到商品或发送到浏览器。</p>
                   </div>
                 )}

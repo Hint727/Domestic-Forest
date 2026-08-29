@@ -9,6 +9,7 @@ import { batchInvalidate, createCategory, createProduct, createSpec, deleteCateg
 import { adminOrder, adminOrders, approveTx, cardsByOrder, createPayment, dashboard, deletePayment, flagged, logs, maintenance, markPaid, rejectTx, riskConfig, salesTrend, siteConfigs, toggleUser, txReviews, updateConfigs, updatePayment, updateRisk, users } from "./admin-system";
 import { addCart, createCartOrder, getCart, points, removeCart, repay, updateCart } from "./cart";
 import { retryFulfillment } from "./supplier";
+import { checkHstoraProduct } from "./hstora";
 import { requestGuard } from "./guard";
 
 const router = new Router();
@@ -43,6 +44,7 @@ router.on("POST", "/api/orders/:id/repay", repay);
 router.on("GET", "/api/admin/categories", ctx => categories(ctx, true));
 router.on("GET", "/api/admin/products", ctx => productList(ctx, true));
 router.on("GET", "/api/admin/products/:id", ctx => productDetail(ctx, true));
+router.on("POST", "/api/admin/suppliers/hstora/product-check", checkHstoraProduct);
 router.on("GET", "/api/admin/payment-channels", ctx => paymentChannels(ctx, true));
 router.on("GET", "/api/admin/dashboard", dashboard);
 router.on("GET", "/api/admin/dashboard/sales-trend", salesTrend);
