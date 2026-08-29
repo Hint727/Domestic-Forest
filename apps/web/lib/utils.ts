@@ -32,13 +32,16 @@ export function initCurrencySymbols(currencies: { code: string; symbol: string }
 }
 
 export function getCurrencySymbol(currency?: string): string {
+  // USD and USDT are both dollar-denominated in the storefront. Keep this
+  // display alias independent from API-provided symbols and stored codes.
+  if (currency === "USD" || currency === "USDT") {
+    return "$"
+  }
   if (currency && currencySymbolMap[currency]) {
     return currencySymbolMap[currency]
   }
   // Static fallback for common currencies
   switch (currency) {
-    case "USD": return "$"
-    case "USDT": return "₮"
     case "EUR": return "€"
     case "GBP": return "£"
     case "JPY": return "¥"

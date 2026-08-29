@@ -439,7 +439,7 @@ export function AppProviders({ children }: { children: ReactNode }) {
           () => [
             { code: "CNY", name: "人民币", symbol: "¥" },
             { code: "USD", name: "美元", symbol: "$" },
-            { code: "USDT", name: "USDT (TRC-20)", symbol: "₮" },
+            { code: "USDT", name: "USDT (TRC-20)", symbol: "$" },
           ]
         )
         if (!cancelled) {

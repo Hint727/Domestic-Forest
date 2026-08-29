@@ -129,7 +129,7 @@ export default function AdminProductsPage() {
             () => [
               { code: "CNY", name: "人民币", symbol: "¥" },
               { code: "USD", name: "美元", symbol: "$" },
-              { code: "USDT", name: "USDT (TRC-20)", symbol: "₮" },
+              { code: "USDT", name: "USDT (TRC-20)", symbol: "$" },
             ] as CurrencyItem[]
           ),
         ])
@@ -718,7 +718,7 @@ export default function AdminProductsPage() {
                         <div className="font-semibold text-foreground">{hstoraProduct.name}</div>
                         <div className="mt-2 grid gap-1 text-muted-foreground sm:grid-cols-3">
                           <span>ID：{hstoraProduct.id}</span>
-                          <span>供应价：{hstoraProduct.price} {hstoraProduct.currency}</span>
+                          <span>供应价：{getCurrencySymbol(hstoraProduct.currency)}{hstoraProduct.price}</span>
                           <span>实时库存：{hstoraProduct.stock_available}</span>
                         </div>
                         <a className="mt-2 inline-block text-primary hover:underline" href={hstoraProduct.product_url} target="_blank" rel="noopener noreferrer">打开 HStora 商品页面</a>
