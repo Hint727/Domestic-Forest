@@ -55,7 +55,6 @@ jobs:
         run: |
           jq -n --arg jwt "$JWT_SECRET" --arg inventory "$INVENTORY_SECRET" --arg username "$ADMIN_USERNAME" --arg email "$ADMIN_EMAIL" --arg password "$ADMIN_PASSWORD" --arg turnstile "$TURNSTILE_SECRET" '{JWT_SECRET:$jwt,INVENTORY_SECRET:$inventory,ADMIN_USERNAME:$username,ADMIN_EMAIL:$email,ADMIN_PASSWORD:$password,TURNSTILE_SECRET:$turnstile}' | pnpm wrangler secret bulk --config wrangler.ci.jsonc
       - name: Upload optional HStora secrets
-        if: ${{ secrets.FOREST_HSTORA_API_KEY != '' && secrets.FOREST_HSTORA_API_SECRET != '' }}
         working-directory: apps/worker
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -63,7 +62,11 @@ jobs:
           HSTORA_API_KEY: ${{ secrets.FOREST_HSTORA_API_KEY }}
           HSTORA_API_SECRET: ${{ secrets.FOREST_HSTORA_API_SECRET }}
         run: |
-          jq -n --arg hstora_key "$HSTORA_API_KEY" --arg hstora_secret "$HSTORA_API_SECRET" '{HSTORA_API_KEY:$hstora_key,HSTORA_API_SECRET:$hstora_secret}' | pnpm wrangler secret bulk --config wrangler.ci.jsonc
+          if [ -n "$HSTORA_API_KEY" ] && [ -n "$HSTORA_API_SECRET" ]; then
+            jq -n --arg hstora_key "$HSTORA_API_KEY" --arg hstora_secret "$HSTORA_API_SECRET" '{HSTORA_API_KEY:$hstora_key,HSTORA_API_SECRET:$hstora_secret}' | pnpm wrangler secret bulk --config wrangler.ci.jsonc
+          else
+            echo "HStora secrets are not configured; skipping optional supplier integration secrets."
+          fi
       - name: Deploy API Worker
         working-directory: apps/worker
         env:
