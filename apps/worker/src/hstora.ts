@@ -31,6 +31,9 @@ async function request(env: Env, method: "GET" | "POST", path: string, query = "
   const auth = credentials(env), timestamp = String(now()), nonce = id().replaceAll("-", ""), rawBody = payload ? JSON.stringify(payload) : "";
   const canonical = [method, path, query, timestamp, nonce, rawBody ? await digest(rawBody) : ""].join("\n");
   const headers: Record<string, string> = {
+    "Accept": "application/json",
+    "Origin": "https://lumaoshop.vip",
+    "Referer": "https://lumaoshop.vip/",
     "X-API-Key": auth.key,
     "X-Timestamp": timestamp,
     "X-Nonce": nonce,
@@ -41,7 +44,8 @@ async function request(env: Env, method: "GET" | "POST", path: string, query = "
   const response = await fetch(`${ORIGIN}${path}${query ? `?${query}` : ""}`, { method, headers, body: rawBody || undefined });
   const result = await response.json().catch(() => null) as Row | null;
   if (!response.ok || !result?.success) {
-    const message = String(result?.error?.message || `HStora 请求失败 (${response.status})`);
+    const fallback = response.status === 403 ? "HStora 拒绝了请求，请确认 API 密钥的允许域名为空或包含 lumaoshop.vip" : `HStora 请求失败 (${response.status})`;
+    const message = String(result?.error?.message || result?.message || fallback);
     throw new HstoraError(message, response.status);
   }
   return result.data as Row;
