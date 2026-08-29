@@ -2,13 +2,18 @@ import type { AuthUser, Env } from "./types";
 import { base64ToBytes, bytesToBase64, hmac, id, now, sha256 } from "./utils";
 
 const encoder = new TextEncoder();
-export const PASSWORD_ITERATIONS = 600_000;
-export async function hashPassword(password: string, salt = bytesToBase64(crypto.getRandomValues(new Uint8Array(16))), iterations = PASSWORD_ITERATIONS) {
+export const PASSWORD_ITERATIONS = 100_000;
+export const PASSWORD_STORAGE_ITERATIONS = -PASSWORD_ITERATIONS;
+export async function hashPassword(password: string, pepper?: string, salt = bytesToBase64(crypto.getRandomValues(new Uint8Array(16))), iterations = PASSWORD_ITERATIONS) {
   const key = await crypto.subtle.importKey("raw", encoder.encode(password), "PBKDF2", false, ["deriveBits"]);
   const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", salt: base64ToBytes(salt), iterations, hash: "SHA-256" }, key, 256);
-  return { hash: bytesToBase64(new Uint8Array(bits)), salt };
+  const derived = bytesToBase64(new Uint8Array(bits));
+  return { hash: pepper ? await hmac(pepper, `forest-password:${salt}:${derived}`) : derived, salt };
 }
-export async function verifyPassword(password: string, salt: string, expected: string, iterations = PASSWORD_ITERATIONS) { return (await hashPassword(password, salt, iterations)).hash === expected; }
+export async function verifyPassword(password: string, salt: string, expected: string, storedIterations = PASSWORD_ITERATIONS, pepper?: string) {
+  const isPeppered = storedIterations < 0;
+  return (await hashPassword(password, isPeppered ? pepper : undefined, salt, Math.abs(storedIterations))).hash === expected;
+}
 export async function createToken(env: Env, user: AuthUser): Promise<string> {
   const payload = bytesToBase64(encoder.encode(JSON.stringify({ ...user, exp: now() + 86400 }))).replaceAll("=", "");
   return `${payload}.${(await hmac(env.JWT_SECRET, payload)).replaceAll("=", "")}`;

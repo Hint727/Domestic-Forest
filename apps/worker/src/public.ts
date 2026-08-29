@@ -1,6 +1,6 @@
 import type { Context } from "./types";
 import { body, bytesToBase64, decrypt, encrypt, fail, id, iso, json, money, now, page, paginated, sha256 } from "./utils";
-import { createToken, hashPassword, PASSWORD_ITERATIONS, verifyPassword } from "./auth";
+import { createToken, hashPassword, PASSWORD_STORAGE_ITERATIONS, verifyPassword } from "./auth";
 
 type Row = Record<string, any>;
 const bool = (v: unknown) => Number(v) === 1;
@@ -42,8 +42,8 @@ export async function register(ctx: Context) {
   if (!(await validCaptcha(ctx, String(data.captcha_id || ""), String(data.captcha || "")))) return fail(20003, "验证码错误或已过期");
   const exists = await ctx.env.DB.prepare("SELECT username,email FROM users WHERE username=? OR email=?").bind(username, email).first<Row>();
   if (exists?.username === username) return fail(20001, "用户名已存在"); if (exists) return fail(20002, "邮箱已存在");
-  const uid = id(), ts = now(), hp = await hashPassword(password);
-  await ctx.env.DB.prepare("INSERT INTO users(id,username,email,password_hash,password_salt,password_iterations,role,created_at,updated_at) VALUES(?,?,?,?,?,?,'USER',?,?)").bind(uid, username, email, hp.hash, hp.salt, PASSWORD_ITERATIONS, ts, ts).run();
+  const uid = id(), ts = now(), hp = await hashPassword(password, ctx.env.JWT_SECRET);
+  await ctx.env.DB.prepare("INSERT INTO users(id,username,email,password_hash,password_salt,password_iterations,role,created_at,updated_at) VALUES(?,?,?,?,?,?,'USER',?,?)").bind(uid, username, email, hp.hash, hp.salt, PASSWORD_STORAGE_ITERATIONS, ts, ts).run();
   const user = await profile(ctx, uid); const token = await createToken(ctx.env, { id: uid, username, role: "USER" }); return json({ token, user }, 201);
 }
 
@@ -51,8 +51,8 @@ export async function login(ctx: Context) {
   const data = await body<Row>(ctx.request); const account = String(data.account || "").trim(); const password = String(data.password || "");
   const u = await ctx.env.DB.prepare("SELECT * FROM users WHERE (username=? OR email=?) AND is_deleted=0").bind(account, account.toLowerCase()).first<Row>();
   const iterations = Number(u?.password_iterations || 100_000);
-  if (!u || !(await verifyPassword(password, u.password_salt, u.password_hash, iterations))) return fail(20004, "账号或密码错误", 401);
-  if (iterations < PASSWORD_ITERATIONS) { const upgraded = await hashPassword(password); await ctx.env.DB.prepare("UPDATE users SET password_hash=?,password_salt=?,password_iterations=?,updated_at=? WHERE id=?").bind(upgraded.hash, upgraded.salt, PASSWORD_ITERATIONS, now(), u.id).run(); }
+  if (!u || !(await verifyPassword(password, u.password_salt, u.password_hash, iterations, ctx.env.JWT_SECRET))) return fail(20004, "账号或密码错误", 401);
+  if (iterations !== PASSWORD_STORAGE_ITERATIONS) { const upgraded = await hashPassword(password, ctx.env.JWT_SECRET); await ctx.env.DB.prepare("UPDATE users SET password_hash=?,password_salt=?,password_iterations=?,updated_at=? WHERE id=?").bind(upgraded.hash, upgraded.salt, PASSWORD_STORAGE_ITERATIONS, now(), u.id).run(); }
   const token = await createToken(ctx.env, { id: u.id, username: u.username, role: u.role }); return json({ token, user: await profile(ctx, u.id) });
 }
 
@@ -60,9 +60,9 @@ export async function getProfile(ctx: Context) { if (!ctx.user) return fail(1000
 export async function changePassword(ctx: Context) {
   if (!ctx.user) return fail(10002, "请先登录", 401); const data = await body<Row>(ctx.request);
   const u = await ctx.env.DB.prepare("SELECT password_hash,password_salt,password_iterations FROM users WHERE id=?").bind(ctx.user.id).first<Row>();
-  if (!u || !(await verifyPassword(String(data.old_password || ""), u.password_salt, u.password_hash, Number(u.password_iterations || 100_000)))) return fail(20005, "原密码错误");
-  const next = String(data.new_password || ""); if (next.length < 8) return fail(10001, "新密码至少8位"); const hp = await hashPassword(next);
-  await ctx.env.DB.prepare("UPDATE users SET password_hash=?,password_salt=?,password_iterations=?,updated_at=? WHERE id=?").bind(hp.hash, hp.salt, PASSWORD_ITERATIONS, now(), ctx.user.id).run(); return json(null);
+  if (!u || !(await verifyPassword(String(data.old_password || ""), u.password_salt, u.password_hash, Number(u.password_iterations || 100_000), ctx.env.JWT_SECRET))) return fail(20005, "原密码错误");
+  const next = String(data.new_password || ""); if (next.length < 8) return fail(10001, "新密码至少8位"); const hp = await hashPassword(next, ctx.env.JWT_SECRET);
+  await ctx.env.DB.prepare("UPDATE users SET password_hash=?,password_salt=?,password_iterations=?,updated_at=? WHERE id=?").bind(hp.hash, hp.salt, PASSWORD_STORAGE_ITERATIONS, now(), ctx.user.id).run(); return json(null);
 }
 
 export async function categories(ctx: Context, admin = false) {

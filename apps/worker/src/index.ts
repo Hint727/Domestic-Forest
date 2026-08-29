@@ -1,7 +1,7 @@
 import type { AuthUser, Env } from "./types";
 import { Router } from "./router";
 import { cors, fail, id, json, now } from "./utils";
-import { guestSession, hashPassword, PASSWORD_ITERATIONS, parseToken } from "./auth";
+import { guestSession, hashPassword, PASSWORD_STORAGE_ITERATIONS, parseToken } from "./auth";
 import { captcha, categories, changePassword, currencies, getProfile, login, paymentChannels, productDetail, productList, register, siteConfig } from "./public";
 import { createOrder, deliver, exportKeys, orderStatus, queryOrders, refreshStatus, userOrders } from "./orders";
 import { submitTxid } from "./payment";
@@ -93,7 +93,7 @@ function validSecrets(env: Env) {
 async function bootstrap(env: Env) {
   if (bootstrapped || !env.ADMIN_USERNAME || !env.ADMIN_EMAIL || !env.ADMIN_PASSWORD) return;
   const existing = await env.DB.prepare("SELECT id FROM users WHERE role='ADMIN' LIMIT 1").first();
-  if (!existing) { const hp = await hashPassword(env.ADMIN_PASSWORD); const ts = now(); await env.DB.prepare("INSERT INTO users(id,username,email,password_hash,password_salt,password_iterations,role,created_at,updated_at) VALUES(?,?,?,?,?,?,'ADMIN',?,?)").bind(id(), env.ADMIN_USERNAME, env.ADMIN_EMAIL.toLowerCase(), hp.hash, hp.salt, PASSWORD_ITERATIONS, ts, ts).run(); }
+  if (!existing) { const hp = await hashPassword(env.ADMIN_PASSWORD, env.JWT_SECRET); const ts = now(); await env.DB.prepare("INSERT INTO users(id,username,email,password_hash,password_salt,password_iterations,role,created_at,updated_at) VALUES(?,?,?,?,?,?,'ADMIN',?,?)").bind(id(), env.ADMIN_USERNAME, env.ADMIN_EMAIL.toLowerCase(), hp.hash, hp.salt, PASSWORD_STORAGE_ITERATIONS, ts, ts).run(); }
   bootstrapped = true;
 }
 
