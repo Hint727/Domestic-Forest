@@ -32,6 +32,8 @@ async function request(env: Env, method: "GET" | "POST", path: string, query = "
   const canonical = [method, path, query, timestamp, nonce, rawBody ? await digest(rawBody) : ""].join("\n");
   const headers: Record<string, string> = {
     "Accept": "application/json",
+    "User-Agent": "Forest-HStora/1.0 (+https://lumaoshop.vip)",
+    "Cache-Control": "no-cache",
     "Origin": "https://lumaoshop.vip",
     "Referer": "https://lumaoshop.vip/",
     "X-API-Key": auth.key,
@@ -44,7 +46,8 @@ async function request(env: Env, method: "GET" | "POST", path: string, query = "
   const response = await fetch(`${ORIGIN}${path}${query ? `?${query}` : ""}`, { method, headers, body: rawBody || undefined });
   const result = await response.json().catch(() => null) as Row | null;
   if (!response.ok || !result?.success) {
-    const fallback = response.status === 403 ? "HStora 拒绝了请求，请确认 API 密钥的允许域名为空或包含 lumaoshop.vip" : `HStora 请求失败 (${response.status})`;
+    const ray = response.headers.get("CF-Ray");
+    const fallback = response.status === 403 ? `HStora 安全防护拒绝了 Cloudflare Worker 请求${ray ? `（Ray ID: ${ray}）` : ""}` : `HStora 请求失败 (${response.status})`;
     const message = String(result?.error?.message || result?.message || fallback);
     throw new HstoraError(message, response.status);
   }
