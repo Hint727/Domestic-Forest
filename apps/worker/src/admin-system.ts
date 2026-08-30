@@ -21,7 +21,14 @@ export async function updatePayment(c:Context){if(!allowed(c))return fail(10003,
 export async function deletePayment(c:Context){if(!allowed(c))return fail(10003,"无权访问",403);await c.env.DB.prepare("UPDATE payment_channels SET is_deleted=1,is_enabled=0,updated_at=? WHERE id=?").bind(now(),c.params.id).run();return json(null);}
 
 export async function siteConfigs(c:Context){if(!allowed(c))return fail(10003,"无权访问",403);const rows=await c.env.DB.prepare("SELECT config_key,config_value,config_group FROM site_configs ORDER BY config_group,config_key").all<Row>();return json(rows.results||[]);}
-export async function updateConfigs(c:Context){if(!allowed(c))return fail(10003,"无权访问",403);const d=await body<Row>(c.request),configs=Array.isArray(d.configs)?d.configs.slice(0,100):[],stmts=configs.map((x:Row)=>c.env.DB.prepare("INSERT INTO site_configs(config_key,config_value,config_group,updated_at) VALUES(?,?,COALESCE(?,'site'),?) ON CONFLICT(config_key) DO UPDATE SET config_value=excluded.config_value,updated_at=excluded.updated_at").bind(String(x.config_key),String(x.config_value),x.config_group||null,now()));if(stmts.length)await c.env.DB.batch(stmts);return json(null);}
+export async function updateConfigs(c:Context){
+  if(!allowed(c))return fail(10003,"无权访问",403);
+  const d=await body<Row>(c.request),configs=Array.isArray(d.configs)?d.configs.slice(0,100):[];
+  const color=configs.find((x:Row)=>String(x.config_key)==="default_color_scheme");
+  if(color&&!new Set(["orange","coral","emerald","blue","pink","purple"]).has(String(color.config_value)))return fail(10001,"默认主题色无效",400);
+  const stmts=configs.map((x:Row)=>c.env.DB.prepare("INSERT INTO site_configs(config_key,config_value,config_group,updated_at) VALUES(?,?,COALESCE(?,'site'),?) ON CONFLICT(config_key) DO UPDATE SET config_value=excluded.config_value,updated_at=excluded.updated_at").bind(String(x.config_key),String(x.config_value),x.config_group||null,now()));
+  if(stmts.length)await c.env.DB.batch(stmts);return json(null);
+}
 export async function maintenance(c:Context){if(!allowed(c))return fail(10003,"无权访问",403);const d=await body<Row>(c.request);await c.env.DB.prepare("INSERT INTO site_configs(config_key,config_value,config_group,updated_at) VALUES('maintenance_enabled',?,'site',?) ON CONFLICT(config_key) DO UPDATE SET config_value=excluded.config_value,updated_at=excluded.updated_at").bind(d.enabled?"true":"false",now()).run();return json(null);}
 
 export async function logs(c:Context){if(!allowed(c))return fail(10003,"无权访问",403);const p=page(c.url),rows=await c.env.DB.prepare("SELECT * FROM operation_logs ORDER BY created_at DESC LIMIT ? OFFSET ?").bind(p.pageSize,p.offset).all<Row>(),count=await c.env.DB.prepare("SELECT COUNT(*) n FROM operation_logs").first<Row>();return json(paginated((rows.results||[]).map(r=>({...r,created_at:iso(r.created_at)})),Number(count?.n||0),p.page,p.pageSize));}

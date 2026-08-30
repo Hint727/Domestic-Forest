@@ -29,7 +29,7 @@ export function ThemeScript() {
     }
     
     // 2. 颜色主题（coral / blue / emerald / pink / purple / orange）
-    var colorScheme = localStorage.getItem('color-scheme') || 'coral';
+    var colorScheme = localStorage.getItem('color-scheme') || localStorage.getItem('site-default-color-scheme') || 'coral';
     d.setAttribute('data-color', colorScheme);
     
     // 3. 语言设置（zh / en）

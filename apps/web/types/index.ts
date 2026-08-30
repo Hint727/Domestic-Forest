@@ -290,6 +290,7 @@ export interface PaymentChannelItem {
 
 export interface SiteConfig {
   site_name: string
+  default_color_scheme?: "orange" | "coral" | "emerald" | "blue" | "pink" | "purple"
   site_slogan?: string
   site_description?: string
   logo_url?: string

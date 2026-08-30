@@ -267,7 +267,7 @@ export function AppProviders({ children }: { children: ReactNode }) {
   const [colorScheme, setColorSchemeState] = useState<ColorScheme>("coral")
 
   useEffect(() => {
-    const saved = (localStorage.getItem("color-scheme") as ColorScheme) || "coral"
+    const saved = (localStorage.getItem("color-scheme") || localStorage.getItem("site-default-color-scheme") || "coral") as ColorScheme
     setColorSchemeState(saved)
   }, [])
 
@@ -428,6 +428,17 @@ export function AppProviders({ children }: { children: ReactNode }) {
     fetchConfig()
     return () => { cancelled = true }
   }, [])
+
+  // 管理员配置只作为默认值；用户主动选择后，本地偏好始终优先。
+  useEffect(() => {
+    if (!siteConfig) return
+    const configured = siteConfig.default_color_scheme
+    if (!configured || !COLOR_SCHEMES.some(item => item.key === configured)) return
+    localStorage.setItem("site-default-color-scheme", configured)
+    if (localStorage.getItem("color-scheme")) return
+    setColorSchemeState(configured)
+    document.documentElement.setAttribute("data-color", configured)
+  }, [siteConfig])
 
   // ---------- Currency Symbols ----------
   useEffect(() => {

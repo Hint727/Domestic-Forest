@@ -460,6 +460,7 @@ export const mockPaymentChannels: PaymentChannelItem[] = [
 
 export const mockSiteConfig: SiteConfig = {
   site_name: "Forest Shop",
+  default_color_scheme: "coral",
   site_slogan: "Unlock Your AI Potential",
   site_description: "ChatGPT / Claude / Midjourney 等 AI 账号与密钥，自动发货，安全可靠",
   announcement: "新用户注册即送 100 积分！",
@@ -478,6 +479,7 @@ export const mockSiteConfig: SiteConfig = {
 
 export const mockSiteConfigKVs: SiteConfigKV[] = [
   { config_key: "site_name", config_value: "Forest Shop", config_group: "basic" },
+  { config_key: "default_color_scheme", config_value: "coral", config_group: "basic" },
   { config_key: "site_slogan", config_value: "Unlock Your AI Potential", config_group: "basic" },
   { config_key: "site_description", config_value: "ChatGPT / Claude / Midjourney 等 AI 账号与密钥，自动发货，安全可靠", config_group: "basic" },
   { config_key: "announcement_enabled", config_value: "false", config_group: "announcement" },

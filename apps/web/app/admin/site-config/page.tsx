@@ -6,7 +6,7 @@ import { cn } from "@/lib/utils"
 import { toast } from "sonner"
 import { adminConfigApi, adminProductApi, withMockFallback } from "@/services/api"
 import { mockSiteConfigKVs } from "@/lib/mock-data"
-import { useLocale } from "@/lib/context"
+import { useLocale, COLOR_SCHEMES } from "@/lib/context"
 import type { SiteConfigKV } from "@/types"
 
 const ALLOWED_IMAGE_TYPES = ["image/jpeg", "image/png", "image/gif", "image/webp", "image/bmp", "image/svg+xml"]
@@ -174,6 +174,26 @@ export default function AdminSiteConfigPage() {
                 onChange={(e) => setValue("site_description", e.target.value)}
               />
               <p className="text-xs text-muted-foreground">{t("admin.siteDescHint")}</p>
+            </div>
+            <div className="flex flex-col gap-2">
+              <label className="text-sm font-medium text-foreground">前端默认主题色</label>
+              <div className="flex flex-wrap gap-2">
+                {COLOR_SCHEMES.map((scheme) => {
+                  const selected = (getValue("default_color_scheme") || "coral") === scheme.key
+                  return (
+                    <button
+                      key={scheme.key}
+                      type="button"
+                      onClick={() => setValue("default_color_scheme", scheme.key)}
+                      className={cn("flex items-center gap-2 rounded-lg border px-3 py-2 text-sm transition-colors", selected ? "border-primary bg-primary/10 text-primary" : "border-input bg-background text-foreground hover:bg-accent")}
+                    >
+                      <span className="h-4 w-4 rounded-full" style={{ backgroundColor: scheme.color }} />
+                      {scheme.label}
+                    </button>
+                  )
+                })}
+              </div>
+              <p className="text-xs text-muted-foreground">新用户和未选择过主题色的用户将使用此颜色；用户仍可在前端随时选择自己的颜色。</p>
             </div>
             <div className="flex flex-col gap-1.5">
               <label className="text-sm font-medium text-foreground">{t("admin.logoUrl")}</label>
