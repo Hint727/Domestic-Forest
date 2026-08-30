@@ -51,9 +51,15 @@ export async function refreshStatus(ctx: Context) { const r = await orderStatus(
 async function expire(ctx: Context, orderId: string) { await ctx.env.DB.batch([ctx.env.DB.prepare("UPDATE orders SET status='EXPIRED',updated_at=? WHERE id=? AND status='PENDING'").bind(now(), orderId), ctx.env.DB.prepare("UPDATE inventory SET status='AVAILABLE',order_id=NULL,reserved_at=NULL WHERE order_id=? AND status='RESERVED'").bind(orderId)]); }
 
 export async function queryOrders(ctx: Context) {
-  const data = await body<Row>(ctx.request); const ids = Array.isArray(data.order_ids) ? data.order_ids.slice(0, 20).map(String) : [];
-  if (!ids.length) return json([]); const placeholders = ids.map(() => "?").join(","); const rows = await ctx.env.DB.prepare(`SELECT * FROM orders WHERE id IN (${placeholders}) ORDER BY created_at DESC`).bind(...ids).all<Row>(); return json((rows.results || []).filter(o => canAccess(ctx, o)).map(brief));
+  const data = await body<Row>(ctx.request), identifier=String(data.order_id||data.order_no||(Array.isArray(data.order_ids)?data.order_ids[0]:"")).trim(), email=String(data.email||(Array.isArray(data.emails)?data.emails[0]:"")).trim().toLowerCase();
+  if (identifier.length > 128 || email.length > 254 || (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))) return json([]);
+  if (!identifier && !(ctx.user && email)) return json([]);
+  if (!identifier && ctx.user && email) { const rows=await ctx.env.DB.prepare("SELECT * FROM orders WHERE owner_id=? AND email=? ORDER BY created_at DESC LIMIT 20").bind(ctx.user.id,email).all<Row>(); return json((rows.results||[]).map(brief)); }
+  const order=await ctx.env.DB.prepare("SELECT * FROM orders WHERE (id=? OR order_no=?) LIMIT 1").bind(identifier,identifier).first<Row>();
+  if (!order) return json([]); const authorized=canAccess(ctx,order)||(email&&String(order.email||"").toLowerCase()===email);
+  return json(authorized?[brief(order)]:[]);
 }
+
 export async function userOrders(ctx: Context) { if (!ctx.user) return fail(10002, "请先登录", 401); const p = page(ctx.url); const status = ctx.url.searchParams.get("status"); const params: unknown[] = [ctx.user.id]; let where = "owner_id=?"; if (status) { where += " AND status=?"; params.push(status); } const c = await ctx.env.DB.prepare(`SELECT COUNT(*) n FROM orders WHERE ${where}`).bind(...params).first<Row>(); const rows = await ctx.env.DB.prepare(`SELECT * FROM orders WHERE ${where} ORDER BY created_at DESC LIMIT ? OFFSET ?`).bind(...params, p.pageSize, p.offset).all<Row>(); return json(paginated((rows.results || []).map(brief), Number(c?.n || 0), p.page, p.pageSize)); }
 
 export async function deliver(ctx: Context) {

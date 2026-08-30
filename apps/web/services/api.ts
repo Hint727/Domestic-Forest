@@ -353,7 +353,7 @@ export const orderApi = {
     request<{ order_id: string; status: OrderStatus; expires_at: string; remaining_seconds: number; payment_url?: string }>(`/orders/${orderId}/status`),
   refreshStatus: (orderId: string) =>
     request<{ status: OrderStatus }>(`/orders/${orderId}/refresh`, { method: "POST" }),
-  query: (data: { order_ids?: string[]; emails?: string[] }) =>
+  query: (data: { order_id?: string; order_no?: string; email?: string; order_ids?: string[]; emails?: string[] }) =>
     request<OrderBrief[]>("/orders/query", { method: "POST", body: JSON.stringify(data) }),
   deliver: (data: { order_ids: string[] }) =>
     request<DeliverResult[]>("/orders/deliver", { method: "POST", body: JSON.stringify(data) }),
@@ -369,6 +369,15 @@ export const orderApi = {
       method: "POST",
       body: JSON.stringify({ device }),
     }),
+}
+
+export function rememberRecentOrder(orderId: string) {
+  if (typeof window === "undefined") return
+  try {
+    const current = JSON.parse(localStorage.getItem("forestRecentOrders") || "[]") as Array<{ orderId: string; createdAt: number }>
+    const updated = [{ orderId, createdAt: Date.now() }, ...current.filter(item => item.orderId !== orderId)].slice(0,20)
+    localStorage.setItem("forestRecentOrders",JSON.stringify(updated))
+  } catch { /* storage unavailable */ }
 }
 
 // ============================================================

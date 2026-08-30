@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation"
 import { ShoppingBag, Mail, CreditCard, Lock } from "lucide-react"
 import { toast } from "sonner"
 import { useLocale, useCart } from "@/lib/context"
-import { orderApi, paymentApi, withMockFallback, getApiErrorMessage } from "@/services/api"
+import { orderApi, paymentApi, withMockFallback, getApiErrorMessage, rememberRecentOrder } from "@/services/api"
 import { mockPaymentChannels, mockCreateOrder } from "@/lib/mock-data"
 import { validateEmail, generateIdempotencyKey, formatAmount, getCurrencySymbol, detectPaymentDevice, isMobileDevice } from "@/lib/utils"
 import { PaymentSelector } from "@/components/shared/payment-selector"
@@ -79,6 +79,7 @@ export default function CheckoutPage() {
         () => mockCreateOrder(email, selectedPayment)
       )
       await refreshCart()
+      rememberRecentOrder(result.payment.order_id)
       toast.success(t("checkout.processingOrder"))
       const payUrlH5 = result.payment.pay_url || ""
       const qr = result.payment.qrcode_url || result.payment.payment_url || ""

@@ -4,7 +4,7 @@ import { fail, now, sha256 } from "./utils";
 type Row = Record<string, any>;
 
 async function configs(ctx: Context) {
-  const rows = await ctx.env.DB.prepare("SELECT config_key,config_value FROM site_configs WHERE config_key IN ('maintenance_enabled','device_rate_limit_enabled','turnstile_enabled','device_order_limit_per_hour','device_txid_limit_per_hour','device_login_limit_per_hour','device_register_limit_per_hour')").all<Row>();
+  const rows = await ctx.env.DB.prepare("SELECT config_key,config_value FROM site_configs WHERE config_key IN ('maintenance_enabled','device_rate_limit_enabled','turnstile_enabled','device_order_limit_per_hour','device_txid_limit_per_hour','device_query_limit_per_hour','device_login_limit_per_hour','device_register_limit_per_hour')").all<Row>();
   return Object.fromEntries((rows.results || []).map(row => [row.config_key, row.config_value])) as Record<string, string>;
 }
 
@@ -45,6 +45,7 @@ export async function requestGuard(ctx: Context): Promise<Response | null> {
     [/^\/api\/auth\/login$/, "login", "device_login_limit_per_hour", 20],
     [/^\/api\/auth\/register$/, "register", "device_register_limit_per_hour", 10],
     [/^\/api\/orders(?:\/from-cart)?$/, "order", "device_order_limit_per_hour", 20],
+    [/^\/api\/orders\/query$/, "order-query", "device_query_limit_per_hour", 60],
     [/^\/api\/orders\/[^/]+\/txid-verify$/, "txid", "device_txid_limit_per_hour", 10],
   ];
   const rule = rules.find(([pattern]) => pattern.test(path));
