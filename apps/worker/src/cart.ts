@@ -5,11 +5,11 @@ import { cachedSupplierStock, requireSupplierStock } from "./supplier-inventory"
 type Row = Record<string, any>;
 const owner = (ctx: Context) => ctx.user ? `u:${ctx.user.id}` : `s:${ctx.sessionToken}`;
 const canAccess = (ctx: Context, order: Row) => ctx.user?.role === "ADMIN" || (ctx.user && order.owner_id === ctx.user.id) || (!order.owner_id && order.session_hash === ctx.sessionToken);
-const quantity = (value: unknown) => Math.max(1, Math.min(100, Math.floor(Number(value || 1))));
+const quantity = (value: unknown) => Math.max(1, Math.min(5000, Math.floor(Number(value || 1))));
 async function configNumber(ctx: Context, key: string, fallback: number) { const row = await ctx.env.DB.prepare("SELECT config_value FROM site_configs WHERE config_key=?").bind(key).first<Row>(); return Number(row?.config_value || fallback); }
 
 export async function getCart(ctx: Context) {
-  const rows = await ctx.env.DB.prepare("SELECT x.*,p.title product_title,p.cover_url,p.base_price,p.currency,p.delivery_type,s.name spec_name,s.price spec_price,(SELECT COUNT(*) FROM inventory i WHERE i.product_id=p.id AND ((x.spec_id IS NULL AND i.spec_id IS NULL) OR i.spec_id=x.spec_id) AND i.status='AVAILABLE') stock FROM carts x JOIN products p ON p.id=x.product_id LEFT JOIN product_specs s ON s.id=x.spec_id WHERE x.owner_key=? ORDER BY x.created_at").bind(owner(ctx)).all<Row>();
+  const rows = await ctx.env.DB.prepare("SELECT x.*,p.title product_title,p.cover_url,p.base_price,p.currency,p.delivery_type,p.split_purchase_enabled,s.name spec_name,s.price spec_price,(SELECT COUNT(*) FROM inventory i WHERE i.product_id=p.id AND ((x.spec_id IS NULL AND i.spec_id IS NULL) OR i.spec_id=x.spec_id) AND i.status='AVAILABLE') stock FROM carts x JOIN products p ON p.id=x.product_id LEFT JOIN product_specs s ON s.id=x.spec_id WHERE x.owner_key=? ORDER BY x.created_at").bind(owner(ctx)).all<Row>();
   const items = await Promise.all((rows.results || []).map(async row => {
     const price = Number(row.spec_price || row.base_price);
     const stock = row.delivery_type === "API" ? await cachedSupplierStock(ctx.env,row) : Number(row.stock);
@@ -40,7 +40,7 @@ export async function createCartOrder(ctx: Context) {
   const existing = await ctx.env.DB.prepare("SELECT * FROM orders WHERE idempotency_key=?").bind(idem).first<Row>();
   if (existing) { if (!canAccess(ctx, existing)) return fail(10003, "无权访问该订单", 403); return json({ order: await orderDetail(ctx, existing), payment: payment(existing) }); }
   const email = String(data.email || "").trim().toLowerCase(); if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return fail(10001, "邮箱格式不正确");
-  const cart = await ctx.env.DB.prepare("SELECT x.*,p.title,p.base_price,p.currency,p.delivery_type,p.wholesale_enabled,s.id resolved_spec_id,s.name spec_name,s.price spec_price FROM carts x JOIN products p ON p.id=x.product_id AND p.is_enabled=1 AND p.is_deleted=0 LEFT JOIN product_specs s ON s.id=x.spec_id AND s.product_id=p.id AND s.is_deleted=0 AND s.is_visible=1 WHERE x.owner_key=?").bind(owner(ctx)).all<Row>();
+  const cart = await ctx.env.DB.prepare("SELECT x.*,p.title,p.base_price,p.currency,p.delivery_type,p.split_purchase_enabled,p.wholesale_enabled,s.id resolved_spec_id,s.name spec_name,s.price spec_price FROM carts x JOIN products p ON p.id=x.product_id AND p.is_enabled=1 AND p.is_deleted=0 LEFT JOIN product_specs s ON s.id=x.spec_id AND s.product_id=p.id AND s.is_deleted=0 AND s.is_visible=1 WHERE x.owner_key=?").bind(owner(ctx)).all<Row>();
   const items = cart.results || [];
   if (!items.length) return fail(40008, "购物车为空");
   if (items.some(row => row.spec_id && !row.resolved_spec_id)) return fail(30003, "购物车中存在已失效的商品规格，请删除后重新选择");

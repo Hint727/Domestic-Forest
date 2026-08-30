@@ -98,7 +98,7 @@ function supplierPrice(product: Row, quantity: number) {
   return price;
 }
 
-export async function purchaseHstora(env: Env, item: Row, product: Row, idempotencyKey: string, sourceId = "primary", checkedProduct?: Row) {
+export async function purchaseHstora(env: Env, item: Row, product: Row, idempotencyKey: string, sourceId = "primary", checkedProduct?: Row, fixedExternalOrderId?: string) {
   const productId = productIdFromRef(product.external_product_id);
   if (!productId) throw new Error("HStora 商品 ID 无效");
   const quantity = Number(item.quantity), current = checkedProduct || await getHstoraProduct(env, productId);
@@ -110,7 +110,7 @@ export async function purchaseHstora(env: Env, item: Row, product: Row, idempote
   if (!(cost > 0) || !(sale > cost)) throw new Error(`供应价 ${cost} USD 已达到或超过 Forest 售价，已停止采购`);
 
   const sourceToken = String(sourceId).replace(/[^a-zA-Z0-9]/g, "").slice(0, 16) || "primary";
-  const externalOrderId = `forest-${item.order_id}-${item.id}-${sourceToken}`;
+  const externalOrderId = fixedExternalOrderId || `forest-${item.order_id}-${item.id}-${sourceToken}`;
   const query = `external_order_id=${encodeURIComponent(externalOrderId)}`;
   let order: Row;
   try {

@@ -110,6 +110,7 @@ export interface ProductCard {
   stock_available: number
   has_specs: boolean
   delivery_type?: string
+  split_purchase_enabled?: boolean
   supplier_code?: string
   external_product_id?: string
   sales_count?: number

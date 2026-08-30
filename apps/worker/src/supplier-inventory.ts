@@ -41,10 +41,10 @@ export async function refreshSource(env: Env, source: Row) {
 export async function cachedSupplierStock(env: Env, product: Row) {
   const sources = await supplierSources(env, product);
   const fresh = sources.filter(source => enabled(source) && !source.last_error && Number(source.last_checked_at || 0) >= now() - SUPPLIER_STOCK_MAX_AGE);
-  return fresh.reduce((maximum, source) => Math.max(maximum, Number(source.cached_stock || 0)), 0);
+  return Number(product.split_purchase_enabled) === 1 ? fresh.reduce((total, source) => total + Number(source.cached_stock || 0), 0) : fresh.reduce((maximum, source) => Math.max(maximum, Number(source.cached_stock || 0)), 0);
 }
 
-export async function liveSupplierOptions(env: Env, product: Row, quantity: number, saleUnitPrice: number) {
+export async function liveSupplierOptions(env: Env, product: Row, quantity: number, saleUnitPrice: number, allowPartial = false) {
   const sources = await supplierSources(env, product), rate = Number(env.CNY_PER_USDT || 7.2);
   const saleCurrency = String(product.currency || "CNY").toUpperCase();
   const saleUsd = saleCurrency === "CNY" ? saleUnitPrice / rate : saleUnitPrice;
@@ -54,22 +54,24 @@ export async function liveSupplierOptions(env: Env, product: Row, quantity: numb
     const snapshot = await refreshSource(env, source);
     const remote = snapshot.remote;
     if (!remote || String(remote.delivery_type || "").toLowerCase() !== "auto" || String(remote.currency || "USD").toUpperCase() !== "USD") continue;
-    let cost = Number(remote.price || 0);
+    const allocatable = Math.min(quantity,Number(remote.stock_available || 0)); let cost = Number(remote.price || 0);
     const tiers = (Array.isArray(remote.price_tiers) ? remote.price_tiers : []).slice().sort((a: Row,b: Row) => Number(a.min_quantity)-Number(b.min_quantity));
-    for (const tier of tiers) if (quantity >= Number(tier.min_quantity) && Number(tier.unit_price) > 0) cost = Number(tier.unit_price);
-    if (Number(remote.stock_available || 0) >= quantity && cost > 0 && saleUsd > cost) checked.push({ ...snapshot, cost });
+    for (const tier of tiers) if (allocatable >= Number(tier.min_quantity) && Number(tier.unit_price) > 0) cost = Number(tier.unit_price);
+    if (allocatable > 0 && (allowPartial || allocatable >= quantity) && cost > 0 && saleUsd > cost) checked.push({ ...snapshot, cost, allocatable });
   }
   return checked;
 }
 
 export async function requireSupplierStock(env: Env, product: Row, quantity: number, saleUnitPrice: number) {
-  const options = await liveSupplierOptions(env, product, quantity, saleUnitPrice);
-  if (!options.length) throw new Error("供应商实时库存不足、接口异常或当前售价已无利润，请稍后重试");
+  const split = Number(product.split_purchase_enabled) === 1, options = await liveSupplierOptions(env, product, quantity, saleUnitPrice, split);
+  const available = split ? options.reduce((total,source) => total + Number(source.allocatable || 0),0) : Number(options[0]?.allocatable || 0);
+  if (!options.length || available < quantity) throw new Error("供应商实时库存不足、接口异常或当前售价已无利润，请稍后重试");
   return options;
 }
 
 export async function syncProductSources(env: Env, productId: string, rawSources: unknown, legacySupplier?: string, legacyExternal?: string) {
   const supplied = Array.isArray(rawSources) ? (rawSources as Row[]).slice(0,10) : [];
+  const splitPurchaseEnabled = supplied.some(source => source.split_purchase_enabled === true);
   const sources = supplied.length ? supplied : (legacySupplier && legacyExternal ? [{ supplier_code: legacySupplier, external_product_id: legacyExternal, display_name: "主货源", priority: 10, is_enabled: true, equivalence_confirmed: true }] : []);
   const normalized = sources.map((source, index) => ({
     id: id(), supplier_code: String(source.supplier_code || "hstora").toLowerCase(),
@@ -85,6 +87,7 @@ export async function syncProductSources(env: Env, productId: string, rawSources
   const ts = now(), statements = [env.DB.prepare("UPDATE product_supplier_sources SET is_enabled=0,updated_at=? WHERE product_id=?").bind(ts,productId)];
   for (const source of normalized) statements.push(env.DB.prepare("INSERT INTO product_supplier_sources(id,product_id,supplier_code,external_product_id,display_name,priority,is_enabled,equivalence_confirmed,cached_stock,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,0,?,?) ON CONFLICT(product_id,supplier_code,external_product_id) DO UPDATE SET display_name=excluded.display_name,priority=excluded.priority,is_enabled=excluded.is_enabled,equivalence_confirmed=excluded.equivalence_confirmed,updated_at=excluded.updated_at").bind(source.id,productId,source.supplier_code,source.external_product_id,source.display_name,source.priority,source.is_enabled?1:0,source.equivalence_confirmed?1:0,ts,ts));
   await env.DB.batch(statements);
+  await env.DB.prepare("UPDATE products SET split_purchase_enabled=? WHERE id=?").bind(splitPurchaseEnabled?1:0,productId).run();
   const product = { id: productId, supplier_code: normalized[0].supplier_code, external_product_id: normalized[0].external_product_id };
   for (const source of await supplierSources(env, product)) await refreshSource(env, source);
   return normalized;

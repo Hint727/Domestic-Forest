@@ -45,6 +45,54 @@ async function saveDelivery(env: Env, item: Row, jobId: string, supplierOrderId:
   await env.DB.batch(statements);
 }
 
+async function savePartDelivery(env: Env, item: Row, part: Row, supplierOrderId: string, items: unknown[]) {
+  if (items.length !== Number(part.quantity)) throw new Error("供应商子订单返回数量不正确");
+  const statements = [], seen = new Set<string>();
+  for (const content of items) {
+    const value = typeof content === "string" ? content : JSON.stringify(content), contentHash = await sha256(value);
+    if (seen.has(contentHash)) throw new Error("供应商子订单返回重复卡密"); seen.add(contentHash);
+    const encrypted = await encrypt(env.INVENTORY_SECRET,value);
+    statements.push(env.DB.prepare("INSERT INTO inventory(id,product_id,spec_id,encrypted_content,content_iv,content_hash,status,order_id,created_at,sold_at) VALUES(?,?,?,?,?,?,'SOLD',?,?,?)").bind(id(),item.product_id,item.spec_id,encrypted.encrypted,encrypted.iv,contentHash,item.order_id,now(),now()));
+  }
+  statements.push(env.DB.prepare("UPDATE supplier_purchase_parts SET status='SUCCEEDED',supplier_order_id=?,last_error=NULL,updated_at=? WHERE id=?").bind(supplierOrderId,now(),part.id));
+  await env.DB.batch(statements);
+}
+
+async function fulfillSplitHstora(env: Env, item: Row, product: Row, job: Row, idem: string) {
+  let parts = await env.DB.prepare("SELECT * FROM supplier_purchase_parts WHERE fulfillment_job_id=? ORDER BY created_at,id").bind(job.id).all<Row>();
+  if (!(parts.results || []).length) {
+    const options = await liveSupplierOptions(env,product,Number(item.quantity),Number(item.unit_price),true);
+    let remaining = Number(item.quantity), index = 0; const statements = [];
+    for (const source of options.slice(0,10)) {
+      if (remaining <= 0) break; const amount = Math.min(remaining,Number(source.allocatable || 0)); if (amount <= 0) continue;
+      const partId=id(), token=String(source.id).replace(/[^a-zA-Z0-9]/g,"").slice(0,12), external=`forest-${item.order_id}-${item.id}-p${index}-${token}`;
+      statements.push(env.DB.prepare("INSERT INTO supplier_purchase_parts(id,fulfillment_job_id,order_item_id,supplier_source_id,quantity,external_order_id,idempotency_key,status,created_at,updated_at) VALUES(?,?,?,?,?,?,?,'PENDING',?,?)").bind(partId,job.id,item.id,source.id,amount,external,`${idem}-part-${index}-${token}`,now(),now()));
+      remaining -= amount; index++;
+    }
+    if (remaining > 0 || !statements.length) throw new Error("拆单规划失败：已确认货源的实时可采购库存不足");
+    await env.DB.batch(statements); parts = await env.DB.prepare("SELECT * FROM supplier_purchase_parts WHERE fulfillment_job_id=? ORDER BY created_at,id").bind(job.id).all<Row>();
+  }
+  for (const part of parts.results || []) {
+    if (part.status === "SUCCEEDED") continue;
+    const source = await env.DB.prepare("SELECT * FROM product_supplier_sources WHERE id=? AND product_id=? AND is_enabled=1 AND equivalence_confirmed=1").bind(part.supplier_source_id,product.id).first<Row>();
+    if (!source) throw new Error("拆单货源已停用；为避免错发，不会自动替换已规划子订单");
+    await env.DB.prepare("UPDATE supplier_purchase_parts SET status='PROCESSING',attempts=attempts+1,updated_at=? WHERE id=?").bind(now(),part.id).run();
+    try {
+      const partItem={ ...item, quantity:Number(part.quantity) };
+      const result=await purchaseHstora(env,partItem,{ ...product,external_product_id:source.external_product_id },part.idempotency_key,String(source.id),undefined,part.external_order_id);
+      await savePartDelivery(env,item,part,result.orderId,result.items);
+    } catch(error) {
+      const message=error instanceof Error?error.message:"供应商子订单状态不明";
+      await env.DB.prepare("UPDATE supplier_purchase_parts SET status='UNCERTAIN',last_error=?,updated_at=? WHERE id=?").bind(message,now(),part.id).run();
+      throw new Error(`拆单子订单状态待核对：${message}`);
+    }
+  }
+  const completed=await env.DB.prepare("SELECT COALESCE(SUM(quantity),0) n FROM supplier_purchase_parts WHERE fulfillment_job_id=? AND status='SUCCEEDED'").bind(job.id).first<Row>();
+  if (Number(completed?.n || 0) !== Number(item.quantity)) throw new Error("拆单采购尚未完整完成");
+  await env.DB.prepare("UPDATE fulfillment_jobs SET status='SUCCEEDED',last_error=NULL,next_attempt_at=NULL,updated_at=? WHERE id=?").bind(now(),job.id).run();
+  return true;
+}
+
 export async function fulfillItem(env: Env, item: Row, product: Row) {
   if (product.delivery_type !== "API") return true;
   const supplier = String(product.supplier_code || "").toLowerCase(), idem = `forest-${item.order_id}-${item.id}`;
@@ -54,11 +102,14 @@ export async function fulfillItem(env: Env, item: Row, product: Row) {
   if (job?.status === "PROCESSING" && Number(job.updated_at || 0) > now() - 300) throw new Error("供应商订单正在处理中");
   if (Number(job?.attempts || 0) >= 5) throw new Error("供应商履约已达到最大重试次数");
   if (!job) {
-    job = { id: id(), attempts: 0 };
-    await env.DB.prepare("INSERT INTO fulfillment_jobs(id,order_item_id,supplier_code,idempotency_key,status,attempts,created_at,updated_at) VALUES(?,?,?,?, 'PENDING',0,?,?)").bind(job.id, item.id, supplier, idem, now(), now()).run();
+    const jobId=id();
+    await env.DB.prepare("INSERT OR IGNORE INTO fulfillment_jobs(id,order_item_id,supplier_code,idempotency_key,status,attempts,created_at,updated_at) VALUES(?,?,?,?, 'PENDING',0,?,?)").bind(jobId, item.id, supplier, idem, now(), now()).run();
+    job = await env.DB.prepare("SELECT * FROM fulfillment_jobs WHERE order_item_id=?").bind(item.id).first<Row>();
+    if (!job) throw new Error("无法创建供应商履约任务");
   }
   try {
     await env.DB.prepare("UPDATE fulfillment_jobs SET status='PROCESSING',attempts=attempts+1,updated_at=? WHERE id=?").bind(now(), job.id).run();
+    if (supplier === "hstora" && Number(product.split_purchase_enabled) === 1) return await fulfillSplitHstora(env,item,product,job,idem);
     let result = null;
     if (supplier === "hstora") {
       const options = await liveSupplierOptions(env, product, Number(item.quantity), Number(item.unit_price));
@@ -81,7 +132,7 @@ export async function fulfillItem(env: Env, item: Row, product: Row) {
 }
 
 export async function retryFulfillment(env: Env) {
-  const rows = await env.DB.prepare("SELECT j.*,i.order_id,i.product_id,i.spec_id,i.quantity,i.unit_price,i.currency,p.delivery_type,p.supplier_code,p.external_product_id,p.currency product_currency FROM fulfillment_jobs j JOIN order_items i ON i.id=j.order_item_id JOIN products p ON p.id=i.product_id JOIN orders o ON o.id=i.order_id WHERE ((j.status='FAILED' AND j.next_attempt_at<=?) OR (j.status='PROCESSING' AND j.updated_at<=?)) AND j.attempts<5 AND o.status='PAID' LIMIT 10").bind(now(),now()-300).all<Row>();
+  const rows = await env.DB.prepare("SELECT j.*,i.order_id,i.product_id,i.spec_id,i.quantity,i.unit_price,i.currency,p.delivery_type,p.supplier_code,p.external_product_id,p.split_purchase_enabled,p.currency product_currency FROM fulfillment_jobs j JOIN order_items i ON i.id=j.order_item_id JOIN products p ON p.id=i.product_id JOIN orders o ON o.id=i.order_id WHERE ((j.status='FAILED' AND j.next_attempt_at<=?) OR (j.status='PROCESSING' AND j.updated_at<=?)) AND j.attempts<5 AND o.status='PAID' LIMIT 10").bind(now(),now()-300).all<Row>();
   for (const row of rows.results || []) {
     try { await fulfillItem(env, row, { ...row, id: row.product_id, currency: row.product_currency }); }
     catch (error) { console.error("supplier retry failed", row.id, error); }

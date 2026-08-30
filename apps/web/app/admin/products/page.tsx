@@ -70,6 +70,7 @@ export default function AdminProductsPage() {
     initial_sales: "",
     sort_order: "",
     delivery_type: "LOCAL",
+    split_purchase_enabled: false,
     supplier_code: "hstora",
     external_product_id: "",
   })
@@ -165,6 +166,7 @@ export default function AdminProductsPage() {
       initial_sales: String(product.initial_sales ?? ""),
       sort_order: String(product.sort_order ?? ""),
       delivery_type: product.delivery_type || "LOCAL",
+      split_purchase_enabled: product.split_purchase_enabled === true,
       supplier_code: product.supplier_code || "generic",
       external_product_id: product.external_product_id || "",
     })
@@ -283,7 +285,7 @@ export default function AdminProductsPage() {
         delivery_type: formData.delivery_type,
         supplier_code: formData.delivery_type === "API" ? formData.supplier_code : undefined,
         external_product_id: formData.delivery_type === "API" ? formData.external_product_id : undefined,
-        supplier_sources: formData.delivery_type === "API" ? supplierSources.map((source,index) => ({ ...source, priority: Number(source.priority || (index + 1) * 10), is_enabled: Boolean(source.is_enabled), equivalence_confirmed: index === 0 || Boolean(source.equivalence_confirmed) })) : undefined,
+        supplier_sources: formData.delivery_type === "API" ? supplierSources.map((source,index) => ({ ...source, priority: Number(source.priority || (index + 1) * 10), is_enabled: Boolean(source.is_enabled), equivalence_confirmed: index === 0 || Boolean(source.equivalence_confirmed), split_purchase_enabled: formData.split_purchase_enabled })) : undefined,
       }
 
       let productId: string
@@ -344,7 +346,7 @@ export default function AdminProductsPage() {
   const handleCloseModal = () => {
     setShowModal(false)
     setEditingProduct(null)
-    setFormData({ title: "", description: "", detail_md: "", category_id: "", base_price: "", currency: "CNY", cover_url: "", low_stock_threshold: "10", wholesale_enabled: false, is_enabled: true, initial_sales: "", sort_order: "", delivery_type: "LOCAL", supplier_code: "hstora", external_product_id: "" })
+    setFormData({ title: "", description: "", detail_md: "", category_id: "", base_price: "", currency: "CNY", cover_url: "", low_stock_threshold: "10", wholesale_enabled: false, is_enabled: true, initial_sales: "", sort_order: "", delivery_type: "LOCAL", split_purchase_enabled: false, supplier_code: "hstora", external_product_id: "" })
     setFormSpecs([])
     setSpecsEnabled(false)
     setSpecDeleteConfirm(null)
@@ -762,8 +764,9 @@ export default function AdminProductsPage() {
                       <div className="col-span-2 space-y-2 rounded-lg border border-border bg-background p-3">
                         <div className="flex items-center justify-between">
                           <span className="text-xs font-semibold text-foreground">已配置货源（按优先级自动选择）</span>
-                          <span className="text-[11px] text-muted-foreground">前台库存取可单次履约的最高库存，不虚增相加</span>
+                          <label className="flex items-center gap-2 text-[11px] font-medium text-foreground"><input type="checkbox" checked={formData.split_purchase_enabled} onChange={event => setFormData(current => ({ ...current, split_purchase_enabled: event.target.checked }))} />允许跨货源拆单采购</label>
                         </div>
+                        <p className="text-[11px] text-muted-foreground">{formData.split_purchase_enabled ? "前台显示已启用且已确认货源的库存总和；订单会按优先级拆分，最多 10 个子采购。" : "前台仅显示单个货源可独立履约的最高库存；库存不足时整单切换货源。"}</p>
                         {supplierSources.map((source,index) => (
                           <div key={`${source.supplier_code}-${source.external_product_id}`} className="grid gap-2 rounded-lg border border-border/70 p-2 text-xs sm:grid-cols-[1fr_90px_90px_auto] sm:items-center">
                             <div className="min-w-0">
