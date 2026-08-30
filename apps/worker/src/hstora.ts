@@ -76,7 +76,8 @@ export async function checkHstoraProduct(ctx: Context) {
   try {
     const product = await getHstoraProduct(ctx.env, productId);
     return json({
-      id: String(product.id), name: String(product.name || ""), description: String(product.description || product.short_description || ""),
+      id: String(product.id), name: String(product.name || ""),
+      short_description: String(product.short_description || ""), description: String(product.description || ""),
       price: Number(product.price), currency: String(product.currency || "USD"), stock_available: Number(product.stock_available || 0),
       delivery_type: String(product.delivery_type || ""), price_tiers: Array.isArray(product.price_tiers) ? product.price_tiers : [],
       product_url: String(product.product_url || `${ORIGIN}/en/product/${productId}`), updated_at: product.updated_at || null,

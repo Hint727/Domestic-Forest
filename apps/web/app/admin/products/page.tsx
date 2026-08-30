@@ -355,13 +355,32 @@ export default function AdminProductsPage() {
     try {
       const product = await adminProductApi.checkHstoraProduct(productRef)
       setHstoraProduct(product)
-      setFormData(current => ({ ...current, supplier_code: "hstora", external_product_id: product.id }))
-      toast.success("HStora 商品检测成功")
+      setFormData(current => ({
+        ...current,
+        supplier_code: "hstora",
+        external_product_id: product.id,
+        title: current.title.trim() ? current.title : product.name,
+        description: current.description.trim() ? current.description : (product.short_description || product.description),
+        detail_md: current.detail_md.trim() ? current.detail_md : (product.description || product.short_description),
+      }))
+      toast.success("HStora 商品检测成功，已填充空白的商品资料")
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "HStora 商品检测失败")
     } finally {
       setSupplierChecking(false)
     }
+  }
+
+  const handleSyncHstoraContent = () => {
+    if (!hstoraProduct) return
+    setFormData(current => ({
+      ...current,
+      title: hstoraProduct.name || current.title,
+      description: hstoraProduct.short_description || hstoraProduct.description || current.description,
+      detail_md: hstoraProduct.description || hstoraProduct.short_description || current.detail_md,
+    }))
+    setFormErrors(previous => ({ ...previous, title: false }))
+    toast.success("已重新同步 HStora 标题、简介和详情；售价与图片未修改")
   }
 
   const handleImport = async () => {
@@ -721,7 +740,10 @@ export default function AdminProductsPage() {
                           <span>供应价：{getCurrencySymbol(hstoraProduct.currency)}{hstoraProduct.price}</span>
                           <span>实时库存：{hstoraProduct.stock_available}</span>
                         </div>
-                        <a className="mt-2 inline-block text-primary hover:underline" href={hstoraProduct.product_url} target="_blank" rel="noopener noreferrer">打开 HStora 商品页面</a>
+                        <div className="mt-2 flex flex-wrap items-center gap-3">
+                          <button type="button" onClick={handleSyncHstoraContent} className="font-medium text-primary hover:underline">重新同步标题与介绍</button>
+                          <a className="text-primary hover:underline" href={hstoraProduct.product_url} target="_blank" rel="noopener noreferrer">打开 HStora 商品页面</a>
+                        </div>
                       </div>
                     )}
                     <p className="col-span-2 text-xs text-muted-foreground">API 密钥只通过服务器环境变量配置，不会保存到商品或发送到浏览器。</p>

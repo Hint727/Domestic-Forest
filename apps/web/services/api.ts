@@ -424,7 +424,7 @@ export const adminProductApi = {
     request<ProductDetail>(`/admin/products/${id}`),
   checkHstoraProduct: (productRef: string) =>
     request<{
-      id: string; name: string; description: string; price: number; currency: string;
+      id: string; name: string; short_description: string; description: string; price: number; currency: string;
       stock_available: number; delivery_type: string; product_url: string; updated_at: string | null;
       price_tiers: Array<{ min_quantity: number; unit_price: number }>;
     }>("/admin/suppliers/hstora/product-check", { method: "POST", body: JSON.stringify({ product_ref: productRef }) }),
