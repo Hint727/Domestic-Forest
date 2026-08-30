@@ -1,5 +1,6 @@
 import type { Context } from "./types";
 import { body, decimal, fail, id, iso, json, money, now } from "./utils";
+import { cachedSupplierStock, requireSupplierStock } from "./supplier-inventory";
 
 type Row = Record<string, any>;
 const owner = (ctx: Context) => ctx.user ? `u:${ctx.user.id}` : `s:${ctx.sessionToken}`;
@@ -9,11 +10,11 @@ async function configNumber(ctx: Context, key: string, fallback: number) { const
 
 export async function getCart(ctx: Context) {
   const rows = await ctx.env.DB.prepare("SELECT x.*,p.title product_title,p.cover_url,p.base_price,p.currency,p.delivery_type,s.name spec_name,s.price spec_price,(SELECT COUNT(*) FROM inventory i WHERE i.product_id=p.id AND ((x.spec_id IS NULL AND i.spec_id IS NULL) OR i.spec_id=x.spec_id) AND i.status='AVAILABLE') stock FROM carts x JOIN products p ON p.id=x.product_id LEFT JOIN product_specs s ON s.id=x.spec_id WHERE x.owner_key=? ORDER BY x.created_at").bind(owner(ctx)).all<Row>();
-  const items = (rows.results || []).map(row => {
+  const items = await Promise.all((rows.results || []).map(async row => {
     const price = Number(row.spec_price || row.base_price);
-    const stock = row.delivery_type === "API" ? 999999 : Number(row.stock);
+    const stock = row.delivery_type === "API" ? await cachedSupplierStock(ctx.env,row) : Number(row.stock);
     return { id: row.id, product_id: row.product_id, spec_id: row.spec_id, product_title: row.product_title, spec_name: row.spec_name, cover_url: row.cover_url, currency: row.currency || "CNY", unit_price: price, quantity: row.quantity, subtotal: Number((price * row.quantity).toFixed(6)), stock_available: stock };
-  });
+  }));
   return json({ items, total_amount: Number(items.reduce((sum, item) => sum + item.subtotal, 0).toFixed(6)) });
 }
 
@@ -53,6 +54,7 @@ export async function createCartOrder(ctx: Context) {
     row.quantity = quantity(row.quantity);
     row.unit_price = Number(row.spec_price || row.base_price);
     if (Number(row.wholesale_enabled)) { const rule = await ctx.env.DB.prepare("SELECT unit_price FROM wholesale_rules WHERE product_id=? AND (spec_id=? OR spec_id IS NULL) AND min_quantity<=? ORDER BY min_quantity DESC LIMIT 1").bind(row.product_id, row.spec_id || null, row.quantity).first<Row>(); if (rule) row.unit_price = Number(rule.unit_price); }
+    if (row.delivery_type === "API") { try { await requireSupplierStock(ctx.env,{ ...row, id: row.product_id },row.quantity,row.unit_price); } catch (error) { return fail(30002,`${row.title}：${error instanceof Error ? error.message : "供应商实时库存不足"}`,409); } }
     pricedItems.push(row);
   }
   const config = JSON.parse(channel.config_data || "{}"), total = Number(pricedItems.reduce((sum, row) => sum + row.unit_price * row.quantity, 0).toFixed(6)), rate = Number(config.cny_per_usdt || ctx.env.CNY_PER_USDT || 7.2);

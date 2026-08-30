@@ -9,7 +9,7 @@ import { Modal } from "@/components/ui/modal"
 import { useLocale } from "@/lib/context"
 import { adminProductApi, adminCategoryApi, adminCardKeyApi, currencyApi, withMockFallback } from "@/services/api"
 import { mockCategories } from "@/lib/mock-data"
-import type { ProductDetail, Category, ProductSpec, CurrencyItem } from "@/types"
+import type { ProductDetail, Category, ProductSpec, CurrencyItem, SupplierSource } from "@/types"
 
 const ALLOWED_IMAGE_TYPES = ["image/jpeg", "image/png", "image/gif", "image/webp", "image/bmp", "image/svg+xml"]
 const ALLOWED_IMAGE_ACCEPT = ".jpg,.jpeg,.png,.gif,.webp,.bmp,.svg"
@@ -47,6 +47,7 @@ export default function AdminProductsPage() {
   const [detailUploading, setDetailUploading] = useState(false)
   const [supplierChecking, setSupplierChecking] = useState(false)
   const [hstoraProduct, setHstoraProduct] = useState<Awaited<ReturnType<typeof adminProductApi.checkHstoraProduct>> | null>(null)
+  const [supplierSources, setSupplierSources] = useState<SupplierSource[]>([])
   const [specsEnabled, setSpecsEnabled] = useState(false)
   const detailTextareaRef = useRef<HTMLTextAreaElement>(null)
   const titleRef = useRef<HTMLInputElement>(null)
@@ -167,6 +168,7 @@ export default function AdminProductsPage() {
       supplier_code: product.supplier_code || "generic",
       external_product_id: product.external_product_id || "",
     })
+    setSupplierSources(product.supplier_sources?.length ? product.supplier_sources.map(source => ({ ...source, is_enabled: Boolean(source.is_enabled), equivalence_confirmed: Boolean(source.equivalence_confirmed) })) : (product.delivery_type === "API" && product.external_product_id ? [{ supplier_code: product.supplier_code || "hstora", external_product_id: product.external_product_id, display_name: "主货源", priority: 10, is_enabled: true, equivalence_confirmed: true }] : []))
     const specs = product.specs.map(s => ({
       id: s.id,
       name: s.name,
@@ -228,6 +230,8 @@ export default function AdminProductsPage() {
       toast.error("请先检测并选择有效的 HStora 商品")
       return
     }
+    if (formData.delivery_type === "API" && supplierSources.length === 0) { toast.error("请至少检测并添加一个 HStora 供应货源"); return }
+    if (formData.delivery_type === "API" && supplierSources.some((source,index) => index > 0 && !Boolean(source.equivalence_confirmed))) { toast.error("请确认所有备用货源与主货源的交付内容完全一致"); return }
 
     if (Object.keys(errors).length > 0) {
       setFormErrors(errors)
@@ -279,6 +283,7 @@ export default function AdminProductsPage() {
         delivery_type: formData.delivery_type,
         supplier_code: formData.delivery_type === "API" ? formData.supplier_code : undefined,
         external_product_id: formData.delivery_type === "API" ? formData.external_product_id : undefined,
+        supplier_sources: formData.delivery_type === "API" ? supplierSources.map((source,index) => ({ ...source, priority: Number(source.priority || (index + 1) * 10), is_enabled: Boolean(source.is_enabled), equivalence_confirmed: index === 0 || Boolean(source.equivalence_confirmed) })) : undefined,
       }
 
       let productId: string
@@ -345,6 +350,7 @@ export default function AdminProductsPage() {
     setSpecDeleteConfirm(null)
     setFormErrors({})
     setHstoraProduct(null)
+    setSupplierSources([])
   }
 
   const handleCheckHstoraProduct = async () => {
@@ -355,10 +361,16 @@ export default function AdminProductsPage() {
     try {
       const product = await adminProductApi.checkHstoraProduct(productRef)
       setHstoraProduct(product)
+      setSupplierSources(current => {
+        const existing = current.findIndex(source => source.external_product_id === product.id && source.supplier_code === "hstora")
+        const next: SupplierSource = { supplier_code: "hstora", external_product_id: product.id, display_name: product.name, priority: existing >= 0 ? Number(current[existing].priority) : (current.length + 1) * 10, is_enabled: true, equivalence_confirmed: existing === 0 || current.length === 0, cached_stock: product.stock_available, cached_price: product.price, currency: product.currency, delivery_type: product.delivery_type, last_checked_at: Math.floor(Date.now() / 1000), last_error: null }
+        if (existing >= 0) return current.map((source,index) => index === existing ? { ...source, ...next, equivalence_confirmed: source.equivalence_confirmed } : source)
+        return [...current,next]
+      })
       setFormData(current => ({
         ...current,
         supplier_code: "hstora",
-        external_product_id: product.id,
+        external_product_id: supplierSources.length ? current.external_product_id : product.id,
         title: current.title.trim() ? current.title : product.name,
         description: current.description.trim() ? current.description : (product.short_description || product.description),
         detail_md: current.detail_md.trim() ? current.detail_md : (product.description || product.short_description),
@@ -744,6 +756,31 @@ export default function AdminProductsPage() {
                           <button type="button" onClick={handleSyncHstoraContent} className="font-medium text-primary hover:underline">重新同步标题与介绍</button>
                           <a className="text-primary hover:underline" href={hstoraProduct.product_url} target="_blank" rel="noopener noreferrer">打开 HStora 商品页面</a>
                         </div>
+                      </div>
+                    )}
+                    {supplierSources.length > 0 && (
+                      <div className="col-span-2 space-y-2 rounded-lg border border-border bg-background p-3">
+                        <div className="flex items-center justify-between">
+                          <span className="text-xs font-semibold text-foreground">已配置货源（按优先级自动选择）</span>
+                          <span className="text-[11px] text-muted-foreground">前台库存取可单次履约的最高库存，不虚增相加</span>
+                        </div>
+                        {supplierSources.map((source,index) => (
+                          <div key={`${source.supplier_code}-${source.external_product_id}`} className="grid gap-2 rounded-lg border border-border/70 p-2 text-xs sm:grid-cols-[1fr_90px_90px_auto] sm:items-center">
+                            <div className="min-w-0">
+                              <div className="truncate font-medium text-foreground">{index === 0 ? "主货源 · " : `备用 ${index} · `}{source.display_name || `商品 ${source.external_product_id}`}</div>
+                              <div className="mt-0.5 text-muted-foreground">ID {source.external_product_id} · 库存 {source.cached_stock ?? 0} · 成本 {getCurrencySymbol(source.currency)}{source.cached_price ?? "-"}</div>
+                              {source.last_error && <div className="mt-1 text-destructive">{source.last_error}</div>}
+                            </div>
+                            <label className="flex items-center gap-1 text-muted-foreground">优先级<input type="number" min="1" className="h-8 w-14 rounded border border-input bg-background px-1" value={source.priority} onChange={event => setSupplierSources(current => current.map((item,i) => i === index ? { ...item, priority: Math.max(1,Number(event.target.value || 1)) } : item))} /></label>
+                            <label className="flex items-center gap-1 text-muted-foreground"><input type="checkbox" checked={Boolean(source.is_enabled)} onChange={event => setSupplierSources(current => current.map((item,i) => i === index ? { ...item, is_enabled: event.target.checked } : item))} />启用</label>
+                            <button type="button" className="rounded px-2 py-1 text-destructive hover:bg-destructive/10" onClick={() => setSupplierSources(current => {
+                              const next = current.filter((_,i) => i !== index).map((item,i) => i === 0 ? { ...item, equivalence_confirmed: true } : item)
+                              setFormData(data => ({ ...data, external_product_id: next[0]?.external_product_id || "" }))
+                              return next
+                            })}>移除</button>
+                            {index > 0 && <label className="sm:col-span-4 flex items-start gap-2 rounded bg-amber-500/5 p-2 text-amber-700 dark:text-amber-300"><input className="mt-0.5" type="checkbox" checked={Boolean(source.equivalence_confirmed)} onChange={event => setSupplierSources(current => current.map((item,i) => i === index ? { ...item, equivalence_confirmed: event.target.checked } : item))} /><span>我已确认此备用货源与主货源的商品内容、账号格式和交付质量完全一致</span></label>}
+                          </div>
+                        ))}
                       </div>
                     )}
                     <p className="col-span-2 text-xs text-muted-foreground">API 密钥只通过服务器环境变量配置，不会保存到商品或发送到浏览器。</p>

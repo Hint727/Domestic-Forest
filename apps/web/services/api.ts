@@ -432,14 +432,16 @@ export const adminProductApi = {
     title: string; description?: string; detail_md?: string; cover_url?: string;
     base_price: number; currency?: string; category_id: string; low_stock_threshold?: number;
     wholesale_enabled?: boolean; is_enabled?: boolean; initial_sales?: number; sort_order?: number;
-    delivery_type?: string; supplier_code?: string; external_product_id?: string
+    delivery_type?: string; supplier_code?: string; external_product_id?: string;
+    supplier_sources?: Array<{ id?: string; supplier_code: string; external_product_id: string; display_name?: string; priority: number; is_enabled: boolean; equivalence_confirmed: boolean }>
   }) =>
     request<ProductDetail>("/admin/products", { method: "POST", body: JSON.stringify(data) }),
   update: (id: string, data: Partial<{
     title: string; description: string; detail_md: string; cover_url: string;
     base_price: number; currency: string; category_id: string; low_stock_threshold: number;
     wholesale_enabled: boolean; is_enabled: boolean; initial_sales: number; sort_order: number;
-    delivery_type: string; supplier_code: string; external_product_id: string
+    delivery_type: string; supplier_code: string; external_product_id: string;
+    supplier_sources: Array<{ id?: string; supplier_code: string; external_product_id: string; display_name?: string; priority: number; is_enabled: boolean; equivalence_confirmed: boolean }>
   }>) =>
     request<null>(`/admin/products/${id}`, { method: "PUT", body: JSON.stringify(data) }),
   delete: (id: string) =>

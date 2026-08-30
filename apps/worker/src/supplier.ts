@@ -1,5 +1,6 @@
 import type { Env } from "./types";
 import { purchaseHstora } from "./hstora";
+import { liveSupplierOptions } from "./supplier-inventory";
 import { encrypt, id, now, sha256 } from "./utils";
 
 type Row = Record<string, any>;
@@ -58,7 +59,17 @@ export async function fulfillItem(env: Env, item: Row, product: Row) {
   }
   try {
     await env.DB.prepare("UPDATE fulfillment_jobs SET status='PROCESSING',attempts=attempts+1,updated_at=? WHERE id=?").bind(now(), job.id).run();
-    const result = supplier === "hstora" ? await purchaseHstora(env, item, product, idem) : supplier === "generic" ? await purchaseGeneric(env, item, product, idem) : null;
+    let result = null;
+    if (supplier === "hstora") {
+      const options = await liveSupplierOptions(env, product, Number(item.quantity), Number(item.unit_price));
+      const selected = job.supplier_source_id ? options.find(source => String(source.id) === String(job.supplier_source_id)) : options[0];
+      if (!selected) throw new Error(job.supplier_source_id ? "已选货源当前不可采购，为避免重复采购不会自动切换，请稍后重试或人工处理" : "所有已确认的 HStora 货源均库存不足、接口异常或无利润");
+      if (!job.supplier_source_id) {
+        job.supplier_source_id = selected.id;
+        await env.DB.prepare("UPDATE fulfillment_jobs SET supplier_source_id=?,updated_at=? WHERE id=?").bind(selected.id,now(),job.id).run();
+      }
+      result = await purchaseHstora(env,item,{ ...product, external_product_id: selected.external_product_id },`${idem}-${selected.id}`,String(selected.id),selected.remote);
+    } else if (supplier === "generic") result = await purchaseGeneric(env,item,product,idem);
     if (!result) throw new Error(`不支持的供应商：${supplier || "未配置"}`);
     await saveDelivery(env, item, String(job.id), result.orderId, result.items);
     return true;
@@ -72,7 +83,7 @@ export async function fulfillItem(env: Env, item: Row, product: Row) {
 export async function retryFulfillment(env: Env) {
   const rows = await env.DB.prepare("SELECT j.*,i.order_id,i.product_id,i.spec_id,i.quantity,i.unit_price,i.currency,p.delivery_type,p.supplier_code,p.external_product_id,p.currency product_currency FROM fulfillment_jobs j JOIN order_items i ON i.id=j.order_item_id JOIN products p ON p.id=i.product_id JOIN orders o ON o.id=i.order_id WHERE ((j.status='FAILED' AND j.next_attempt_at<=?) OR (j.status='PROCESSING' AND j.updated_at<=?)) AND j.attempts<5 AND o.status='PAID' LIMIT 10").bind(now(),now()-300).all<Row>();
   for (const row of rows.results || []) {
-    try { await fulfillItem(env, row, { ...row, currency: row.product_currency }); }
+    try { await fulfillItem(env, row, { ...row, id: row.product_id, currency: row.product_currency }); }
     catch (error) { console.error("supplier retry failed", row.id, error); }
   }
 }

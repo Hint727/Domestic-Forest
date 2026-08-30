@@ -1,6 +1,7 @@
 import type { Context } from "./types";
 import { body, decimal, decrypt, fail, id, iso, json, money, now, page, paginated } from "./utils";
 import { fulfillItem } from "./supplier";
+import { requireSupplierStock } from "./supplier-inventory";
 
 type Row = Record<string, any>;
 function canAccess(ctx: Context, order: Row) { return ctx.user?.role === "ADMIN" || (ctx.user && order.owner_id === ctx.user.id) || (!order.owner_id && order.session_hash === ctx.sessionToken); }
@@ -25,6 +26,7 @@ export async function createOrder(ctx: Context) {
   let unitPrice = Number(product.base_price), spec: Row | null = null;
   if (data.spec_id) { spec = await ctx.env.DB.prepare("SELECT * FROM product_specs WHERE id=? AND product_id=? AND is_deleted=0 AND is_visible=1").bind(String(data.spec_id), product.id).first<Row>(); if (!spec) return fail(30003, "商品规格不存在"); unitPrice = Number(spec.price); }
   if (Number(product.wholesale_enabled)) { const rule = await ctx.env.DB.prepare("SELECT unit_price FROM wholesale_rules WHERE product_id=? AND (spec_id=? OR spec_id IS NULL) AND min_quantity<=? ORDER BY min_quantity DESC LIMIT 1").bind(product.id, spec?.id || null, quantity).first<Row>(); if (rule) unitPrice = Number(rule.unit_price); }
+  if (product.delivery_type === "API") { try { await requireSupplierStock(ctx.env,product,quantity,unitPrice); } catch (error) { return fail(30002,error instanceof Error ? error.message : "供应商实时库存不足",409); } }
   const pay = await channel(ctx, String(data.payment_method || "")); if (!pay) return fail(50001, "支付渠道不可用");
   const total = Number((unitPrice * quantity).toFixed(6)), rate = Number(pay.config.cny_per_usdt || ctx.env.CNY_PER_USDT || 7.2); if (!(rate > 0)) return fail(50001, "USDT 汇率配置错误");
   const currency = String(product.currency || "CNY").toUpperCase();

@@ -1,4 +1,5 @@
 import type { Context } from "./types";
+import { cachedSupplierStock, supplierSources } from "./supplier-inventory";
 import { body, bytesToBase64, decrypt, encrypt, fail, id, iso, json, money, now, page, paginated, sha256 } from "./utils";
 import { createToken, hashPassword, PASSWORD_STORAGE_ITERATIONS, verifyPassword } from "./auth";
 
@@ -78,9 +79,10 @@ async function stock(ctx: Context, productId: string, specId?: string | null) {
 async function productMap(ctx: Context, row: Row, detail = false, admin = false) {
   const specs = await ctx.env.DB.prepare("SELECT * FROM product_specs WHERE product_id=? AND is_deleted=0 " + (admin ? "" : "AND is_visible=1 ") + "ORDER BY sort_order,name").bind(row.id).all<Row>();
   const sales = await ctx.env.DB.prepare("SELECT COALESCE(SUM(oi.quantity),0) n FROM order_items oi JOIN orders o ON o.id=oi.order_id WHERE oi.product_id=? AND o.status='DELIVERED'").bind(row.id).first<Row>();
-  const mappedSpecs = await Promise.all((specs.results || []).map(async s => ({ id: s.id, name: s.name, price: Number(s.price), stock_available: row.delivery_type === "API" ? 999999 : await stock(ctx, row.id, s.id), card_key_count: await stock(ctx, row.id, s.id), is_visible: bool(s.is_visible), sort_order: s.sort_order })));
-  const result: Row = { id: row.id, title: row.title, description: row.description, cover_url: row.cover_url, base_price: Number(row.base_price), currency: row.currency || "CNY", category_id: row.category_id, category_name: row.category_name, stock_available: row.delivery_type === "API" ? 999999 : await stock(ctx, row.id), has_specs: mappedSpecs.length > 0, delivery_type: row.delivery_type, wholesale_enabled: bool(row.wholesale_enabled), sales_count: Number(sales?.n || 0), initial_sales: Number(row.initial_sales || 0), is_enabled: bool(row.is_enabled), sort_order: row.sort_order, created_at: iso(row.created_at) };
-  if (admin) { result.supplier_code = row.supplier_code; result.external_product_id = row.external_product_id; result.low_stock_threshold = row.low_stock_threshold; result.updated_at = iso(row.updated_at); }
+  const apiStock = row.delivery_type === "API" ? await cachedSupplierStock(ctx.env,row) : 0;
+  const mappedSpecs = await Promise.all((specs.results || []).map(async s => ({ id: s.id, name: s.name, price: Number(s.price), stock_available: row.delivery_type === "API" ? apiStock : await stock(ctx, row.id, s.id), card_key_count: row.delivery_type === "API" ? apiStock : await stock(ctx, row.id, s.id), is_visible: bool(s.is_visible), sort_order: s.sort_order })));
+  const result: Row = { id: row.id, title: row.title, description: row.description, cover_url: row.cover_url, base_price: Number(row.base_price), currency: row.currency || "CNY", category_id: row.category_id, category_name: row.category_name, stock_available: row.delivery_type === "API" ? apiStock : await stock(ctx, row.id), has_specs: mappedSpecs.length > 0, delivery_type: row.delivery_type, wholesale_enabled: bool(row.wholesale_enabled), sales_count: Number(sales?.n || 0), initial_sales: Number(row.initial_sales || 0), is_enabled: bool(row.is_enabled), sort_order: row.sort_order, created_at: iso(row.created_at) };
+  if (admin) { result.supplier_code = row.supplier_code; result.external_product_id = row.external_product_id; result.supplier_sources = await supplierSources(ctx.env,row,true); result.low_stock_threshold = row.low_stock_threshold; result.updated_at = iso(row.updated_at); }
   if (detail) { const rules = await ctx.env.DB.prepare("SELECT min_quantity,unit_price FROM wholesale_rules WHERE product_id=? ORDER BY min_quantity").bind(row.id).all<Row>(); result.detail_md = row.detail_md; result.specs = mappedSpecs; result.spec_enabled = mappedSpecs.length > 0; result.wholesale_rules = (rules.results || []).map(r => ({ min_quantity: r.min_quantity, unit_price: Number(r.unit_price) })); }
   return result;
 }

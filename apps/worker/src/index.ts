@@ -9,6 +9,7 @@ import { batchInvalidate, createCategory, createProduct, createSpec, deleteCateg
 import { adminOrder, adminOrders, approveTx, cardsByOrder, createPayment, dashboard, deletePayment, flagged, logs, maintenance, markPaid, rejectTx, riskConfig, salesTrend, siteConfigs, toggleUser, txReviews, updateConfigs, updatePayment, updateRisk, users } from "./admin-system";
 import { addCart, createCartOrder, getCart, points, removeCart, repay, updateCart } from "./cart";
 import { retryFulfillment } from "./supplier";
+import { refreshAllSupplierStocks } from "./supplier-inventory";
 import { checkHstoraProduct } from "./hstora";
 import { requestGuard } from "./guard";
 
@@ -125,6 +126,7 @@ export default {
     await env.DB.prepare("UPDATE inventory SET status='AVAILABLE',order_id=NULL,reserved_at=NULL WHERE status='RESERVED' AND reserved_at<? AND NOT EXISTS(SELECT 1 FROM orders o WHERE o.id=inventory.order_id)").bind(now()-300).run();
     await env.DB.prepare("DELETE FROM request_limits WHERE updated_at<?").bind(now() - 172800).run();
     await retryFulfillment(env);
+    await refreshAllSupplierStocks(env);
   }
 };
 

@@ -82,6 +82,22 @@ export interface WholesaleRule {
   unit_price: number
 }
 
+export interface SupplierSource {
+  id?: string
+  supplier_code: string
+  external_product_id: string
+  display_name?: string
+  priority: number
+  is_enabled: boolean | number
+  equivalence_confirmed: boolean | number
+  cached_stock?: number
+  cached_price?: string | number
+  currency?: string
+  delivery_type?: string
+  last_checked_at?: number
+  last_error?: string | null
+}
+
 /** Product list item (returned by GET /products) */
 export interface ProductCard {
   id: string
@@ -113,6 +129,7 @@ export interface ProductDetail extends ProductCard {
   low_stock_threshold?: number
   category_name?: string
   updated_at?: string
+  supplier_sources?: SupplierSource[]
 }
 
 // ============================================================
