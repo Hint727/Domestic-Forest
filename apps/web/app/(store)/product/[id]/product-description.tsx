@@ -1,6 +1,8 @@
 "use client"
 
 import ReactMarkdown from "react-markdown"
+import rehypeRaw from "rehype-raw"
+import rehypeSanitize from "rehype-sanitize"
 import { useLocale } from "@/lib/context"
 import type { ProductDetail } from "@/types"
 
@@ -20,7 +22,23 @@ export function ProductDescription({ product }: { product: ProductDetail }) {
 
       {product.detail_md ? (
         <div className="prose prose-sm max-w-none text-muted-foreground dark:prose-invert">
-          <ReactMarkdown>{product.detail_md}</ReactMarkdown>
+          <ReactMarkdown
+            rehypePlugins={[rehypeRaw, rehypeSanitize]}
+            components={{
+              a: ({ href, children, ...props }) => (
+                <a
+                  {...props}
+                  href={href}
+                  target="_blank"
+                  rel="nofollow noopener noreferrer"
+                >
+                  {children}
+                </a>
+              ),
+            }}
+          >
+            {product.detail_md}
+          </ReactMarkdown>
         </div>
       ) : (
         <p className="text-sm text-muted-foreground">{product.description}</p>
