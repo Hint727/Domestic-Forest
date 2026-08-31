@@ -11,6 +11,12 @@ import { adminProductApi, adminCategoryApi, adminCardKeyApi, currencyApi, withMo
 import { mockCategories } from "@/lib/mock-data"
 import type { ProductDetail, Category, ProductSpec, CurrencyItem, SupplierSource } from "@/types"
 
+const ATTRIBUTE_OPTIONS = [
+  ["region","国家/地区"],["account_age","注册年份/号龄"],["followers","粉丝区间"],["email_type","邮箱类型"],
+  ["email_access","邮箱可登录"],["phone_verified","手机验证"],["two_factor","2FA"],["login_format","登录格式"],
+  ["protocol","代理协议"],["proxy_type","代理类型"],["dedicated","独享/共享"],["traffic","流量"],["duration","有效期"],["subscription_plan","订阅套餐"],
+] as const
+
 const ALLOWED_IMAGE_TYPES = ["image/jpeg", "image/png", "image/gif", "image/webp", "image/bmp", "image/svg+xml"]
 const ALLOWED_IMAGE_ACCEPT = ".jpg,.jpeg,.png,.gif,.webp,.bmp,.svg"
 
@@ -75,6 +81,7 @@ export default function AdminProductsPage() {
     external_product_id: "",
   })
   const [formSpecs, setFormSpecs] = useState<{ id?: string; name: string; price: string; card_key_count?: number }[]>([])
+  const [formAttributes, setFormAttributes] = useState<Array<{ key: string; value: string }>>([])
   const [specDeleteConfirm, setSpecDeleteConfirm] = useState<{ idx: number; name: string; count: number } | null>(null)
 
   // Import modal state
@@ -178,6 +185,7 @@ export default function AdminProductsPage() {
       card_key_count: s.card_key_count,
     }))
     setFormSpecs(specs)
+    setFormAttributes(product.attributes?.map(attribute => ({ ...attribute })) || [])
     setSpecsEnabled(product.spec_enabled === true)
     setShowModal(true)
   }
@@ -286,6 +294,7 @@ export default function AdminProductsPage() {
         supplier_code: formData.delivery_type === "API" ? formData.supplier_code : undefined,
         external_product_id: formData.delivery_type === "API" ? formData.external_product_id : undefined,
         supplier_sources: formData.delivery_type === "API" ? supplierSources.map((source,index) => ({ ...source, priority: Number(source.priority || (index + 1) * 10), is_enabled: Boolean(source.is_enabled), equivalence_confirmed: index === 0 || Boolean(source.equivalence_confirmed), split_purchase_enabled: formData.split_purchase_enabled })) : undefined,
+        attributes: formAttributes.filter(attribute => attribute.key && attribute.value.trim()).map(attribute => ({ key: attribute.key, value: attribute.value.trim() })),
       }
 
       let productId: string
@@ -348,6 +357,7 @@ export default function AdminProductsPage() {
     setEditingProduct(null)
     setFormData({ title: "", description: "", detail_md: "", category_id: "", base_price: "", currency: "CNY", cover_url: "", low_stock_threshold: "10", wholesale_enabled: false, is_enabled: true, initial_sales: "", sort_order: "", delivery_type: "LOCAL", split_purchase_enabled: false, supplier_code: "hstora", external_product_id: "" })
     setFormSpecs([])
+    setFormAttributes([])
     setSpecsEnabled(false)
     setSpecDeleteConfirm(null)
     setFormErrors({})
@@ -610,7 +620,7 @@ export default function AdminProductsPage() {
                   <label className="text-sm font-medium text-foreground">{t("admin.categoryReq")}</label>
                   <select ref={categoryRef} className={cn("h-10 rounded-lg border bg-background px-3 text-sm text-foreground focus:outline-none focus:ring-2", formErrors.category_id ? "border-destructive ring-destructive/20" : "border-input focus:ring-ring")} value={formData.category_id} onChange={(e) => { setFormData({ ...formData, category_id: e.target.value }); setFormErrors(prev => ({ ...prev, category_id: false })) }}>
                     <option value="">请选择分类</option>
-                    {categories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+                    {categories.map(c => <option key={c.id} value={c.id}>{c.path?.join(" / ") || c.name}</option>)}
                   </select>
                 </div>
                 <div className="flex flex-col gap-1.5">
@@ -625,6 +635,28 @@ export default function AdminProductsPage() {
                     ))}
                     {currencies.length === 0 && <option value="CNY">CNY - 人民币</option>}
                   </select>
+                </div>
+              </div>
+              {/* 商品属性：用于前台筛选，不影响价格和库存 */}
+              <div className="rounded-lg border border-border p-4">
+                <div className="mb-3 flex items-center justify-between">
+                  <div>
+                    <p className="text-sm font-medium text-foreground">商品属性</p>
+                    <p className="text-xs text-muted-foreground">地区、年份、粉丝数、验证方式等用于筛选；会改变价格的选项请使用商品规格。</p>
+                  </div>
+                  <button type="button" className="rounded-md border border-input px-3 py-1.5 text-xs text-foreground hover:bg-accent" onClick={() => setFormAttributes(items => items.length >= 14 ? items : [...items,{ key: "region", value: "" }])}>添加属性</button>
+                </div>
+                <div className="space-y-2">
+                  {formAttributes.map((attribute,index) => (
+                    <div key={index} className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)_auto] gap-2">
+                      <select className="h-9 rounded-md border border-input bg-background px-2 text-sm" value={attribute.key} onChange={event => setFormAttributes(items => items.map((item,i) => i===index ? {...item,key:event.target.value} : item))}>
+                        {ATTRIBUTE_OPTIONS.map(([key,label]) => <option key={key} value={key} disabled={formAttributes.some((item,i)=>i!==index&&item.key===key)}>{label}</option>)}
+                      </select>
+                      <input className="h-9 rounded-md border border-input bg-background px-3 text-sm" value={attribute.value} onChange={event => setFormAttributes(items => items.map((item,i) => i===index ? {...item,value:event.target.value} : item))} placeholder="例如：美国、2018–2020、100–500" maxLength={100} />
+                      <button type="button" className="h-9 rounded-md px-2 text-muted-foreground hover:bg-destructive/10 hover:text-destructive" onClick={() => setFormAttributes(items => items.filter((_,i)=>i!==index))}><X className="h-4 w-4" /></button>
+                    </div>
+                  ))}
+                  {formAttributes.length === 0 && <p className="py-2 text-center text-xs text-muted-foreground">暂未设置属性</p>}
                 </div>
               </div>
               {/* 基础售价 + 封面图片 */}

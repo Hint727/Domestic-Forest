@@ -64,7 +64,16 @@ export interface UserProfile {
 export interface Category {
   id: string
   name: string
+  slug?: string
+  parent_id?: string | null
+  level?: number
+  path?: string[]
   sort_order: number
+}
+
+export interface ProductAttribute {
+  key: string
+  value: string
 }
 
 export interface ProductSpec {
@@ -107,6 +116,8 @@ export interface ProductCard {
   base_price: number
   currency?: string
   category_id: string
+  category_name?: string
+  attributes?: ProductAttribute[]
   stock_available: number
   has_specs: boolean
   delivery_type?: string
@@ -128,7 +139,6 @@ export interface ProductDetail extends ProductCard {
   wholesale_enabled: boolean
   wholesale_rules: WholesaleRule[]
   low_stock_threshold?: number
-  category_name?: string
   updated_at?: string
   supplier_sources?: SupplierSource[]
 }

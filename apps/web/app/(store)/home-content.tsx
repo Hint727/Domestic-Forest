@@ -14,6 +14,8 @@ import { cn, normalizeTelegramUrl } from "@/lib/utils"
 import { getApiErrorMessage, productApi, siteApi } from "@/services/api"
 import type { ProductCard as ProductCardType, Category } from "@/types"
 
+const ATTRIBUTE_LABELS: Record<string,string> = { region:"地区",account_age:"注册年份/号龄",followers:"粉丝区间",email_type:"邮箱类型",email_access:"邮箱可登录",phone_verified:"手机验证",two_factor:"2FA",login_format:"登录格式",protocol:"代理协议",proxy_type:"代理类型",dedicated:"独享/共享",traffic:"流量",duration:"有效期",subscription_plan:"订阅套餐" }
+
 export function HomeContent() {
   const { t } = useLocale()
   const { config } = useSiteConfig()
@@ -23,6 +25,7 @@ export function HomeContent() {
   const homepageTelegram = directTelegram || groupTelegram
 
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null)
+  const [selectedAttribute, setSelectedAttribute] = useState<{key:string;value:string}|null>(null)
   const [products, setProducts] = useState<ProductCardType[]>([])
   const [categories, setCategories] = useState<Category[]>([])
   const [siteSlogan, setSiteSlogan] = useState("")
@@ -63,12 +66,19 @@ export function HomeContent() {
     { icon: ShieldCheck, label: t("home.trustSecure"), color: "text-teal-600 dark:text-teal-400", bg: "bg-teal-100 dark:bg-teal-900/40" },
   ]
 
+  const selectedCategoryIds = useMemo(() => {
+    if (!selectedCategory) return null
+    const descendants = new Set<string>([selectedCategory])
+    let changed = true
+    while (changed) { changed = false; for (const category of categories) if (category.parent_id && descendants.has(category.parent_id) && !descendants.has(category.id)) { descendants.add(category.id); changed = true } }
+    return descendants
+  },[categories,selectedCategory])
+
   const filteredProducts = useMemo(() => {
     let result = [...products]
 
-    if (selectedCategory) {
-      result = result.filter((p) => p.category_id === selectedCategory)
-    }
+    if (selectedCategoryIds) result = result.filter((p) => selectedCategoryIds.has(p.category_id))
+    if (selectedAttribute) result = result.filter(product => product.attributes?.some(attribute => attribute.key===selectedAttribute.key&&attribute.value===selectedAttribute.value))
     if (searchQuery.trim()) {
       const q = searchQuery.toLowerCase()
       result = result.filter((p) => p.title.toLowerCase().includes(q))
@@ -101,7 +111,19 @@ export function HomeContent() {
     }
 
     return result
-  }, [products, selectedCategory, searchQuery, sortBy, inStockOnly, priceMin, priceMax])
+  }, [products, selectedCategoryIds, selectedAttribute, searchQuery, sortBy, inStockOnly, priceMin, priceMax])
+
+  const categoryRows = useMemo(() => {
+    const roots=categories.filter(category=>!category.parent_id), selected=categories.find(category=>category.id===selectedCategory)
+    const root=selected ? (selected.level===1?selected:categories.find(category=>category.id===(selected.level===2?selected.parent_id:categories.find(parent=>parent.id===selected.parent_id)?.parent_id))) : null
+    const platform=selected?.level===2?selected:selected?.level===3?categories.find(category=>category.id===selected.parent_id):null
+    return [roots,root?categories.filter(category=>category.parent_id===root.id):[],platform?categories.filter(category=>category.parent_id===platform.id):[]]
+  },[categories,selectedCategory])
+
+  const attributeGroups = useMemo(() => {
+    const map=new Map<string,Set<string>>(); for(const product of products){if(selectedCategoryIds&&!selectedCategoryIds.has(product.category_id))continue;for(const attribute of product.attributes||[]){if(!ATTRIBUTE_LABELS[attribute.key])continue;const values=map.get(attribute.key)||new Set<string>();values.add(attribute.value);map.set(attribute.key,values)}}
+    return [...map.entries()].map(([key,values])=>({key,values:[...values]})).filter(group=>group.values.length>0)
+  },[products,selectedCategoryIds])
 
   return (
     <div className="mx-auto w-full max-w-7xl 2xl:max-w-[1600px] flex flex-col gap-6">
@@ -160,9 +182,10 @@ export function HomeContent() {
         </div>
 
         {/* Category tabs */}
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-col gap-2 rounded-xl border border-border/60 bg-card p-3">
+          <div className="flex flex-wrap items-center gap-2">
           <button
-            onClick={() => setSelectedCategory(null)}
+            onClick={() => {setSelectedCategory(null);setSelectedAttribute(null)}}
             className={cn(
               "rounded-lg px-3.5 py-1.5 text-sm font-semibold transition-all duration-200",
               selectedCategory === null
@@ -172,11 +195,11 @@ export function HomeContent() {
           >
             {t("home.allCategories")}
           </button>
-          {categories.map((cat) => (
+          {categoryRows[0].map((cat) => (
             <button
               key={cat.id}
               onClick={() =>
-                setSelectedCategory(cat.id === selectedCategory ? null : cat.id)
+                {setSelectedCategory(cat.id === selectedCategory ? null : cat.id);setSelectedAttribute(null)}
               }
               className={cn(
                 "rounded-lg px-3.5 py-1.5 text-sm font-semibold transition-all duration-200",
@@ -188,6 +211,20 @@ export function HomeContent() {
               {cat.name}
             </button>
           ))}
+          </div>
+          {categoryRows.slice(1).map((row,index)=>row.length>0&&(
+            <div key={index} className="flex flex-wrap items-center gap-2 border-t border-border/50 pt-2">
+              <span className="mr-1 text-xs font-medium text-muted-foreground">{index===0?"平台":"账号类型"}</span>
+              {row.map(cat=><button key={cat.id} onClick={()=>{setSelectedCategory(cat.id);setSelectedAttribute(null)}} className={cn("rounded-md px-3 py-1.5 text-sm transition-colors",selectedCategory===cat.id?"bg-primary text-primary-foreground":"bg-muted text-muted-foreground hover:text-foreground")}>{cat.name}</button>)}
+            </div>
+          ))}
+          {attributeGroups.length>0&&(
+            <div className="flex flex-wrap items-center gap-2 border-t border-border/50 pt-2">
+              <span className="mr-1 text-xs font-medium text-muted-foreground">属性筛选</span>
+              {attributeGroups.map(group=><select key={group.key} value={selectedAttribute?.key===group.key?selectedAttribute.value:""} onChange={event=>setSelectedAttribute(event.target.value?{key:group.key,value:event.target.value}:null)} className="h-8 rounded-md border border-input bg-background px-2 text-xs text-foreground"><option value="">{ATTRIBUTE_LABELS[group.key]}</option>{group.values.map(value=><option key={value} value={value}>{value}</option>)}</select>)}
+              {selectedAttribute&&<button type="button" className="text-xs text-primary hover:underline" onClick={()=>setSelectedAttribute(null)}>清除属性</button>}
+            </div>
+          )}
         </div>
       </div>
 

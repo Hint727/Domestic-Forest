@@ -315,7 +315,7 @@ export const userApi = {
 // ============================================================
 
 export const productApi = {
-  getList: (params: { page?: number; page_size?: number; category_id?: string; keyword?: string }) => {
+  getList: (params: { page?: number; page_size?: number; category_id?: string; keyword?: string; attribute_key?: string; attribute_value?: string }) => {
     const qs = buildQuery(params)
     return request<PaginatedData<ProductCard>>(`/products?${qs}`)
   },
@@ -442,6 +442,7 @@ export const adminProductApi = {
     base_price: number; currency?: string; category_id: string; low_stock_threshold?: number;
     wholesale_enabled?: boolean; is_enabled?: boolean; initial_sales?: number; sort_order?: number;
     delivery_type?: string; supplier_code?: string; external_product_id?: string;
+    attributes?: Array<{ key: string; value: string }>;
     supplier_sources?: Array<{ id?: string; supplier_code: string; external_product_id: string; display_name?: string; priority: number; is_enabled: boolean; equivalence_confirmed: boolean; split_purchase_enabled?: boolean }>
   }) =>
     request<ProductDetail>("/admin/products", { method: "POST", body: JSON.stringify(data) }),
@@ -450,6 +451,7 @@ export const adminProductApi = {
     base_price: number; currency: string; category_id: string; low_stock_threshold: number;
     wholesale_enabled: boolean; is_enabled: boolean; initial_sales: number; sort_order: number;
     delivery_type: string; supplier_code: string; external_product_id: string;
+    attributes: Array<{ key: string; value: string }>;
     supplier_sources: Array<{ id?: string; supplier_code: string; external_product_id: string; display_name?: string; priority: number; is_enabled: boolean; equivalence_confirmed: boolean; split_purchase_enabled?: boolean }>
   }>) =>
     request<null>(`/admin/products/${id}`, { method: "PUT", body: JSON.stringify(data) }),
@@ -484,9 +486,9 @@ export const adminProductApi = {
 export const adminCategoryApi = {
   getList: () =>
     request<Category[]>("/admin/categories"),
-  create: (data: { name: string; sort_order?: number }) =>
-    request<null>("/admin/categories", { method: "POST", body: JSON.stringify(data) }),
-  update: (id: string, data: { name?: string; sort_order?: number }) =>
+  create: (data: { name: string; parent_id?: string | null; sort_order?: number }) =>
+    request<{ id: string }>("/admin/categories", { method: "POST", body: JSON.stringify(data) }),
+  update: (id: string, data: { name?: string; parent_id?: string | null; sort_order?: number }) =>
     request<null>(`/admin/categories/${id}`, { method: "PUT", body: JSON.stringify(data) }),
   delete: (id: string) =>
     request<null>(`/admin/categories/${id}`, { method: "DELETE" }),

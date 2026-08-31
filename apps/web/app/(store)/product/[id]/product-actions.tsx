@@ -16,6 +16,7 @@ interface ProductActionsProps {
   product: ProductDetail
   channels: PaymentChannelItem[]
 }
+const ATTRIBUTE_LABELS: Record<string,string> = { region:"地区",account_age:"注册年份/号龄",followers:"粉丝区间",email_type:"邮箱类型",email_access:"邮箱可登录",phone_verified:"手机验证",two_factor:"2FA",login_format:"登录格式",protocol:"代理协议",proxy_type:"代理类型",dedicated:"独享/共享",traffic:"流量",duration:"有效期",subscription_plan:"订阅套餐" }
 
 export function ProductActions({ product, channels }: ProductActionsProps) {
   const { t } = useLocale()
@@ -210,6 +211,17 @@ export function ProductActions({ product, channels }: ProductActionsProps) {
             </span>
           )}
         </div>
+
+        {product.attributes && product.attributes.length > 0 && (
+          <div className="grid grid-cols-2 gap-2 border-t border-border/60 pt-3 sm:grid-cols-3">
+            {product.attributes.map(attribute => (
+              <div key={attribute.key} className="rounded-md bg-muted/50 px-2.5 py-2">
+                <p className="text-[11px] text-muted-foreground">{ATTRIBUTE_LABELS[attribute.key] || attribute.key}</p>
+                <p className="mt-0.5 truncate text-xs font-medium text-foreground" title={attribute.value}>{attribute.value}</p>
+              </div>
+            ))}
+          </div>
+        )}
 
         {/* Spec selection */}
         {product.specs && product.specs.length > 1 && (

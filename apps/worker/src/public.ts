@@ -68,7 +68,9 @@ export async function changePassword(ctx: Context) {
 
 export async function categories(ctx: Context, admin = false) {
   if (admin && ctx.user?.role !== "ADMIN") return fail(10003, "无权访问", 403);
-  const rows = await ctx.env.DB.prepare("SELECT id,name,sort_order FROM categories WHERE is_deleted=0 ORDER BY sort_order,name").all<Row>(); return json(rows.results || []);
+  const rows = await ctx.env.DB.prepare("SELECT id,COALESCE(display_name,name) name,slug,parent_id,sort_order FROM categories WHERE is_deleted=0 ORDER BY sort_order,name").all<Row>();
+  const items=rows.results||[],byId=new Map(items.map(item=>[item.id,item]));
+  return json(items.map(item=>{let level=1,path=[item.name],parent=byId.get(item.parent_id);while(parent&&level<3){level++;path.unshift(parent.name);parent=byId.get(parent.parent_id);}return{...item,level,path};}));
 }
 
 async function stock(ctx: Context, productId: string, specId?: string | null) {
@@ -81,7 +83,8 @@ async function productMap(ctx: Context, row: Row, detail = false, admin = false)
   const sales = await ctx.env.DB.prepare("SELECT COALESCE(SUM(oi.quantity),0) n FROM order_items oi JOIN orders o ON o.id=oi.order_id WHERE oi.product_id=? AND o.status='DELIVERED'").bind(row.id).first<Row>();
   const apiStock = row.delivery_type === "API" ? await cachedSupplierStock(ctx.env,row) : 0;
   const mappedSpecs = await Promise.all((specs.results || []).map(async s => ({ id: s.id, name: s.name, price: Number(s.price), stock_available: row.delivery_type === "API" ? apiStock : await stock(ctx, row.id, s.id), card_key_count: row.delivery_type === "API" ? apiStock : await stock(ctx, row.id, s.id), is_visible: bool(s.is_visible), sort_order: s.sort_order })));
-  const result: Row = { id: row.id, title: row.title, description: row.description, cover_url: row.cover_url, base_price: Number(row.base_price), currency: row.currency || "CNY", category_id: row.category_id, category_name: row.category_name, stock_available: row.delivery_type === "API" ? apiStock : await stock(ctx, row.id), has_specs: mappedSpecs.length > 0, delivery_type: row.delivery_type, split_purchase_enabled: bool(row.split_purchase_enabled), wholesale_enabled: bool(row.wholesale_enabled), sales_count: Number(sales?.n || 0), initial_sales: Number(row.initial_sales || 0), is_enabled: bool(row.is_enabled), sort_order: row.sort_order, created_at: iso(row.created_at) };
+  const attrs=await ctx.env.DB.prepare("SELECT attribute_key key,attribute_value value FROM product_attributes WHERE product_id=? ORDER BY sort_order,attribute_key").bind(row.id).all<Row>();
+  const result: Row = { id: row.id, title: row.title, description: row.description, cover_url: row.cover_url, base_price: Number(row.base_price), currency: row.currency || "CNY", category_id: row.category_id, category_name: row.category_name, attributes: attrs.results||[], stock_available: row.delivery_type === "API" ? apiStock : await stock(ctx, row.id), has_specs: mappedSpecs.length > 0, delivery_type: row.delivery_type, split_purchase_enabled: bool(row.split_purchase_enabled), wholesale_enabled: bool(row.wholesale_enabled), sales_count: Number(sales?.n || 0), initial_sales: Number(row.initial_sales || 0), is_enabled: bool(row.is_enabled), sort_order: row.sort_order, created_at: iso(row.created_at) };
   if (admin) { result.supplier_code = row.supplier_code; result.external_product_id = row.external_product_id; result.supplier_sources = await supplierSources(ctx.env,row,true); result.low_stock_threshold = row.low_stock_threshold; result.updated_at = iso(row.updated_at); }
   if (detail) { const rules = await ctx.env.DB.prepare("SELECT min_quantity,unit_price FROM wholesale_rules WHERE product_id=? ORDER BY min_quantity").bind(row.id).all<Row>(); result.detail_md = row.detail_md; result.specs = mappedSpecs; result.spec_enabled = mappedSpecs.length > 0; result.wholesale_rules = (rules.results || []).map(r => ({ min_quantity: r.min_quantity, unit_price: Number(r.unit_price) })); }
   return result;
@@ -90,16 +93,18 @@ async function productMap(ctx: Context, row: Row, detail = false, admin = false)
 export async function productList(ctx: Context, admin = false) {
   if (admin && ctx.user?.role !== "ADMIN") return fail(10003, "无权访问", 403); const p = page(ctx.url); const params: unknown[] = []; let where = "p.is_deleted=0";
   if (!admin) where += " AND p.is_enabled=1"; const categoryId = ctx.url.searchParams.get("category_id"); const keyword = ctx.url.searchParams.get("keyword");
-  if (categoryId) { where += " AND p.category_id=?"; params.push(categoryId); } if (keyword) { where += " AND (p.title LIKE ? OR p.description LIKE ?)"; params.push(`%${keyword}%`, `%${keyword}%`); }
+  if (categoryId) { where += " AND p.category_id IN (WITH RECURSIVE descendants(id) AS (SELECT id FROM categories WHERE id=? UNION ALL SELECT c.id FROM categories c JOIN descendants d ON c.parent_id=d.id WHERE c.is_deleted=0) SELECT id FROM descendants)"; params.push(categoryId); }
+  const attributeKey=ctx.url.searchParams.get("attribute_key"),attributeValue=ctx.url.searchParams.get("attribute_value");if(attributeKey&&attributeValue){where+=" AND EXISTS(SELECT 1 FROM product_attributes pa WHERE pa.product_id=p.id AND pa.attribute_key=? AND pa.attribute_value=?)";params.push(attributeKey,attributeValue);}
+  if (keyword) { where += " AND (p.title LIKE ? OR p.description LIKE ?)"; params.push(`%${keyword}%`, `%${keyword}%`); }
   const enabled = ctx.url.searchParams.get("is_enabled"); if (admin && enabled !== null && enabled !== "") { where += " AND p.is_enabled=?"; params.push(Number(enabled)); }
   const count = await ctx.env.DB.prepare(`SELECT COUNT(*) n FROM products p WHERE ${where}`).bind(...params).first<Row>();
-  const rows = await ctx.env.DB.prepare(`SELECT p.*,c.name category_name FROM products p LEFT JOIN categories c ON c.id=p.category_id WHERE ${where} ORDER BY p.sort_order,p.created_at DESC LIMIT ? OFFSET ?`).bind(...params, p.pageSize, p.offset).all<Row>();
+  const rows = await ctx.env.DB.prepare(`SELECT p.*,COALESCE(c.display_name,c.name) category_name FROM products p LEFT JOIN categories c ON c.id=p.category_id WHERE ${where} ORDER BY p.sort_order,p.created_at DESC LIMIT ? OFFSET ?`).bind(...params, p.pageSize, p.offset).all<Row>();
   const items = await Promise.all((rows.results || []).map(r => productMap(ctx, r, admin, admin))); return json(paginated(items, Number(count?.n || 0), p.page, p.pageSize));
 }
 
 export async function productDetail(ctx: Context, admin = false) {
   if (admin && ctx.user?.role !== "ADMIN") return fail(10003, "无权访问", 403);
-  const row = await ctx.env.DB.prepare("SELECT p.*,c.name category_name FROM products p LEFT JOIN categories c ON c.id=p.category_id WHERE p.id=? AND p.is_deleted=0" + (admin ? "" : " AND p.is_enabled=1")).bind(ctx.params.id).first<Row>();
+  const row = await ctx.env.DB.prepare("SELECT p.*,COALESCE(c.display_name,c.name) category_name FROM products p LEFT JOIN categories c ON c.id=p.category_id WHERE p.id=? AND p.is_deleted=0" + (admin ? "" : " AND p.is_enabled=1")).bind(ctx.params.id).first<Row>();
   return row ? json(await productMap(ctx, row, true, admin)) : fail(30001, "商品不存在", 404);
 }
 

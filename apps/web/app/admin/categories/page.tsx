@@ -18,7 +18,7 @@ export default function AdminCategoriesPage() {
   const [editId, setEditId] = useState<string | null>(null)
   const [showDeleteConfirm, setShowDeleteConfirm] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
-  const [formData, setFormData] = useState({ name: "", sort_order: "" })
+  const [formData, setFormData] = useState({ name: "", parent_id: "", sort_order: "" })
   const [formErrors, setFormErrors] = useState<Record<string, boolean>>({})
   const nameRef = useRef<HTMLInputElement>(null)
 
@@ -40,7 +40,7 @@ export default function AdminCategoriesPage() {
 
   const handleEdit = (category: Category) => {
     setEditId(category.id)
-    setFormData({ name: category.name, sort_order: String(category.sort_order) })
+    setFormData({ name: category.name, parent_id: category.parent_id || "", sort_order: String(category.sort_order) })
     setShowModal(true)
   }
 
@@ -59,6 +59,7 @@ export default function AdminCategoriesPage() {
         await withMockFallback(
           () => adminCategoryApi.update(editId, {
             name: formData.name,
+            parent_id: formData.parent_id || null,
             sort_order: parseInt(formData.sort_order) || undefined,
           }),
           () => null
@@ -67,6 +68,7 @@ export default function AdminCategoriesPage() {
         await withMockFallback(
           () => adminCategoryApi.create({
             name: formData.name,
+            parent_id: formData.parent_id || null,
             sort_order: parseInt(formData.sort_order) || undefined,
           }),
           () => null
@@ -99,7 +101,7 @@ export default function AdminCategoriesPage() {
   const handleCloseModal = () => {
     setShowModal(false)
     setEditId(null)
-    setFormData({ name: "", sort_order: "" })
+    setFormData({ name: "", parent_id: "", sort_order: "" })
     setFormErrors({})
   }
 
@@ -130,7 +132,7 @@ export default function AdminCategoriesPage() {
           className="flex items-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-medium text-primary-foreground shadow-sm hover:bg-primary/90 transition-colors"
           onClick={() => {
             setEditId(null)
-            setFormData({ name: "", sort_order: "" })
+            setFormData({ name: "", parent_id: "", sort_order: "" })
             setShowModal(true)
           }}
         >
@@ -153,7 +155,8 @@ export default function AdminCategoriesPage() {
               <FolderTree className="h-5 w-5 text-primary" />
             </div>
             <div className="flex-1 min-w-0">
-              <h3 className="font-medium text-foreground">{cat.name}</h3>
+              <h3 className="font-medium text-foreground">{cat.path?.join(" / ") || cat.name}</h3>
+              <p className="text-xs text-muted-foreground">第 {cat.level || 1} 级分类</p>
               <p className="text-xs text-muted-foreground">{t("admin.sortOrderLabel") + ":"} {cat.sort_order}</p>
             </div>
             <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
@@ -213,6 +216,14 @@ export default function AdminCategoriesPage() {
                   value={formData.sort_order}
                   onChange={(e) => setFormData({ ...formData, sort_order: e.target.value })}
                 />
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <label className="text-sm font-medium text-foreground">上级分类</label>
+                <select className="h-10 rounded-lg border border-input bg-background px-3 text-sm text-foreground" value={formData.parent_id} onChange={(e) => setFormData({ ...formData, parent_id: e.target.value })}>
+                  <option value="">无（一级分类）</option>
+                  {categories.filter(item => item.id !== editId && (item.level || 1) < 3).map(item => <option key={item.id} value={item.id}>{item.path?.join(" / ") || item.name}</option>)}
+                </select>
+                <p className="text-xs text-muted-foreground">最多支持三级：业务分类 / 平台 / 账号类型</p>
               </div>
             </div>
             <div className="flex justify-end gap-3 border-t border-border px-6 py-4">
