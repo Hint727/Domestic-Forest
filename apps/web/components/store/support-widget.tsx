@@ -3,18 +3,7 @@
 import { useState } from "react"
 import { Clock3, Mail, MessageCircle, ShieldCheck, X } from "lucide-react"
 import { useLocale, useSiteConfig } from "@/lib/context"
-
-function telegramUrl(value?: string) {
-  const raw = value?.trim()
-  if (!raw) return ""
-  const username = raw.replace(/^@/, "")
-  if (/^[A-Za-z0-9_]{5,32}$/.test(username)) return `https://t.me/${username}`
-  try {
-    const url = new URL(raw)
-    if (url.protocol === "https:" && ["t.me", "www.t.me", "telegram.me", "www.telegram.me"].includes(url.hostname.toLowerCase())) return url.toString()
-  } catch { /* invalid URL */ }
-  return ""
-}
+import { normalizeTelegramUrl } from "@/lib/utils"
 
 function supportEmail(value?: string) {
   const email = value?.trim() || ""
@@ -25,7 +14,7 @@ export function SupportWidget() {
   const { locale } = useLocale()
   const { config } = useSiteConfig()
   const [open, setOpen] = useState(false)
-  const telegram = telegramUrl(config?.contact_telegram)
+  const telegram = normalizeTelegramUrl(config?.contact_telegram)
   const email = supportEmail(config?.contact_email)
   const hours = Math.min(168, Math.max(1, Number(config?.after_sales_hours || 24)))
 
@@ -66,7 +55,6 @@ export function SupportWidget() {
                 </a>
               )}
             </div>
-            <p className="text-center text-[11px] text-muted-foreground">{locale === "zh" ? "以上方式均不产生额外平台费用" : "These options add no platform cost"}</p>
           </div>
         </div>
       )}

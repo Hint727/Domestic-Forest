@@ -1,6 +1,6 @@
 "use client"
 
-import { useLocale, useSiteConfig } from "@/lib/context"
+import { useSiteConfig } from "@/lib/context"
 
 function GithubIcon({ className }: { className?: string }) {
   return (
@@ -11,7 +11,6 @@ function GithubIcon({ className }: { className?: string }) {
 }
 
 export function StoreFooter() {
-  const { t } = useLocale()
   const { config } = useSiteConfig()
 
   return (
@@ -20,11 +19,6 @@ export function StoreFooter() {
         <p className="text-sm text-muted-foreground">
           {config?.footer_text}
         </p>
-        {config?.contact_email && (
-          <a href={`mailto:${config.contact_email}`} className="text-xs text-muted-foreground hover:text-foreground">
-            {config.contact_email}
-          </a>
-        )}
         {config?.github_url && (
           <a
             href={config.github_url}

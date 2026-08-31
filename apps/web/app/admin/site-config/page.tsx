@@ -460,6 +460,7 @@ export default function AdminSiteConfigPage() {
                 value={getValue("contact_telegram")}
                 onChange={(e) => setValue("contact_telegram", e.target.value)}
               />
+              <p className="text-xs text-muted-foreground">配置后首页将展示“联系 Telegram”入口；支持填写 @用户名或 https://t.me/... 链接。</p>
             </div>
             <div className="flex flex-col gap-1.5">
               <label className="text-sm font-medium text-foreground">{t("admin.contactTelegramGroup")}</label>
@@ -470,7 +471,7 @@ export default function AdminSiteConfigPage() {
                 value={getValue("contact_telegram_group")}
                 onChange={(e) => setValue("contact_telegram_group", e.target.value)}
               />
-              <p className="text-xs text-muted-foreground">{t("admin.contactTelegramGroupHint")}</p>
+              <p className="text-xs text-muted-foreground">仅在 Telegram 联系方式留空时，首页才展示“加入 Telegram 群组”入口。</p>
             </div>
             <button
               type="button"

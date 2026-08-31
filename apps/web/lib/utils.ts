@@ -76,6 +76,19 @@ export function isMobileDevice(): boolean {
   return detectPaymentDevice() !== 'pc'
 }
 
+/** Accept only Telegram usernames and official Telegram HTTPS links. */
+export function normalizeTelegramUrl(value?: string): string {
+  const raw = value?.trim()
+  if (!raw) return ""
+  const username = raw.replace(/^@/, "")
+  if (/^[A-Za-z0-9_]{5,32}$/.test(username)) return `https://t.me/${username}`
+  try {
+    const url = new URL(raw)
+    if (url.protocol === "https:" && ["t.me", "www.t.me", "telegram.me", "www.telegram.me"].includes(url.hostname.toLowerCase())) return url.toString()
+  } catch { /* invalid URL */ }
+  return ""
+}
+
 /** Strip invisible Unicode control characters (direction marks, zero-width chars, BOM) */
 export function stripInvisible(text: string): string {
   return text.replace(/[\u200B-\u200F\u2060\uFEFF]/g, '')

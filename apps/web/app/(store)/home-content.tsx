@@ -10,7 +10,7 @@ import {
 } from "lucide-react"
 import { useLocale, useSearch, useSiteConfig } from "@/lib/context"
 import { ProductCard } from "@/components/store/product-card"
-import { cn } from "@/lib/utils"
+import { cn, normalizeTelegramUrl } from "@/lib/utils"
 import { getApiErrorMessage, productApi, siteApi } from "@/services/api"
 import type { ProductCard as ProductCardType, Category } from "@/types"
 
@@ -18,6 +18,9 @@ export function HomeContent() {
   const { t } = useLocale()
   const { config } = useSiteConfig()
   const { searchQuery, sortBy, inStockOnly, priceMin, priceMax } = useSearch()
+  const directTelegram = normalizeTelegramUrl(config?.contact_telegram)
+  const groupTelegram = normalizeTelegramUrl(config?.contact_telegram_group)
+  const homepageTelegram = directTelegram || groupTelegram
 
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null)
   const [products, setProducts] = useState<ProductCardType[]>([])
@@ -116,15 +119,15 @@ export function HomeContent() {
           <p className="mt-3 text-sm text-muted-foreground">
             {siteDescription}
           </p>
-          {config?.contact_telegram_group && (
+          {homepageTelegram && (
             <a
-              href={config.contact_telegram_group}
+              href={homepageTelegram}
               target="_blank"
               rel="noopener noreferrer"
               className="tg-ghost-btn mt-6 inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-sm font-bold text-[#2AABEE] transition-all active:scale-[0.97]"
             >
               <img src="/images/telegram.png" alt="" className="h-4 w-4" />
-              <span>{t("home.joinTelegram")}</span>
+              <span>{directTelegram ? t("order.contactTelegram") : t("home.joinTelegram")}</span>
             </a>
           )}
         </div>
