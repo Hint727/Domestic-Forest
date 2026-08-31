@@ -26,6 +26,8 @@ export async function updateConfigs(c:Context){
   const d=await body<Row>(c.request),configs=Array.isArray(d.configs)?d.configs.slice(0,100):[];
   const color=configs.find((x:Row)=>String(x.config_key)==="default_color_scheme");
   if(color&&!new Set(["orange","coral","emerald","blue","pink","purple"]).has(String(color.config_value)))return fail(10001,"默认主题色无效",400);
+  const afterSales=configs.find((x:Row)=>String(x.config_key)==="after_sales_hours"),afterSalesHours=Number(afterSales?.config_value);
+  if(afterSales&&(!Number.isInteger(afterSalesHours)||afterSalesHours<1||afterSalesHours>168))return fail(10001,"售后时间必须是 1–168 小时的整数",400);
   const stmts=configs.map((x:Row)=>c.env.DB.prepare("INSERT INTO site_configs(config_key,config_value,config_group,updated_at) VALUES(?,?,COALESCE(?,'site'),?) ON CONFLICT(config_key) DO UPDATE SET config_value=excluded.config_value,updated_at=excluded.updated_at").bind(String(x.config_key),String(x.config_value),x.config_group||null,now()));
   if(stmts.length)await c.env.DB.batch(stmts);return json(null);
 }

@@ -2,9 +2,9 @@
 
 import { useState, useMemo, useRef } from "react"
 import { useRouter } from "next/navigation"
-import { Zap, Minus, Plus, ShoppingCart, Package, TrendingUp } from "lucide-react"
+import { Zap, Minus, Plus, ShoppingCart, Package, TrendingUp, ShieldCheck } from "lucide-react"
 import { toast } from "sonner"
-import { useLocale, useAuth, useCart } from "@/lib/context"
+import { useLocale, useAuth, useCart, useSiteConfig } from "@/lib/context"
 import { orderApi, withMockFallback, getApiErrorMessage, setTurnstileHeaders, rememberRecentOrder } from "@/services/api"
 import { mockCreateOrder } from "@/lib/mock-data"
 import { Turnstile, useTurnstile } from "@/components/shared/turnstile"
@@ -21,6 +21,7 @@ export function ProductActions({ product, channels }: ProductActionsProps) {
   const { t } = useLocale()
   const { isLoggedIn } = useAuth()
   const { addItem } = useCart()
+  const { config } = useSiteConfig()
   const router = useRouter()
   const emailInputRef = useRef<HTMLInputElement>(null)
 
@@ -147,6 +148,14 @@ export function ProductActions({ product, channels }: ProductActionsProps) {
         <h1 className="text-xl font-bold text-foreground">
           {product.title}
         </h1>
+      </div>
+
+      <div className="flex items-start gap-2.5 rounded-lg border border-primary/20 bg-primary/5 px-3 py-2.5">
+        <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
+        <div>
+          <p className="text-sm font-semibold text-foreground">{config?.after_sales_hours || 24} 小时售后保障</p>
+          <p className="mt-0.5 text-xs leading-5 text-muted-foreground">商品无法使用或与描述不符，请在交付后及时联系并提供订单号和问题截图。</p>
+        </div>
       </div>
 
       {/* Price + Specs + Stock */}

@@ -432,6 +432,18 @@ export default function AdminSiteConfigPage() {
         <div className="rounded-xl border border-border bg-card p-6 shadow-sm">
           <div className="flex flex-col gap-5 max-w-xl">
             <div className="flex flex-col gap-1.5">
+              <label className="text-sm font-medium text-foreground">售后保障时间（小时）</label>
+              <input
+                type="number"
+                min={1}
+                max={168}
+                className="h-10 rounded-lg border border-input bg-background px-3 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+                value={getValue("after_sales_hours") || "24"}
+                onChange={(e) => setValue("after_sales_hours", e.target.value)}
+              />
+              <p className="text-xs text-muted-foreground">建议设置为 24 小时，可填写 1–168。将显示在商品详情和联系售后窗口。</p>
+            </div>
+            <div className="flex flex-col gap-1.5">
               <label className="text-sm font-medium text-foreground">{t("admin.contactEmail")}</label>
               <input
                 type="email"
