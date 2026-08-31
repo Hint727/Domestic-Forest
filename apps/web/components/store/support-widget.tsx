@@ -55,6 +55,11 @@ export function SupportWidget() {
                 </a>
               )}
             </div>
+            {telegram && (
+              <p className="text-center text-[11px] text-muted-foreground">
+                {locale === "zh" ? "合作交流请联系 Telegram" : "For business cooperation, contact us on Telegram"}
+              </p>
+            )}
           </div>
         </div>
       )}
