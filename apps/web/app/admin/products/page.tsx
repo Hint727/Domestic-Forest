@@ -1,7 +1,7 @@
 "use client"
 
 import { useState, useEffect, useCallback, useRef, type RefObject } from "react"
-import { Plus, Search, Edit, Trash2, Upload, X, AlertCircle, ChevronDown, EyeOff, Eye, KeyRound, Loader2, ImagePlus } from "lucide-react"
+import { Plus, Search, Edit, Trash2, Upload, X, AlertCircle, ChevronDown, EyeOff, Eye, KeyRound, Loader2, ImagePlus, BadgePercent } from "lucide-react"
 import { toast } from "sonner"
 import Link from "next/link"
 import { cn, getCurrencySymbol } from "@/lib/utils"
@@ -81,6 +81,7 @@ export default function AdminProductsPage() {
     external_product_id: "",
   })
   const [formSpecs, setFormSpecs] = useState<{ id?: string; name: string; price: string; card_key_count?: number }[]>([])
+  const [formWholesaleRules, setFormWholesaleRules] = useState<Array<{ min_quantity: string; unit_price: string }>>([])
   const [formAttributes, setFormAttributes] = useState<Array<{ key: string; value: string }>>([])
   const [specDeleteConfirm, setSpecDeleteConfirm] = useState<{ idx: number; name: string; count: number } | null>(null)
 
@@ -168,7 +169,7 @@ export default function AdminProductsPage() {
       currency: product.currency || "CNY",
       cover_url: product.cover_url || "",
       low_stock_threshold: String(product.low_stock_threshold ?? 10),
-      wholesale_enabled: false,
+      wholesale_enabled: product.wholesale_enabled === true,
       is_enabled: product.is_enabled !== false,
       initial_sales: String(product.initial_sales ?? ""),
       sort_order: String(product.sort_order ?? ""),
@@ -185,6 +186,7 @@ export default function AdminProductsPage() {
       card_key_count: s.card_key_count,
     }))
     setFormSpecs(specs)
+    setFormWholesaleRules((product.wholesale_rules || []).map(rule => ({ min_quantity: String(rule.min_quantity), unit_price: String(rule.unit_price) })))
     setFormAttributes(product.attributes?.map(attribute => ({ ...attribute })) || [])
     setSpecsEnabled(product.spec_enabled === true)
     setShowModal(true)
@@ -265,6 +267,27 @@ export default function AdminProductsPage() {
         specNames.add(normalizedName)
       }
     }
+
+    const normalizedWholesaleRules = formWholesaleRules
+      .map(rule => ({ min_quantity: Number(rule.min_quantity), unit_price: Number(rule.unit_price) }))
+      .sort((a, b) => a.min_quantity - b.min_quantity)
+    if (formData.wholesale_enabled) {
+      if (normalizedWholesaleRules.length === 0) { toast.error("启用量大优惠后，请至少添加一个价格阶梯"); return }
+      if (normalizedWholesaleRules.length > 10) { toast.error("每个商品最多设置 10 个价格阶梯"); return }
+      const baselinePrices = specsEnabled
+        ? formSpecs.map(spec => Number(spec.price)).filter(price => price > 0)
+        : [Number(formData.base_price)]
+      const baselinePrice = Math.min(...baselinePrices)
+      let previousQuantity = 1
+      let previousPrice = baselinePrice
+      for (const rule of normalizedWholesaleRules) {
+        if (!Number.isInteger(rule.min_quantity) || rule.min_quantity < 2) { toast.error("优惠起购数量必须是大于等于 2 的整数"); return }
+        if (rule.min_quantity <= previousQuantity) { toast.error("优惠起购数量不能重复"); return }
+        if (!(rule.unit_price > 0) || rule.unit_price >= previousPrice) { toast.error("阶梯单价必须逐级降低，并低于上一档价格"); return }
+        previousQuantity = rule.min_quantity
+        previousPrice = rule.unit_price
+      }
+    }
     setSaving(true)
     try {
       // Auto-sync base_price = min(spec prices) when specs enabled
@@ -285,7 +308,7 @@ export default function AdminProductsPage() {
         currency: formData.currency,
         cover_url: formData.cover_url || undefined,
         low_stock_threshold: parseInt(formData.low_stock_threshold) || 10,
-        wholesale_enabled: false,
+        wholesale_enabled: formData.wholesale_enabled,
         spec_enabled: specsEnabled,
         is_enabled: formData.is_enabled,
         initial_sales: parseInt(formData.initial_sales) || 0,
@@ -342,6 +365,12 @@ export default function AdminProductsPage() {
         }
       }
 
+      if (productId && productId !== "mock-id") {
+        await adminProductApi.setWholesaleRules(productId, {
+          rules: formData.wholesale_enabled ? normalizedWholesaleRules : [],
+        })
+      }
+
       toast.success("保存成功")
       handleCloseModal()
       await fetchProducts()
@@ -357,6 +386,7 @@ export default function AdminProductsPage() {
     setEditingProduct(null)
     setFormData({ title: "", description: "", detail_md: "", category_id: "", base_price: "", currency: "CNY", cover_url: "", low_stock_threshold: "10", wholesale_enabled: false, is_enabled: true, initial_sales: "", sort_order: "", delivery_type: "LOCAL", split_purchase_enabled: false, supplier_code: "hstora", external_product_id: "" })
     setFormSpecs([])
+    setFormWholesaleRules([])
     setFormAttributes([])
     setSpecsEnabled(false)
     setSpecDeleteConfirm(null)
@@ -899,6 +929,78 @@ export default function AdminProductsPage() {
                         <span className="h-9 w-32 rounded-lg border border-input bg-muted px-3 text-sm text-muted-foreground leading-9">{spec.price}</span>
                       </div>
                     ))}
+                  </div>
+                )}
+              </div>
+              {/* 量大优惠 */}
+              <div className="flex flex-col gap-3 rounded-xl border border-border bg-muted/20 p-4">
+                <div className="flex items-start justify-between gap-4">
+                  <div className="flex gap-2.5">
+                    <div className="mt-0.5 rounded-lg bg-primary/10 p-2 text-primary"><BadgePercent className="h-4 w-4" /></div>
+                    <div>
+                      <label className="text-sm font-semibold text-foreground">量大从优</label>
+                      <p className="mt-1 text-xs leading-5 text-muted-foreground">按购买数量自动降低单价，购物车和创建订单时会由服务器重新计算。</p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={formData.wholesale_enabled}
+                    className={cn("relative h-6 w-11 shrink-0 rounded-full transition-colors", formData.wholesale_enabled ? "bg-primary" : "bg-muted")}
+                    onClick={() => {
+                      const enabled = !formData.wholesale_enabled
+                      setFormData(current => ({ ...current, wholesale_enabled: enabled }))
+                      if (enabled && formWholesaleRules.length === 0) setFormWholesaleRules([{ min_quantity: "10", unit_price: "" }])
+                    }}
+                  >
+                    <span className={cn("absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform", formData.wholesale_enabled && "translate-x-5")} />
+                  </button>
+                </div>
+
+                {formData.wholesale_enabled && (
+                  <div className="flex flex-col gap-3 border-t border-border pt-3">
+                    <div className="grid grid-cols-[1fr_1fr_36px] gap-2 px-1 text-xs font-medium text-muted-foreground">
+                      <span>达到数量（件）</span>
+                      <span>优惠单价（{formData.currency}）</span>
+                      <span />
+                    </div>
+                    {formWholesaleRules.map((rule, index) => (
+                      <div key={index} className="grid grid-cols-[1fr_1fr_36px] items-center gap-2">
+                        <input
+                          type="number"
+                          min="2"
+                          step="1"
+                          aria-label={`第 ${index + 1} 档起购数量`}
+                          className="h-9 rounded-lg border border-input bg-background px-3 text-sm text-foreground outline-none focus:ring-2 focus:ring-ring"
+                          placeholder={index === 0 ? "例如 10" : "例如 50"}
+                          value={rule.min_quantity}
+                          onChange={event => setFormWholesaleRules(current => current.map((item, itemIndex) => itemIndex === index ? { ...item, min_quantity: event.target.value } : item))}
+                        />
+                        <input
+                          type="number"
+                          min="0"
+                          step={formData.currency === "CNY" ? "0.01" : "0.000001"}
+                          aria-label={`第 ${index + 1} 档优惠单价`}
+                          className="h-9 rounded-lg border border-input bg-background px-3 text-sm text-foreground outline-none focus:ring-2 focus:ring-ring"
+                          placeholder="低于上一档"
+                          value={rule.unit_price}
+                          onChange={event => setFormWholesaleRules(current => current.map((item, itemIndex) => itemIndex === index ? { ...item, unit_price: event.target.value } : item))}
+                        />
+                        <button type="button" aria-label={`删除第 ${index + 1} 档优惠`} className="flex h-9 w-9 items-center justify-center rounded-lg text-muted-foreground hover:bg-destructive/10 hover:text-destructive" onClick={() => setFormWholesaleRules(current => current.filter((_, itemIndex) => itemIndex !== index))}><X className="h-4 w-4" /></button>
+                      </div>
+                    ))}
+                    <button
+                      type="button"
+                      disabled={formWholesaleRules.length >= 10}
+                      className="flex h-9 items-center justify-center gap-1 rounded-lg border border-dashed border-border text-sm text-muted-foreground hover:border-primary hover:text-primary disabled:cursor-not-allowed disabled:opacity-50"
+                      onClick={() => setFormWholesaleRules(current => [...current, { min_quantity: "", unit_price: "" }])}
+                    >
+                      <Plus className="h-3.5 w-3.5" />添加价格阶梯
+                    </button>
+                    <div className="rounded-lg bg-background px-3 py-2 text-xs leading-5 text-muted-foreground">
+                      示例：设置“10 件 / {getCurrencySymbol(formData.currency)}0.30、50 件 / {getCurrencySymbol(formData.currency)}0.287”，客户买 50 件时整单每件按 {getCurrencySymbol(formData.currency)}0.287 计算。价格必须随数量增加逐级降低。
+                      {specsEnabled && <span className="mt-1 block text-amber-600 dark:text-amber-400">当前为多规格商品：这些阶梯价格会对所有规格统一生效，并且必须低于最低规格价。</span>}
+                    </div>
                   </div>
                 )}
               </div>

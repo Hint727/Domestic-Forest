@@ -2,7 +2,7 @@
 
 import { useState, useMemo, useRef } from "react"
 import { useRouter } from "next/navigation"
-import { Zap, Minus, Plus, ShoppingCart, Package, TrendingUp, ShieldCheck } from "lucide-react"
+import { Zap, Minus, Plus, ShoppingCart, Package, TrendingUp, ShieldCheck, BadgePercent } from "lucide-react"
 import { toast } from "sonner"
 import { useLocale, useAuth, useCart, useSiteConfig } from "@/lib/context"
 import { orderApi, withMockFallback, getApiErrorMessage, setTurnstileHeaders, rememberRecentOrder } from "@/services/api"
@@ -40,8 +40,14 @@ export function ProductActions({ product, channels }: ProductActionsProps) {
   const [submitting, setSubmitting] = useState(false)
   const { turnstileToken, setTurnstileToken, handleTurnstileReset } = useTurnstile()
 
-  const currentPrice = selectedSpec ? selectedSpec.price : product.base_price
-  const totalPrice = currentPrice * quantity
+  const baseUnitPrice = selectedSpec ? selectedSpec.price : product.base_price
+  const wholesaleRules = useMemo(
+    () => product.wholesale_enabled ? [...(product.wholesale_rules || [])].sort((a, b) => a.min_quantity - b.min_quantity) : [],
+    [product.wholesale_enabled, product.wholesale_rules]
+  )
+  const activeWholesaleRule = [...wholesaleRules].reverse().find(rule => quantity >= rule.min_quantity)
+  const effectiveUnitPrice = activeWholesaleRule?.unit_price ?? baseUnitPrice
+  const totalPrice = effectiveUnitPrice * quantity
   const currentStock = selectedSpec?.stock_available ?? product.stock_available ?? 0
   const isOutOfStock = currentStock === 0
   const deliveryType = product.delivery_type === "MANUAL" ? "manual" : "auto"
@@ -167,8 +173,13 @@ export function ProductActions({ product, channels }: ProductActionsProps) {
             <div className="flex items-baseline gap-0.5">
               <span className="text-lg font-extrabold text-primary">{getCurrencySymbol(product.currency)}</span>
               <span className="text-2xl font-extrabold text-primary">
-                {formatAmount(currentPrice, product.currency)}
+                {formatAmount(effectiveUnitPrice, product.currency)}
               </span>
+              {activeWholesaleRule && (
+                <span className="ml-2 text-sm font-medium text-muted-foreground line-through">
+                  {getCurrencySymbol(product.currency)}{formatAmount(baseUnitPrice, product.currency)}
+                </span>
+              )}
             </div>
           </div>
 
@@ -211,6 +222,42 @@ export function ProductActions({ product, channels }: ProductActionsProps) {
             </span>
           )}
         </div>
+
+        {wholesaleRules.length > 0 && (
+          <div className="border-t border-border/60 pt-3">
+            <div className="mb-2 flex items-center justify-between gap-3">
+              <span className="flex items-center gap-1.5 text-sm font-semibold text-foreground"><BadgePercent className="h-4 w-4 text-primary" />量大从优</span>
+              {activeWholesaleRule && <span className="text-xs font-medium text-emerald-600 dark:text-emerald-400">已享受 {activeWholesaleRule.min_quantity} 件档优惠</span>}
+            </div>
+            <div className="grid gap-2 sm:grid-cols-3">
+              {wholesaleRules.map(rule => {
+                const active = activeWholesaleRule?.min_quantity === rule.min_quantity
+                const reachable = rule.min_quantity <= currentStock
+                return (
+                  <button
+                    type="button"
+                    key={rule.min_quantity}
+                    disabled={!reachable}
+                    title={reachable ? `点击将数量设为 ${rule.min_quantity} 件` : "当前库存不足以达到此优惠"}
+                    onClick={() => setQuantity(rule.min_quantity)}
+                    className={cn(
+                      "rounded-lg border px-3 py-2 text-center transition-colors",
+                      active ? "border-primary bg-primary/10 text-primary" : "border-border bg-background hover:border-primary/40",
+                      !reachable && "cursor-not-allowed opacity-45"
+                    )}
+                  >
+                    <span className="block text-base font-bold">{getCurrencySymbol(product.currency)}{formatAmount(rule.unit_price, product.currency)}</span>
+                    <span className="mt-0.5 block text-xs text-muted-foreground">从 {rule.min_quantity} 件起</span>
+                  </button>
+                )
+              })}
+            </div>
+            {(() => {
+              const nextRule = wholesaleRules.find(rule => rule.min_quantity > quantity && rule.min_quantity <= currentStock)
+              return nextRule ? <p className="mt-2 text-xs text-muted-foreground">再买 {nextRule.min_quantity - quantity} 件，单价降至 {getCurrencySymbol(product.currency)}{formatAmount(nextRule.unit_price, product.currency)}</p> : null
+            })()}
+          </div>
+        )}
 
         {product.attributes && product.attributes.length > 0 && (
           <div className="grid grid-cols-2 gap-2 border-t border-border/60 pt-3 sm:grid-cols-3">
