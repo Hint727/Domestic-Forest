@@ -3,7 +3,7 @@
 import { useCallback, useRef, useState, useEffect } from "react"
 import { usePathname } from "next/navigation"
 import Link from "next/link"
-import { ShoppingCart, User, LogIn, Menu, X, Globe, Moon, Sun, Package, Search, Settings, ChevronDown, SlidersHorizontal, LogOut, ClipboardList } from "lucide-react"
+import { ShoppingCart, User, LogIn, Menu, X, Globe, Moon, Sun, Package, Search, Settings, ChevronDown, SlidersHorizontal, LogOut, Palette } from "lucide-react"
 import { useAuth, useLocale, useTheme, useColorScheme, useSearch, useCart, useSiteConfig, COLOR_SCHEMES, type SortKey } from "@/lib/context"
 import { cn } from "@/lib/utils"
 
@@ -30,7 +30,7 @@ export function StoreHeader({ siteName }: StoreHeaderProps) {
   const pathname = usePathname()
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   const [userMenuOpen, setUserMenuOpen] = useState(false)
-  const [colorPickerOpen, setColorPickerOpen] = useState(false)
+  const [displaySettingsOpen, setDisplaySettingsOpen] = useState(false)
   const [sortOpen, setSortOpen] = useState(false)
   const searchInputRef = useRef<HTMLInputElement>(null)
   const sortRef = useRef<HTMLDivElement>(null)
@@ -44,10 +44,15 @@ export function StoreHeader({ siteName }: StoreHeaderProps) {
     setSearchOpen(false)
   }, [setSearchOpen])
 
-  // Escape to close search
+  // Escape closes any header overlay.
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {
-      if (e.key === "Escape" && searchOpen) closeSearch()
+      if (e.key !== "Escape") return
+      if (searchOpen) closeSearch()
+      setMobileMenuOpen(false)
+      setUserMenuOpen(false)
+      setDisplaySettingsOpen(false)
+      setSortOpen(false)
     }
     document.addEventListener("keydown", handleKeyDown)
     return () => document.removeEventListener("keydown", handleKeyDown)
@@ -105,8 +110,8 @@ export function StoreHeader({ siteName }: StoreHeaderProps) {
           </Link>
         </div>
 
-        {/* Desktop Nav -- absolute center */}
-        <nav className="hidden items-center gap-1 md:flex" aria-label="Main navigation">
+        {/* Full navigation starts at desktop width; tablets use the drawer. */}
+        <nav className="hidden items-center gap-1 lg:flex" aria-label={locale === "zh" ? "主导航" : "Main navigation"}>
           {navLinks.map((link) => {
             const isCart = link.href === "/cart"
             return (
@@ -140,49 +145,52 @@ export function StoreHeader({ siteName }: StoreHeaderProps) {
         </nav>
 
         {/* Right Actions -- flex-1 to match logo side */}
-        <div className="flex min-w-0 flex-1 items-center justify-end gap-1.5">
+        <div className="flex min-w-0 flex-1 items-center justify-end gap-1 sm:gap-1.5">
           {/* Search Toggle -- prominent icon button */}
           <button
             onClick={searchOpen ? closeSearch : openSearch}
             className={cn(
-              "inline-flex h-9 items-center gap-1.5 rounded-lg px-2.5 text-sm font-medium transition-colors",
+              "inline-flex h-10 min-w-10 items-center justify-center gap-1.5 rounded-lg px-2.5 text-sm font-medium transition-colors",
               searchOpen
                 ? "bg-primary/10 text-primary"
                 : "text-muted-foreground hover:bg-accent hover:text-accent-foreground"
             )}
-            aria-label="Search"
+            aria-label={locale === "zh" ? "搜索商品" : "Search products"}
+            aria-expanded={searchOpen}
           >
             {searchOpen ? <X className="h-[18px] w-[18px]" /> : <Search className="h-[18px] w-[18px]" />}
             {!searchOpen && (
-              <span className="hidden text-xs font-semibold sm:inline">
+              <span className="hidden text-xs font-semibold xl:inline">
                 {t("home.searchButton")}
               </span>
             )}
           </button>
 
-          {/* Color Scheme Picker (hidden on mobile, in hamburger menu) */}
-          <div className="relative hidden sm:block">
+          {/* Desktop display settings groups color, theme and language. */}
+          <div className="relative hidden lg:block">
             <button
-              onClick={() => setColorPickerOpen(!colorPickerOpen)}
-              className="inline-flex h-9 w-9 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
-              aria-label="Color scheme"
+              onClick={() => setDisplaySettingsOpen(!displaySettingsOpen)}
+              className="inline-flex h-10 w-10 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
+              aria-label={locale === "zh" ? "显示设置" : "Display settings"}
+              aria-expanded={displaySettingsOpen}
             >
-              <span className="h-4 w-4 rounded-full bg-primary" />
+              <Palette className="h-[18px] w-[18px]" />
             </button>
-            {colorPickerOpen && (
+            {displaySettingsOpen && (
               <>
-                <div className="fixed inset-0 z-40" onClick={() => setColorPickerOpen(false)} />
-                <div className="absolute right-0 z-50 mt-1 flex gap-1.5 rounded-lg border border-border bg-popover p-2 shadow-lg">
-                  {COLOR_SCHEMES.map((scheme) => (
+                <div className="fixed inset-0 z-40" onClick={() => setDisplaySettingsOpen(false)} />
+                <div className="absolute right-0 z-50 mt-1 w-64 rounded-xl border border-border bg-popover p-3 shadow-xl">
+                  <p className="mb-2 text-xs font-semibold text-muted-foreground">{locale === "zh" ? "主题色" : "Accent color"}</p>
+                  <div className="mb-3 flex gap-2">
+                    {COLOR_SCHEMES.map((scheme) => (
                     <button
                       key={scheme.key}
                       onClick={() => {
                         setColorScheme(scheme.key)
-                        setColorPickerOpen(false)
                       }}
                       style={{ backgroundColor: scheme.color }}
                       className={cn(
-                        "h-6 w-6 rounded-full transition-all",
+                        "h-7 w-7 rounded-full transition-all",
                         colorScheme === scheme.key
                           ? "scale-110 ring-2 ring-foreground ring-offset-2 ring-offset-background"
                           : "hover:scale-110"
@@ -190,44 +198,25 @@ export function StoreHeader({ siteName }: StoreHeaderProps) {
                       aria-label={scheme.label}
                       title={scheme.label}
                     />
-                  ))}
+                    ))}
+                  </div>
+                  <button onClick={toggleTheme} className="flex min-h-10 w-full items-center gap-3 rounded-lg px-2.5 text-sm text-popover-foreground hover:bg-accent">
+                    {resolvedTheme === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+                    {resolvedTheme === "dark" ? (locale === "zh" ? "切换到浅色" : "Use light theme") : (locale === "zh" ? "切换到深色" : "Use dark theme")}
+                  </button>
+                  <button onClick={toggleLocale} className="flex min-h-10 w-full items-center gap-3 rounded-lg px-2.5 text-sm text-popover-foreground hover:bg-accent">
+                    <Globe className="h-4 w-4" />
+                    {locale === "zh" ? "English" : "简体中文"}
+                  </button>
                 </div>
               </>
             )}
           </div>
 
-          {/* Theme Toggle */}
-          <button
-            onClick={toggleTheme}
-            className="inline-flex h-9 w-9 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
-            aria-label="Toggle theme"
-          >
-            <Sun className="h-4 w-4 dark:hidden" />
-            <Moon className="h-4 w-4 hidden dark:block" />
-          </button>
-
-          {/* Locale Toggle */}
-          <button
-            onClick={toggleLocale}
-            className="inline-flex h-9 w-9 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
-            aria-label="Toggle language"
-          >
-            <Globe className="h-4 w-4" />
-          </button>
-
-          {/* Order Query (mobile only) */}
-          <Link
-            href="/order/query"
-            className="relative inline-flex h-9 w-9 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground md:hidden"
-            aria-label={t("nav.orders")}
-          >
-            <ClipboardList className="h-4 w-4" />
-          </Link>
-
-          {/* Cart (tablet only, mobile in hamburger menu) */}
+          {/* Cart remains directly accessible on mobile and tablet. */}
           <Link
             href="/cart"
-            className="relative hidden h-9 w-9 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground sm:inline-flex md:hidden"
+            className="relative inline-flex h-10 w-10 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground lg:hidden"
             aria-label={t("nav.cart")}
           >
             <ShoppingCart className="h-4 w-4" />
@@ -239,16 +228,18 @@ export function StoreHeader({ siteName }: StoreHeaderProps) {
           </Link>
 
           {/* User / Auth — auth 未就绪时显示占位，避免登录按钮闪烁 */}
+          <div className="hidden sm:block">
           {!authLoaded ? (
-            <div className="h-9 w-9 animate-pulse rounded-md bg-muted" />
+            <div className="h-10 w-10 animate-pulse rounded-md bg-muted" />
           ) : isLoggedIn ? (
             <div className="relative">
               <button
                 onClick={() => setUserMenuOpen(!userMenuOpen)}
-                className="inline-flex h-9 items-center gap-1.5 rounded-md px-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
+                className="inline-flex h-10 max-w-40 items-center gap-1.5 rounded-md px-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
+                aria-expanded={userMenuOpen}
               >
                 <User className="h-4 w-4" />
-                <span className="hidden sm:inline">{user?.username}</span>
+                <span className="max-w-28 truncate">{user?.username}</span>
               </button>
               {userMenuOpen && (
                 <>
@@ -274,17 +265,18 @@ export function StoreHeader({ siteName }: StoreHeaderProps) {
               )}
             </div>
           ) : (
-            <Link href="/login" className="inline-flex h-9 items-center rounded-md bg-primary text-sm font-semibold text-primary-foreground shadow-sm transition-colors hover:bg-primary/90 px-2.5 sm:px-4">
-              <LogIn className="h-4 w-4 sm:hidden" />
-              <span className="hidden sm:inline">{t("nav.login")}</span>
+            <Link href="/login" className="inline-flex h-10 items-center rounded-md bg-primary px-4 text-sm font-semibold text-primary-foreground shadow-sm transition-colors hover:bg-primary/90">
+              <span>{t("nav.login")}</span>
             </Link>
           )}
+          </div>
 
           {/* Mobile Menu Toggle */}
           <button
             onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-            className="inline-flex h-9 w-9 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground md:hidden"
-            aria-label="Toggle menu"
+            className="inline-flex h-10 w-10 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground lg:hidden"
+            aria-label={locale === "zh" ? "打开菜单" : "Open menu"}
+            aria-expanded={mobileMenuOpen}
           >
             {mobileMenuOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
           </button>
@@ -390,10 +382,11 @@ export function StoreHeader({ siteName }: StoreHeaderProps) {
         </div>
       )}
 
-      {/* Mobile Nav */}
+      {/* Mobile and tablet drawer navigation */}
       {mobileMenuOpen && (
-        <nav className="border-t border-border px-4 py-3 md:hidden" aria-label="Mobile navigation">
-          <div className="flex flex-col gap-1">
+        <div className="absolute inset-x-0 top-full z-50 h-[calc(100vh-3.5rem)] bg-foreground/20 backdrop-blur-[2px] lg:hidden" onClick={() => setMobileMenuOpen(false)}>
+        <nav className="ml-auto h-full w-full max-w-sm overflow-y-auto border-l border-border bg-background px-4 py-5 shadow-2xl" aria-label={locale === "zh" ? "移动导航" : "Mobile navigation"} onClick={(event) => event.stopPropagation()}>
+          <div className="flex flex-col gap-1.5">
             {navLinks.map((link) => {
               const isCart = link.href === "/cart"
               return (
@@ -402,7 +395,7 @@ export function StoreHeader({ siteName }: StoreHeaderProps) {
                   href={link.href}
                   onClick={() => setMobileMenuOpen(false)}
                   className={cn(
-                    "flex items-center gap-2 rounded-md px-3 py-2 text-sm font-medium transition-colors",
+                    "flex min-h-11 items-center gap-2 rounded-lg px-3 text-sm font-medium transition-colors",
                     pathname === link.href
                       ? "bg-accent text-accent-foreground"
                       : "text-muted-foreground hover:bg-accent hover:text-accent-foreground"
@@ -418,18 +411,18 @@ export function StoreHeader({ siteName }: StoreHeaderProps) {
                 </Link>
               )
             })}
-            {/* Color scheme (mobile only) */}
-            <hr className="my-1 border-border sm:hidden" />
-            <div className="flex items-center gap-2 px-3 py-2 sm:hidden">
-              <span className="text-sm text-muted-foreground">{locale === "zh" ? "主题色" : "Theme"}</span>
-              <div className="flex gap-1.5">
+            <hr className="my-3 border-border" />
+            <p className="px-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{locale === "zh" ? "显示设置" : "Display settings"}</p>
+            <div className="px-3 py-2">
+              <span className="mb-2 block text-sm text-muted-foreground">{locale === "zh" ? "主题色" : "Accent color"}</span>
+              <div className="flex gap-2">
                 {COLOR_SCHEMES.map((scheme) => (
                   <button
                     key={scheme.key}
                     onClick={() => setColorScheme(scheme.key)}
                     style={{ backgroundColor: scheme.color }}
                     className={cn(
-                      "h-5 w-5 rounded-full transition-all",
+                      "h-7 w-7 rounded-full transition-all",
                       colorScheme === scheme.key
                         ? "ring-2 ring-foreground ring-offset-1 ring-offset-background"
                         : ""
@@ -439,8 +432,33 @@ export function StoreHeader({ siteName }: StoreHeaderProps) {
                 ))}
               </div>
             </div>
+            <button onClick={toggleTheme} className="flex min-h-11 items-center gap-3 rounded-lg px-3 text-sm text-muted-foreground hover:bg-accent hover:text-accent-foreground">
+              {resolvedTheme === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+              {resolvedTheme === "dark" ? (locale === "zh" ? "浅色模式" : "Light mode") : (locale === "zh" ? "深色模式" : "Dark mode")}
+            </button>
+            <button onClick={toggleLocale} className="flex min-h-11 items-center gap-3 rounded-lg px-3 text-sm text-muted-foreground hover:bg-accent hover:text-accent-foreground">
+              <Globe className="h-4 w-4" />{locale === "zh" ? "English" : "简体中文"}
+            </button>
+
+            {/* Mobile auth lives in the drawer; tablets keep the account control in the header. */}
+            <div className="sm:hidden">
+              <hr className="my-3 border-border" />
+              {!authLoaded ? (
+                <div className="h-11 animate-pulse rounded-lg bg-muted" />
+              ) : isLoggedIn ? (
+                <div className="flex flex-col gap-1">
+                  <Link href="/profile" onClick={() => setMobileMenuOpen(false)} className="flex min-h-11 items-center gap-3 rounded-lg px-3 text-sm text-muted-foreground hover:bg-accent"><User className="h-4 w-4" />{t("nav.profile")}</Link>
+                  <Link href="/my/orders" onClick={() => setMobileMenuOpen(false)} className="flex min-h-11 items-center gap-3 rounded-lg px-3 text-sm text-muted-foreground hover:bg-accent"><Search className="h-4 w-4" />{t("nav.myOrders")}</Link>
+                  {user?.role === "ADMIN" && <Link href="/admin/dashboard" onClick={() => setMobileMenuOpen(false)} className="flex min-h-11 items-center gap-3 rounded-lg px-3 text-sm text-muted-foreground hover:bg-accent"><Settings className="h-4 w-4" />{t("nav.admin")}</Link>}
+                  <button onClick={() => { logout(); setMobileMenuOpen(false) }} className="flex min-h-11 items-center gap-3 rounded-lg px-3 text-sm text-destructive hover:bg-accent"><LogOut className="h-4 w-4" />{t("nav.logout")}</button>
+                </div>
+              ) : (
+                <Link href="/login" onClick={() => setMobileMenuOpen(false)} className="flex min-h-11 items-center justify-center gap-2 rounded-lg bg-primary px-3 text-sm font-semibold text-primary-foreground"><LogIn className="h-4 w-4" />{t("nav.login")}</Link>
+              )}
+            </div>
           </div>
         </nav>
+        </div>
       )}
     </header>
   )
