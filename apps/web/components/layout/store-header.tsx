@@ -34,6 +34,8 @@ export function StoreHeader({ siteName }: StoreHeaderProps) {
   const [sortOpen, setSortOpen] = useState(false)
   const searchInputRef = useRef<HTMLInputElement>(null)
   const sortRef = useRef<HTMLDivElement>(null)
+  const userMenuRef = useRef<HTMLDivElement>(null)
+  const displaySettingsRef = useRef<HTMLDivElement>(null)
 
   const openSearch = useCallback(() => {
     setSearchOpen(true)
@@ -58,11 +60,18 @@ export function StoreHeader({ siteName }: StoreHeaderProps) {
     return () => document.removeEventListener("keydown", handleKeyDown)
   }, [searchOpen, closeSearch])
 
-  // Close sort dropdown on outside click
+  // Close all desktop dropdowns when clicking anywhere outside them.
   useEffect(() => {
     function handleClick(e: MouseEvent) {
-      if (sortRef.current && !sortRef.current.contains(e.target as Node)) {
+      const target = e.target as Node
+      if (sortRef.current && !sortRef.current.contains(target)) {
         setSortOpen(false)
+      }
+      if (userMenuRef.current && !userMenuRef.current.contains(target)) {
+        setUserMenuOpen(false)
+      }
+      if (displaySettingsRef.current && !displaySettingsRef.current.contains(target)) {
+        setDisplaySettingsOpen(false)
       }
     }
     document.addEventListener("mousedown", handleClick)
@@ -167,7 +176,7 @@ export function StoreHeader({ siteName }: StoreHeaderProps) {
           </button>
 
           {/* Desktop display settings groups color, theme and language. */}
-          <div className="relative hidden lg:block">
+          <div ref={displaySettingsRef} className="relative hidden lg:block">
             <button
               onClick={() => setDisplaySettingsOpen(!displaySettingsOpen)}
               className="inline-flex h-10 w-10 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
@@ -177,8 +186,6 @@ export function StoreHeader({ siteName }: StoreHeaderProps) {
               <Palette className="h-[18px] w-[18px]" />
             </button>
             {displaySettingsOpen && (
-              <>
-                <div className="fixed inset-0 z-40" onClick={() => setDisplaySettingsOpen(false)} />
                 <div className="absolute right-0 z-50 mt-1 w-64 rounded-xl border border-border bg-popover p-3 shadow-xl">
                   <p className="mb-2 text-xs font-semibold text-muted-foreground">{locale === "zh" ? "主题色" : "Accent color"}</p>
                   <div className="mb-3 flex gap-2">
@@ -209,7 +216,6 @@ export function StoreHeader({ siteName }: StoreHeaderProps) {
                     {locale === "zh" ? "English" : "简体中文"}
                   </button>
                 </div>
-              </>
             )}
           </div>
 
@@ -232,7 +238,7 @@ export function StoreHeader({ siteName }: StoreHeaderProps) {
           {!authLoaded ? (
             <div className="h-10 w-10 animate-pulse rounded-md bg-muted" />
           ) : isLoggedIn ? (
-            <div className="relative">
+            <div ref={userMenuRef} className="relative">
               <button
                 onClick={() => setUserMenuOpen(!userMenuOpen)}
                 className="inline-flex h-10 max-w-40 items-center gap-1.5 rounded-md px-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
@@ -242,8 +248,6 @@ export function StoreHeader({ siteName }: StoreHeaderProps) {
                 <span className="max-w-28 truncate">{user?.username}</span>
               </button>
               {userMenuOpen && (
-                <>
-                  <div className="fixed inset-0 z-40" onClick={() => setUserMenuOpen(false)} />
                   <div className="absolute right-0 z-50 mt-1 w-48 rounded-md border border-border bg-popover p-1 shadow-lg">
                     <Link href="/profile" onClick={() => setUserMenuOpen(false)} className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-sm text-popover-foreground hover:bg-accent">
                       <User className="h-4 w-4" />{t("nav.profile")}
@@ -261,7 +265,6 @@ export function StoreHeader({ siteName }: StoreHeaderProps) {
                       <LogOut className="h-4 w-4" />{t("nav.logout")}
                     </button>
                   </div>
-                </>
               )}
             </div>
           ) : (
