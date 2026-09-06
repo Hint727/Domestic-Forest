@@ -2,6 +2,8 @@ import type { Context } from "./types";
 import { body, decimal, decrypt, fail, id, iso, json, money, now, page, paginated } from "./utils";
 import { fulfillItem } from "./supplier";
 import { requireSupplierStock } from "./supplier-inventory";
+import { uniqueCryptoAmount } from "./payment-amount";
+import { detectBscPayment } from "./payment";
 
 type Row = Record<string, any>;
 function canAccess(ctx: Context, order: Row) { return ctx.user?.role === "ADMIN" || (ctx.user && order.owner_id === ctx.user.id) || (!order.owner_id && order.session_hash === ctx.sessionToken); }
@@ -30,9 +32,9 @@ export async function createOrder(ctx: Context) {
   const pay = await channel(ctx, String(data.payment_method || "")); if (!pay) return fail(50001, "支付渠道不可用");
   const total = Number((unitPrice * quantity).toFixed(6)), rate = Number(pay.config.cny_per_usdt || ctx.env.CNY_PER_USDT || 7.2); if (!(rate > 0)) return fail(50001, "USDT 汇率配置错误");
   const currency = String(product.currency || "CNY").toUpperCase();
-  const cryptoAmount = currency === "USDT" ? decimal(total) : decimal(total / rate);
-  const fiatAmount = currency === "USDT" ? money(total * rate) : money(total);
   const oid = id(), ts = now(), expires = ts + (await configNumber(ctx, "order_expire_minutes", 30)) * 60; const ownerId = ctx.user?.id || null; const sessionHash = ownerId ? null : ctx.sessionToken; const idem = String(data.idempotency_key || id());
+  const cryptoAmount = await uniqueCryptoAmount(ctx, currency === "USDT" ? total : total / rate, String(pay.config.wallet_address), oid, ts, expires);
+  const fiatAmount = currency === "USDT" ? money(total * rate) : money(total);
   const statements = [ctx.env.DB.prepare("INSERT INTO orders(id,order_no,idempotency_key,owner_id,session_hash,email,status,order_type,payment_method,wallet_address,crypto_amount,fiat_amount,expires_at,created_at,updated_at) VALUES(?,?,?,?,?,?,'PENDING','DIRECT',?,?,?,?,?,?,?)").bind(oid, `F${Date.now()}${Math.floor(Math.random()*900+100)}`, idem, ownerId, sessionHash, email, String(data.payment_method), String(pay.config.wallet_address), cryptoAmount, fiatAmount, expires, ts, ts), ctx.env.DB.prepare("INSERT INTO order_items(id,order_id,product_id,spec_id,product_title,spec_name,quantity,unit_price,currency,created_at) VALUES(?,?,?,?,?,?,?,?,?,?)").bind(id(), oid, product.id, spec?.id || null, product.title, spec?.name || null, quantity, decimal(unitPrice), currency, ts)];
   if (product.delivery_type === "LOCAL") {
     const reserved = await ctx.env.DB.prepare("UPDATE inventory SET status='RESERVED',order_id=?,reserved_at=? WHERE id IN (SELECT id FROM inventory WHERE product_id=? AND ((? IS NULL AND spec_id IS NULL) OR spec_id=?) AND status='AVAILABLE' LIMIT ?) AND status='AVAILABLE' RETURNING id").bind(oid, ts, product.id, spec?.id || null, spec?.id || null, quantity).all<Row>();
@@ -47,7 +49,15 @@ export async function orderStatus(ctx: Context) {
   if (o.status === "PENDING" && o.expires_at <= now()) { await expire(ctx, o.id); o.status = "EXPIRED"; }
   return json({ order_id: o.id, status: o.status, expires_at: iso(o.expires_at), remaining_seconds: Math.max(0, o.expires_at - now()), payment_url: "" });
 }
-export async function refreshStatus(ctx: Context) { const r = await orderStatus(ctx); if (!r.ok) return r; const wrapped = await r.json() as Row; return json({ status: wrapped.data.status }); }
+export async function refreshStatus(ctx: Context) {
+  const o = await ctx.env.DB.prepare("SELECT * FROM orders WHERE id=?").bind(ctx.params.id).first<Row>();
+  if (!o || !canAccess(ctx, o)) return fail(40001, "订单不存在", 404);
+  if (["PENDING", "EXPIRED"].includes(String(o.status)) && o.payment_method === "usdt_bep20") {
+    try { if (await detectBscPayment(ctx, o)) o.status = "PAID"; } catch { /* 节点异常时保持原状态，下次继续 */ }
+  }
+  if (o.status === "PENDING" && o.expires_at <= now()) { await expire(ctx, o.id); o.status = "EXPIRED"; }
+  return json({ order_id: o.id, status: o.status, expires_at: iso(o.expires_at), remaining_seconds: Math.max(0, o.expires_at - now()), payment_url: "" });
+}
 async function expire(ctx: Context, orderId: string) { await ctx.env.DB.batch([ctx.env.DB.prepare("UPDATE orders SET status='EXPIRED',updated_at=? WHERE id=? AND status='PENDING'").bind(now(), orderId), ctx.env.DB.prepare("UPDATE inventory SET status='AVAILABLE',order_id=NULL,reserved_at=NULL WHERE order_id=? AND status='RESERVED'").bind(orderId)]); }
 
 export async function queryOrders(ctx: Context) {

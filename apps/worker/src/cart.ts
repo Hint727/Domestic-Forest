@@ -1,6 +1,7 @@
 import type { Context } from "./types";
 import { body, decimal, fail, id, iso, json, money, now } from "./utils";
 import { cachedSupplierStock, requireSupplierStock } from "./supplier-inventory";
+import { uniqueCryptoAmount } from "./payment-amount";
 
 type Row = Record<string, any>;
 const owner = (ctx: Context) => ctx.user ? `u:${ctx.user.id}` : `s:${ctx.sessionToken}`;
@@ -59,9 +60,9 @@ export async function createCartOrder(ctx: Context) {
   }
   const config = JSON.parse(channel.config_data || "{}"), total = Number(pricedItems.reduce((sum, row) => sum + row.unit_price * row.quantity, 0).toFixed(6)), rate = Number(config.cny_per_usdt || ctx.env.CNY_PER_USDT || 7.2);
   if (!(rate > 0)) return fail(50001, "USDT 汇率配置错误");
-  const cryptoAmount = currency === "USDT" ? decimal(total) : decimal(total / rate);
-  const fiatAmount = currency === "USDT" ? money(total * rate) : money(total);
   const oid = id(), ts = now(), expires = ts + (await configNumber(ctx, "order_expire_minutes", 30)) * 60, statements = [];
+  const cryptoAmount = await uniqueCryptoAmount(ctx, currency === "USDT" ? total : total / rate, String(config.wallet_address), oid, ts, expires);
+  const fiatAmount = currency === "USDT" ? money(total * rate) : money(total);
   statements.push(ctx.env.DB.prepare("INSERT INTO orders(id,order_no,idempotency_key,owner_id,session_hash,email,status,order_type,payment_method,wallet_address,crypto_amount,fiat_amount,expires_at,created_at,updated_at) VALUES(?,?,?,?,?,?,'PENDING','CART',?,?,?,?,?,?,?)").bind(oid, `F${Date.now()}${Math.floor(Math.random() * 900 + 100)}`, idem, ctx.user?.id || null, ctx.user ? null : ctx.sessionToken, email, String(data.payment_method), String(config.wallet_address), cryptoAmount, fiatAmount, expires, ts, ts));
   for (const row of pricedItems) {
     statements.push(ctx.env.DB.prepare("INSERT INTO order_items(id,order_id,product_id,spec_id,product_title,spec_name,quantity,unit_price,currency,created_at) VALUES(?,?,?,?,?,?,?,?,?,?)").bind(id(), oid, row.product_id, row.spec_id, row.title, row.spec_name, row.quantity, decimal(row.unit_price), currency, ts));

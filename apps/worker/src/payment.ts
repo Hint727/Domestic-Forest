@@ -24,6 +24,57 @@ async function verifyBsc(ctx: Context, txid: string, order: Row) {
   throw new Error("BSC 收款地址、金额或 USDT 合约不匹配");
 }
 
+function amountToUnits(value: string, decimals: number): bigint {
+  const [whole = "0", fraction = ""] = String(value).split(".");
+  return BigInt(whole || "0") * 10n ** BigInt(decimals)
+    + BigInt((fraction + "0".repeat(decimals)).slice(0, decimals) || "0");
+}
+
+/** 按收款地址、六位订单金额、时间窗和确认数发现 BEP-20 USDT 转账。 */
+export async function detectBscPayment(ctx: Context, order: Row): Promise<boolean> {
+  const conflict = await ctx.env.DB.prepare(
+    "SELECT id FROM orders WHERE id<>? AND lower(wallet_address)=lower(?) AND crypto_amount=? AND status IN('PENDING','EXPIRED') AND created_at<=? AND expires_at>=? LIMIT 1",
+  ).bind(order.id, order.wallet_address, order.crypto_amount, Number(order.expires_at) + 300, Number(order.created_at) - 120).first<Row>();
+  if (conflict) return false;
+
+  const latest = hexToBigInt(await rpc("eth_blockNumber", []) as string);
+  const confirmations = BigInt(Math.max(1, Number(ctx.env.BSC_CONFIRMATIONS || 12)));
+  const confirmedTip = latest - confirmations + 1n;
+  if (confirmedTip < 0n) return false;
+  const fromBlock = confirmedTip > 1500n ? confirmedTip - 1500n : 0n;
+  const walletTopic = `0x${String(order.wallet_address).toLowerCase().replace(/^0x/, "").padStart(64, "0")}`;
+  const logs = await rpc("eth_getLogs", [{
+    fromBlock: `0x${fromBlock.toString(16)}`,
+    toBlock: `0x${confirmedTip.toString(16)}`,
+    address: BSC_USDT,
+    topics: [TRANSFER_TOPIC, null, walletTopic],
+  }]) as Row[];
+  const expected = amountToUnits(String(order.crypto_amount), 18);
+  const candidates: string[] = [];
+
+  for (const event of logs || []) {
+    if (hexToBigInt(String(event.data || "0x0")) !== expected) continue;
+    const block = await rpc("eth_getBlockByNumber", [event.blockNumber, false]) as Row;
+    const blockTime = Number(hexToBigInt(String(block.timestamp || "0x0")));
+    if (blockTime < Number(order.created_at) - 120 || blockTime > Number(order.expires_at) + 300) continue;
+    const txid = String(event.transactionHash || "").toLowerCase();
+    if (!/^(0x)[a-f0-9]{64}$/.test(txid)) continue;
+    const used = await ctx.env.DB.prepare("SELECT order_id FROM payment_events WHERE txid=? UNION SELECT id order_id FROM orders WHERE txid=? LIMIT 1").bind(txid, txid).first<Row>();
+    if (!used) candidates.push(txid);
+  }
+  const unique = [...new Set(candidates)];
+  if (unique.length !== 1) return false;
+
+  const verified = await verifyBsc(ctx, unique[0], order);
+  const ts = now();
+  // 先抢占全局唯一 TXID，再确认归属；并发刷新也不能把一笔交易核销给两个订单。
+  await ctx.env.DB.prepare("INSERT OR IGNORE INTO payment_events(txid,order_id,chain,block_number,verified_at) VALUES(?,?,?,?,?)").bind(unique[0], order.id, order.payment_method, verified.block, ts).run();
+  const claimed = await ctx.env.DB.prepare("SELECT order_id FROM payment_events WHERE txid=?").bind(unique[0]).first<Row>();
+  if (claimed?.order_id !== order.id) return false;
+  await ctx.env.DB.prepare("UPDATE orders SET status='PAID',txid=?,paid_at=?,updated_at=? WHERE id=? AND status IN('PENDING','EXPIRED')").bind(unique[0], ts, ts, order.id).run();
+  return true;
+}
+
 async function verifyTron(_ctx: Context, txid: string, order: Row) {
   const eventsRes = await fetch(`https://api.trongrid.io/v1/transactions/${encodeURIComponent(txid)}/events`); if (!eventsRes.ok) throw new Error("TRON 节点暂时不可用"); const payload = await eventsRes.json() as Row;
   const solidRes = await fetch("https://api.trongrid.io/walletsolidity/gettransactioninfobyid", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ value: txid }) }); const solid = await solidRes.json() as Row; if (!solid?.id) throw new Error("TRC-20 交易尚未达到不可逆确认");
