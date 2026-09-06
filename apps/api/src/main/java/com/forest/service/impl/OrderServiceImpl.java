@@ -9,6 +9,7 @@ import com.forest.exception.BusinessException;
 import com.forest.repository.*;
 import com.forest.service.OrderService;
 import com.forest.service.PaymentService;
+import com.forest.service.TxidVerifyService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -35,6 +36,7 @@ public class OrderServiceImpl implements OrderService {
     private final SiteConfigRepository siteConfigRepository;
     private final PaymentChannelRepository paymentChannelRepository;
     private final PaymentService paymentService;
+    private final TxidVerifyService txidVerifyService;
     private final com.forest.service.OrderAccessService orderAccessService;
 
     @Override
@@ -263,10 +265,15 @@ public class OrderServiceImpl implements OrderService {
                 .orElseThrow(() -> new BusinessException(ErrorCode.ORDER_NOT_FOUND, "订单不存在"));
         orderAccessService.requireOwner(order, userId, sessionToken);
         // Auto expire check
-        if (order.getStatus() == OrderStatus.PENDING && order.getExpiresAt().isBefore(LocalDateTime.now())) {
+        if (order.getStatus() == OrderStatus.PENDING && order.getExpiresAt() != null
+                && order.getExpiresAt().isBefore(LocalDateTime.now())) {
             order.setStatus(OrderStatus.EXPIRED);
             orderRepository.save(order);
         }
+        return buildOrderStatusResult(order);
+    }
+
+    private Map<String, Object> buildOrderStatusResult(Order order) {
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("order_id", order.getId());
         result.put("status", order.getStatus().name());
@@ -289,9 +296,29 @@ public class OrderServiceImpl implements OrderService {
     }
 
     @Override
+    @Transactional
     public Map<String, Object> refreshOrderStatus(UUID orderId, UUID userId, String sessionToken) {
-        // In a real implementation, this would query the payment provider
-        return getOrderStatus(orderId, userId, sessionToken);
+        // 锁住订单，避免自动轮询、手动刷新和支付回调同时核销同一笔交易。
+        Order order = orderRepository.findByIdForUpdate(orderId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.ORDER_NOT_FOUND, "订单不存在"));
+        orderAccessService.requireOwner(order, userId, sessionToken);
+
+        if ((order.getStatus() == OrderStatus.PENDING || order.getStatus() == OrderStatus.EXPIRED)
+                && order.getPaymentMethod() != null
+                && order.getPaymentMethod().startsWith("usdt_")
+                && order.getUsdtChain() != null
+                && order.getUsdtChain().contains("bep20")) {
+            TxidVerifyService.AutoDetectDetail detection = txidVerifyService.detectAndProcess(order);
+            log.info("BSC payment refresh: order={}, matched={}, reason={}",
+                    orderId, detection.matched(), detection.reason());
+        }
+
+        // 先查链再过期：付款发生在有效期内但回调延迟时，仍可正确核销。
+        if (order.getStatus() == OrderStatus.PENDING && order.getExpiresAt().isBefore(LocalDateTime.now())) {
+            order.setStatus(OrderStatus.EXPIRED);
+            orderRepository.save(order);
+        }
+        return buildOrderStatusResult(order);
     }
 
     @Override

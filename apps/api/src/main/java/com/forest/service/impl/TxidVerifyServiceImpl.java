@@ -21,9 +21,13 @@ import java.math.BigInteger;
 import java.security.MessageDigest;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 @Slf4j
 @Service
@@ -37,6 +41,15 @@ public class TxidVerifyServiceImpl implements TxidVerifyService {
 
     @org.springframework.beans.factory.annotation.Value("${payment.bsc-confirmations:12}")
     private int bscConfirmations;
+
+    @org.springframework.beans.factory.annotation.Value("${payment.bsc-scan-blocks:1500}")
+    private int bscScanBlocks;
+
+    @org.springframework.beans.factory.annotation.Value("${payment.auto-detect-cooldown-seconds:10}")
+    private int autoDetectCooldownSeconds;
+
+    /** 单实例查询节流；避免自动轮询和手动刷新同时冲击公共 RPC。 */
+    private final Map<UUID, Long> lastAutoDetectAt = new ConcurrentHashMap<>();
 
     /**
      * TRC20 USDT 合约地址
@@ -163,6 +176,133 @@ public class TxidVerifyServiceImpl implements TxidVerifyService {
                 "AMOUNT_MISMATCH:" + diff.toPlainString(), tx.from, tx.to, tx.amount);
         return new VerifyDetail(VerifyResult.PENDING_REVIEW,
                 "AMOUNT_MISMATCH:" + diff.toPlainString(), tx.from, tx.to, tx.amount, true);
+    }
+
+    @Override
+    public AutoDetectDetail detectAndProcess(Order order) {
+        if (order.getUsdtChain() == null || !order.getUsdtChain().contains("bep20")) {
+            return new AutoDetectDetail(false, null, "UNSUPPORTED_CHAIN");
+        }
+        if (order.getUsdtWalletAddress() == null || order.getUsdtWalletAddress().isBlank()
+                || order.getUsdtCryptoAmount() == null || order.getUsdtCryptoAmount().isBlank()
+                || order.getCreatedAt() == null || order.getExpiresAt() == null) {
+            return new AutoDetectDetail(false, null, "PAYMENT_DATA_MISSING");
+        }
+        long conflicts = orderRepository.countConflictingUsdtOrders(
+                order.getId(), order.getUsdtWalletAddress(), order.getUsdtCryptoAmount(),
+                order.getCreatedAt().minusSeconds(TX_TIME_BUFFER_SECONDS), order.getExpiresAt().plusMinutes(5));
+        if (conflicts > 0) {
+            log.warn("BSC auto-detect disabled for ambiguous amount: order={}, conflicts={}", order.getId(), conflicts);
+            return new AutoDetectDetail(false, null, "AMBIGUOUS_ORDER_AMOUNT");
+        }
+
+        long now = System.currentTimeMillis();
+        long cooldownMillis = Math.max(5, autoDetectCooldownSeconds) * 1000L;
+        Long previous = lastAutoDetectAt.putIfAbsent(order.getId(), now);
+        if (previous != null && now - previous < cooldownMillis) {
+            return new AutoDetectDetail(false, null, "RATE_LIMITED");
+        }
+        lastAutoDetectAt.put(order.getId(), now);
+        if (lastAutoDetectAt.size() > 5000) {
+            long staleBefore = now - 3_600_000L;
+            lastAutoDetectAt.entrySet().removeIf(entry -> entry.getValue() < staleBefore);
+        }
+
+        try {
+            List<String> candidates = findMatchingBscTransactions(order);
+            if (candidates.isEmpty()) {
+                return new AutoDetectDetail(false, null, "NOT_FOUND");
+            }
+            if (candidates.size() > 1) {
+                log.warn("BSC auto-detect found multiple matches for order {}: {}", order.getId(), candidates);
+                return new AutoDetectDetail(false, null, "MULTIPLE_MATCHES");
+            }
+
+            String txid = candidates.getFirst();
+            VerifyDetail verified = verifyAndProcess(order, txid);
+            if (verified.result() == VerifyResult.AUTO_APPROVED) {
+                unmatchedTransactionRepository.findByTxid(txid).ifPresent(record -> {
+                    record.setSource("SYSTEM_DETECT");
+                    unmatchedTransactionRepository.save(record);
+                });
+                return new AutoDetectDetail(true, txid, "AUTO_APPROVED");
+            }
+            return new AutoDetectDetail(false, txid, verified.reason());
+        } catch (BusinessException e) {
+            throw e;
+        } catch (Exception e) {
+            log.warn("BSC auto-detect deferred for order {}: {}", order.getId(), e.getMessage());
+            return new AutoDetectDetail(false, null, "CHAIN_API_ERROR");
+        }
+    }
+
+    /**
+     * 查询已达到确认数的 USDT Transfer 日志。RPC 查询同时限定 USDT 合约和收款地址，
+     * 再以精确金额、订单时间窗和 TXID 唯一性做纵深校验。
+     */
+    private List<String> findMatchingBscTransactions(Order order) throws Exception {
+        String rpcUrl = "https://bsc-dataseed.bnbchain.org/";
+        long latestBlock = queryBscBlockNumber(rpcUrl);
+        long confirmedTip = latestBlock - Math.max(1, bscConfirmations) + 1;
+        if (confirmedTip < 0) return List.of();
+
+        long fromBlock = Math.max(0, confirmedTip - Math.max(300, bscScanBlocks));
+        String wallet = order.getUsdtWalletAddress().toLowerCase();
+        String walletTopic = "0x" + "0".repeat(24) + wallet.substring(2);
+        String transferSig = "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef";
+
+        Map<String, Object> filter = new LinkedHashMap<>();
+        filter.put("fromBlock", "0x" + Long.toHexString(fromBlock));
+        filter.put("toBlock", "0x" + Long.toHexString(confirmedTip));
+        filter.put("address", BSC_USDT_CONTRACT);
+        filter.put("topics", java.util.Arrays.asList(transferSig, null, walletTopic));
+
+        Map<String, Object> request = Map.of(
+                "jsonrpc", "2.0", "method", "eth_getLogs", "params", List.of(filter), "id", 4);
+        String response = restTemplate.postForObject(rpcUrl, request, String.class);
+        if (response == null || response.isBlank()) throw new IllegalStateException("BSC RPC empty response");
+
+        Map<String, Object> parsed = objectMapper.readValue(response, new TypeReference<>() {});
+        if (parsed.get("error") != null) throw new IllegalStateException("BSC RPC error: " + parsed.get("error"));
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> logs = (List<Map<String, Object>>) parsed.get("result");
+        if (logs == null || logs.isEmpty()) return List.of();
+
+        BigDecimal expected = new BigDecimal(order.getUsdtCryptoAmount());
+        long earliest = order.getCreatedAt().atZone(ZoneId.systemDefault()).toEpochSecond() - TX_TIME_BUFFER_SECONDS;
+        long latest = order.getExpiresAt().plusMinutes(5).atZone(ZoneId.systemDefault()).toEpochSecond();
+        List<String> matches = new ArrayList<>();
+
+        for (Map<String, Object> event : logs) {
+            String data = (String) event.get("data");
+            String txid = (String) event.get("transactionHash");
+            String blockHex = (String) event.get("blockNumber");
+            if (data == null || txid == null || blockHex == null || data.length() <= 2) continue;
+
+            BigDecimal amount = new BigDecimal(new BigInteger(data.substring(2), 16)).movePointLeft(18);
+            if (amount.compareTo(expected) != 0) continue;
+
+            Long blockTime = queryBscBlockTimestamp(rpcUrl, blockHex);
+            if (blockTime == null || blockTime < earliest || blockTime > latest) continue;
+
+            var linkedOrder = orderRepository.findByUsdtTxId(txid);
+            if (linkedOrder.isPresent() && !linkedOrder.get().getId().equals(order.getId())) continue;
+            var submitted = unmatchedTransactionRepository.findByTxid(txid);
+            if (submitted.isPresent() && !submitted.get().getOrderId().equals(order.getId())) continue;
+            matches.add(txid);
+        }
+        return matches.stream().distinct().toList();
+    }
+
+    private long queryBscBlockNumber(String rpcUrl) throws Exception {
+        Map<String, Object> request = Map.of(
+                "jsonrpc", "2.0", "method", "eth_blockNumber", "params", List.of(), "id", 3);
+        String response = restTemplate.postForObject(rpcUrl, request, String.class);
+        if (response == null || response.isBlank()) throw new IllegalStateException("BSC RPC empty response");
+        Map<String, Object> parsed = objectMapper.readValue(response, new TypeReference<>() {});
+        String latestHex = (String) parsed.get("result");
+        if (latestHex == null) throw new IllegalStateException("BSC RPC missing block number");
+        return Long.parseLong(latestHex.substring(2), 16);
     }
 
     /**

@@ -27,6 +27,7 @@ import { cn, detectPaymentDevice, isMobileDevice } from "@/lib/utils"
 import { PaymentIcon, getPaymentLabel, getPaymentBrandColor, getPaymentScanHint } from "@/components/shared/payment-icon"
 
 const POLL_INTERVAL = 3000 // 3 seconds
+const CHAIN_POLL_INTERVAL = 15000 // USDT 直接收款每 15 秒主动查链，避免冲击公共 RPC
 const MANUAL_REFRESH_COOLDOWN = 10 // 10 seconds
 
 export default function PaymentPage({ params }: { params: Promise<{ orderId: string }> }) {
@@ -149,6 +150,26 @@ export default function PaymentPage({ params }: { params: Promise<{ orderId: str
     return () => clearInterval(poll)
   }, [status, orderId, refreshCart])
 
+  // USDT 直接收款没有支付平台回调时，定期让服务端主动查询链上转账。
+  useEffect(() => {
+    if (status !== "PENDING" || !isUsdtPayment) return
+    const detect = async () => {
+      try {
+        const result = await orderApi.refreshStatus(orderId)
+        if (result.remaining_seconds !== undefined) setTimeLeft(result.remaining_seconds)
+        if (result.status !== "PENDING") {
+          setStatus(result.status)
+          if (result.status === "PAID" || result.status === "DELIVERED") refreshCart()
+        }
+      } catch {
+        // 公共 RPC 或网络暂时不可用时保持等待，下次轮询继续，不误判失败。
+      }
+    }
+    detect()
+    const timer = setInterval(detect, CHAIN_POLL_INTERVAL)
+    return () => clearInterval(timer)
+  }, [status, orderId, isUsdtPayment, refreshCart])
+
   // Manual refresh cooldown
   useEffect(() => {
     if (refreshCooldown <= 0) return
@@ -162,7 +183,9 @@ export default function PaymentPage({ params }: { params: Promise<{ orderId: str
     if (refreshCooldown > 0 || isRefreshing) return
     setIsRefreshing(true)
     try {
-      const result = await orderApi.getStatus(orderId)
+      const result = isUsdtPayment
+        ? await orderApi.refreshStatus(orderId)
+        : await orderApi.getStatus(orderId)
       if (result.status !== "PENDING") {
         setStatus(result.status)
         if (result.status === "PAID" || result.status === "DELIVERED") {
@@ -176,7 +199,7 @@ export default function PaymentPage({ params }: { params: Promise<{ orderId: str
       setRefreshCooldown(MANUAL_REFRESH_COOLDOWN)
       toast.info(t("payment.statusRefreshed"))
     }
-  }, [refreshCooldown, isRefreshing, orderId, t])
+  }, [refreshCooldown, isRefreshing, orderId, isUsdtPayment, refreshCart, t])
 
   // 重新发起支付（移动端重试）
   const handleRetryPayment = useCallback(async () => {

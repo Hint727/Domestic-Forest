@@ -27,6 +27,18 @@ public interface TxidVerifyService {
     VerifyDetail verifyAndProcess(Order order, String txid);
 
     /**
+     * 无需用户输入 TXID，按订单收款地址、精确金额和时间窗口在链上发现交易并核销。
+     * 当前用于 BEP-20 直接收款模式；未找到或链上查询失败时保持订单原状态。
+     */
+    AutoDetectDetail detectAndProcess(Order order);
+
+    record AutoDetectDetail(
+            boolean matched,
+            String txid,
+            String reason
+    ) {}
+
+    /**
      * Webhook 回调链上验证（轻量级）：验证 TXID 对应的链上交易是否真实且匹配订单。
      * 与 verifyAndProcess 不同，本方法不修改订单状态、不写 unmatched_transactions 表。
      *

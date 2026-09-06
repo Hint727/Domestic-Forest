@@ -20,6 +20,9 @@ spring:
   sql:
     init:
       mode: never
+  mail:
+    host: localhost
+    port: 2525
 
 jwt:
   secret: test-secret-key-must-be-at-least-256-bits-long-for-hs256-algorithm
@@ -28,6 +31,11 @@ jwt:
 upload:
   path: ./test-uploads
   url-prefix: /uploads
+
+payment:
+  wallets:
+    trc20: TTestWalletAddressForApplicationContextOnly
+    bep20: 0x0000000000000000000000000000000000000001
 
 logging:
   level:

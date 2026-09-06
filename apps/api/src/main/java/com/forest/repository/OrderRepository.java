@@ -23,6 +23,18 @@ public interface OrderRepository extends JpaRepository<Order, UUID> {
 
     Optional<Order> findByUsdtTxId(String usdtTxId);
 
+    /** 防止共享收款地址下相同金额、重叠时间窗的订单被自动误匹配。 */
+    @Query("SELECT COUNT(o) FROM Order o WHERE o.id <> :orderId " +
+            "AND LOWER(o.usdtWalletAddress) = LOWER(:wallet) " +
+            "AND o.usdtCryptoAmount = :cryptoAmount " +
+            "AND (o.status = com.forest.constant.OrderStatus.PENDING OR o.status = com.forest.constant.OrderStatus.EXPIRED) " +
+            "AND o.createdAt <= :windowEnd AND o.expiresAt >= :windowStart")
+    long countConflictingUsdtOrders(@Param("orderId") UUID orderId,
+                                    @Param("wallet") String wallet,
+                                    @Param("cryptoAmount") String cryptoAmount,
+                                    @Param("windowStart") LocalDateTime windowStart,
+                                    @Param("windowEnd") LocalDateTime windowEnd);
+
     Page<Order> findByUserIdOrderByCreatedAtDesc(UUID userId, Pageable pageable);
 
     Page<Order> findByUserIdAndStatusOrderByCreatedAtDesc(UUID userId, OrderStatus status, Pageable pageable);

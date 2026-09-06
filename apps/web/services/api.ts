@@ -352,7 +352,7 @@ export const orderApi = {
   getStatus: (orderId: string) =>
     request<{ order_id: string; status: OrderStatus; expires_at: string; remaining_seconds: number; payment_url?: string }>(`/orders/${orderId}/status`),
   refreshStatus: (orderId: string) =>
-    request<{ status: OrderStatus }>(`/orders/${orderId}/refresh`, { method: "POST" }),
+    request<{ order_id: string; status: OrderStatus; expires_at: string; remaining_seconds: number; payment_url?: string }>(`/orders/${orderId}/refresh`, { method: "POST" }),
   query: (data: { order_id?: string; order_no?: string; email?: string; order_ids?: string[]; emails?: string[] }) =>
     request<OrderBrief[]>("/orders/query", { method: "POST", body: JSON.stringify(data) }),
   deliver: (data: { order_ids: string[] }) =>
