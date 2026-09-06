@@ -328,6 +328,7 @@ export default function OrderQueryPage() {
                   <button
                     type="button"
                     onClick={() => copyToClipboard(order.id)}
+                    aria-label={t("order.copyOrderNo")}
                     className="text-muted-foreground transition-colors hover:text-foreground"
                   >
                     <Copy className="h-3.5 w-3.5" />
@@ -371,7 +372,7 @@ export default function OrderQueryPage() {
                     {order.usdt_tx_id.length > 20
                       ? `${order.usdt_tx_id.slice(0, 8)}...${order.usdt_tx_id.slice(-8)}`
                       : order.usdt_tx_id}
-                    <button type="button" onClick={() => copyToClipboard(order.usdt_tx_id!)} className="text-muted-foreground hover:text-foreground">
+                    <button type="button" onClick={() => copyToClipboard(order.usdt_tx_id!)} aria-label={t("order.copyTxHash")} className="text-muted-foreground hover:text-foreground">
                       <Copy className="h-3 w-3" />
                     </button>
                   </span>
@@ -498,6 +499,12 @@ export default function OrderQueryPage() {
               </div>
             )}
 
+            {order.status === "PAID" && (!deliver || deliver.groups.length === 0) && (
+              <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200" role="status">
+                {t("order.fulfillmentPending")}
+              </div>
+            )}
+
             {/* Card Keys */}
             {deliver && deliver.groups.length > 0 && (
               <>
@@ -539,6 +546,7 @@ export default function OrderQueryPage() {
                             <code className="min-w-0 break-all font-mono text-sm text-foreground">{key}</code>
                             <button
                               onClick={() => copyToClipboard(key)}
+                              aria-label={t("order.copyCardKey")}
                               className="text-muted-foreground hover:text-foreground"
                             >
                               <Copy className="h-3.5 w-3.5" />
@@ -589,6 +597,7 @@ export default function OrderQueryPage() {
                     setDeleteConfirm(recent.value)
                   }}
                   className="ml-2 rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                  aria-label={t("order.removeRecent")}
                 >
                   <X className="h-4 w-4" />
                 </button>

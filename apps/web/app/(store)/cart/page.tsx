@@ -15,6 +15,10 @@ export default function CartPage() {
   const { items, totalAmount, isLoading, updateItem, removeItem } = useCart()
 
   const totalQty = useMemo(() => items.reduce((s, i) => s + i.quantity, 0), [items])
+  const hasStockIssue = useMemo(
+    () => items.some((item) => item.stock_available != null && (item.stock_available <= 0 || item.quantity > item.stock_available)),
+    [items]
+  )
 
   const handleUpdateQuantity = async (itemId: string, qty: number) => {
     try {
@@ -107,17 +111,19 @@ export default function CartPage() {
                 <div className="inline-flex items-center rounded border border-border">
                   <button
                     onClick={() => handleUpdateQuantity(item.id, Math.max(1, item.quantity - 1))}
-                    className="inline-flex h-7 w-7 items-center justify-center text-muted-foreground hover:bg-accent"
+                    aria-label={t("product.decreaseQuantity")}
+                    className="inline-flex h-10 w-10 items-center justify-center text-muted-foreground hover:bg-accent disabled:opacity-50"
                     disabled={item.quantity <= 1}
                   >
                     <Minus className="h-3 w-3" />
                   </button>
-                  <span className="inline-flex h-7 w-8 items-center justify-center border-x border-border bg-background text-xs text-foreground">
+                  <span className="inline-flex h-10 w-9 items-center justify-center border-x border-border bg-background text-xs text-foreground">
                     {item.quantity}
                   </span>
                   <button
                     onClick={() => handleUpdateQuantity(item.id, item.quantity + 1)}
-                    className="inline-flex h-7 w-7 items-center justify-center text-muted-foreground hover:bg-accent disabled:pointer-events-none disabled:opacity-50"
+                    aria-label={t("product.increaseQuantity")}
+                    className="inline-flex h-10 w-10 items-center justify-center text-muted-foreground hover:bg-accent disabled:pointer-events-none disabled:opacity-50"
                     disabled={item.stock_available != null && item.quantity >= item.stock_available}
                   >
                     <Plus className="h-3 w-3" />
@@ -162,13 +168,13 @@ export default function CartPage() {
             </div>
             <button
               onClick={() => {
-                if (items.length === 0) return
+                if (items.length === 0 || hasStockIssue) return
                 router.push("/checkout")
               }}
-              disabled={items.length === 0}
+              disabled={items.length === 0 || hasStockIssue}
               className="inline-flex h-10 items-center gap-2 rounded-lg bg-primary px-5 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90 disabled:pointer-events-none disabled:opacity-50"
             >
-              {t("cart.checkout")}
+              {hasStockIssue ? t("product.outOfStock") : t("cart.checkout")}
               <ArrowRight className="h-4 w-4" />
             </button>
           </div>

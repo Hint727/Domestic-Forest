@@ -9,11 +9,21 @@ async function configs(ctx: Context) {
 }
 
 async function increment(ctx: Context, scope: string, limit: number) {
-  const identity = ctx.request.headers.get("X-Device-Id") || ctx.request.headers.get("CF-Connecting-IP") || "unknown";
+  const device = ctx.request.headers.get("X-Device-Id")?.trim();
+  const ip = ctx.request.headers.get("CF-Connecting-IP")?.trim();
+  const identities = Array.from(new Set([
+    device ? `device:${device}` : "",
+    ip ? `ip:${ip}` : "",
+  ].filter(Boolean)));
+  if (!identities.length) identities.push("unknown");
   const windowId = Math.floor(now() / 3600);
-  const key = await sha256(`${scope}:${identity}`);
-  const row = await ctx.env.DB.prepare("INSERT INTO request_limits(rate_key,window_id,request_count,updated_at) VALUES(?,?,1,?) ON CONFLICT(rate_key,window_id) DO UPDATE SET request_count=request_count+1,updated_at=excluded.updated_at RETURNING request_count").bind(key, windowId, now()).first<Row>();
-  return Number(row?.request_count || 1) <= limit;
+  let allowed = true;
+  for (const identity of identities) {
+    const key = await sha256(`${scope}:${identity}`);
+    const row = await ctx.env.DB.prepare("INSERT INTO request_limits(rate_key,window_id,request_count,updated_at) VALUES(?,?,1,?) ON CONFLICT(rate_key,window_id) DO UPDATE SET request_count=request_count+1,updated_at=excluded.updated_at RETURNING request_count").bind(key, windowId, now()).first<Row>();
+    if (Number(row?.request_count || 1) > limit) allowed = false;
+  }
+  return allowed;
 }
 
 async function verifyTurnstile(ctx: Context) {
@@ -46,6 +56,8 @@ export async function requestGuard(ctx: Context): Promise<Response | null> {
     [/^\/api\/auth\/register$/, "register", "device_register_limit_per_hour", 10],
     [/^\/api\/orders(?:\/from-cart)?$/, "order", "device_order_limit_per_hour", 20],
     [/^\/api\/orders\/query$/, "order-query", "device_query_limit_per_hour", 60],
+    [/^\/api\/orders\/deliver$/, "order-deliver", "device_query_limit_per_hour", 60],
+    [/^\/api\/orders\/[^/]+\/refresh$/, "order-refresh", "device_query_limit_per_hour", 60],
     [/^\/api\/orders\/[^/]+\/txid-verify$/, "txid", "device_txid_limit_per_hour", 10],
   ];
   const rule = rules.find(([pattern]) => pattern.test(path));

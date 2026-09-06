@@ -43,6 +43,8 @@ export default function PaymentPage({ params }: { params: Promise<{ orderId: str
   const [timeLeft, setTimeLeft] = useState(-1) // -1 = 等待服务端返回真实倒计时，避免闪屏
   const [refreshCooldown, setRefreshCooldown] = useState(0)
   const [isRefreshing, setIsRefreshing] = useState(false)
+  const [chainCheckStatus, setChainCheckStatus] = useState<"MATCHED" | "NOT_FOUND" | "UNAVAILABLE" | "NOT_APPLICABLE" | null>(null)
+  const [chainCheckedAt, setChainCheckedAt] = useState<string>("")
   const [qrcodeUrl, setQrcodeUrl] = useState<string>("")
   const [payUrlH5, setPayUrlH5] = useState<string>("")
   const [retrying, setRetrying] = useState(false)
@@ -156,13 +158,16 @@ export default function PaymentPage({ params }: { params: Promise<{ orderId: str
     const detect = async () => {
       try {
         const result = await orderApi.refreshStatus(orderId)
+        setChainCheckStatus(result.chain_check_status || null)
+        setChainCheckedAt(result.chain_checked_at || new Date().toISOString())
         if (result.remaining_seconds !== undefined) setTimeLeft(result.remaining_seconds)
         if (result.status !== "PENDING") {
           setStatus(result.status)
           if (result.status === "PAID" || result.status === "DELIVERED") refreshCart()
         }
       } catch {
-        // 公共 RPC 或网络暂时不可用时保持等待，下次轮询继续，不误判失败。
+        setChainCheckStatus("UNAVAILABLE")
+        setChainCheckedAt(new Date().toISOString())
       }
     }
     detect()
@@ -186,6 +191,11 @@ export default function PaymentPage({ params }: { params: Promise<{ orderId: str
       const result = isUsdtPayment
         ? await orderApi.refreshStatus(orderId)
         : await orderApi.getStatus(orderId)
+      if (isUsdtPayment && "chain_check_status" in result) {
+        const chainResult = result as Awaited<ReturnType<typeof orderApi.refreshStatus>>
+        setChainCheckStatus(chainResult.chain_check_status || null)
+        setChainCheckedAt(chainResult.chain_checked_at || new Date().toISOString())
+      }
       if (result.status !== "PENDING") {
         setStatus(result.status)
         if (result.status === "PAID" || result.status === "DELIVERED") {
@@ -193,7 +203,10 @@ export default function PaymentPage({ params }: { params: Promise<{ orderId: str
         }
       }
     } catch {
-      // silent
+      if (isUsdtPayment) {
+        setChainCheckStatus("UNAVAILABLE")
+        setChainCheckedAt(new Date().toISOString())
+      }
     } finally {
       setIsRefreshing(false)
       setRefreshCooldown(MANUAL_REFRESH_COOLDOWN)
@@ -418,6 +431,12 @@ export default function PaymentPage({ params }: { params: Promise<{ orderId: str
 
             {/* 检测状态 */}
             <p className="animate-pulse text-sm text-primary">{t("payment.detecting")}</p>
+            {chainCheckedAt && (
+              <div className="text-center text-xs" aria-live="polite">
+                <p className="text-muted-foreground">{t("payment.lastChecked").replace("{time}", new Date(chainCheckedAt).toLocaleTimeString())}</p>
+                {chainCheckStatus === "UNAVAILABLE" && <p className="mt-1 text-amber-600 dark:text-amber-400">{t("payment.chainUnavailable")}</p>}
+              </div>
+            )}
           </div>
         ) : (!isMobile || isWechatMobile) ? (
           /* ========== PC / 微信移动端 — 二维码视图 ========== */

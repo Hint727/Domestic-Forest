@@ -1,5 +1,5 @@
 import type { Context } from "./types";
-import { body, decimal, decrypt, fail, id, iso, json, money, now, page, paginated } from "./utils";
+import { body, decimal, decrypt, fail, hmac, id, iso, json, money, now, page, paginated } from "./utils";
 import { fulfillItem } from "./supplier";
 import { requireSupplierStock } from "./supplier-inventory";
 import { uniqueCryptoAmount } from "./payment-amount";
@@ -23,7 +23,8 @@ export async function createOrder(ctx: Context) {
   const data = await body<Row>(ctx.request); const existing = data.idempotency_key ? await ctx.env.DB.prepare("SELECT * FROM orders WHERE idempotency_key=?").bind(String(data.idempotency_key)).first<Row>() : null;
   if (existing) { if (!canAccess(ctx, existing)) return fail(10003, "无权访问该订单", 403); return json({ order: await detail(ctx, existing), payment: payment(existing) }); }
   const email = String(data.email || "").trim().toLowerCase(); if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return fail(10001, "邮箱格式不正确");
-  const queryName = String(data.query_name || "").trim(); if (!ctx.user && !/^[\p{L}\p{N}_ .-]{2,32}$/u.test(queryName)) return fail(10001, "查询名称需为 2-32 位文字、数字或 _.-");
+  const queryName = String(data.query_name || "").trim(); if (!ctx.user && !/^[\p{L}\p{N}_ .-]{4,32}$/u.test(queryName)) return fail(10001, "查询名称需为 4-32 位文字、数字或 _.-");
+  const queryNameHash = ctx.user ? null : await hmac(ctx.env.JWT_SECRET, `${queryName.toLowerCase()}\n${email}`);
   const quantity = Math.max(1, Math.floor(Number(data.quantity || 1))); const product = await ctx.env.DB.prepare("SELECT * FROM products WHERE id=? AND is_enabled=1 AND is_deleted=0").bind(String(data.product_id || "")).first<Row>();
   if (!product) return fail(30001, "商品不存在", 404); if (quantity > 5000) return fail(30004, "单次购买数量不能超过 5000");
   let unitPrice = Number(product.base_price), spec: Row | null = null;
@@ -36,7 +37,7 @@ export async function createOrder(ctx: Context) {
   const oid = id(), ts = now(), expires = ts + (await configNumber(ctx, "order_expire_minutes", 30)) * 60; const ownerId = ctx.user?.id || null; const sessionHash = ownerId ? null : ctx.sessionToken; const idem = String(data.idempotency_key || id());
   const cryptoAmount = await uniqueCryptoAmount(ctx, currency === "USDT" ? total : total / rate, String(pay.config.wallet_address), oid, ts, expires);
   const fiatAmount = currency === "USDT" ? money(total * rate) : money(total);
-  const statements = [ctx.env.DB.prepare("INSERT INTO orders(id,order_no,idempotency_key,owner_id,session_hash,email,query_name,status,order_type,payment_method,wallet_address,crypto_amount,fiat_amount,expires_at,created_at,updated_at) VALUES(?,?,?,?,?,?,?,'PENDING','DIRECT',?,?,?,?,?,?,?)").bind(oid, `F${Date.now()}${Math.floor(Math.random()*900+100)}`, idem, ownerId, sessionHash, email, queryName, String(data.payment_method), String(pay.config.wallet_address), cryptoAmount, fiatAmount, expires, ts, ts), ctx.env.DB.prepare("INSERT INTO order_items(id,order_id,product_id,spec_id,product_title,spec_name,quantity,unit_price,currency,created_at) VALUES(?,?,?,?,?,?,?,?,?,?)").bind(id(), oid, product.id, spec?.id || null, product.title, spec?.name || null, quantity, decimal(unitPrice), currency, ts)];
+  const statements = [ctx.env.DB.prepare("INSERT INTO orders(id,order_no,idempotency_key,owner_id,session_hash,email,query_name,query_name_hash,status,order_type,payment_method,wallet_address,crypto_amount,fiat_amount,expires_at,created_at,updated_at) VALUES(?,?,?,?,?,?,NULL,?,'PENDING','DIRECT',?,?,?,?,?,?,?)").bind(oid, `F${Date.now()}${Math.floor(Math.random()*900+100)}`, idem, ownerId, sessionHash, email, queryNameHash, String(data.payment_method), String(pay.config.wallet_address), cryptoAmount, fiatAmount, expires, ts, ts), ctx.env.DB.prepare("INSERT INTO order_items(id,order_id,product_id,spec_id,product_title,spec_name,quantity,unit_price,currency,created_at) VALUES(?,?,?,?,?,?,?,?,?,?)").bind(id(), oid, product.id, spec?.id || null, product.title, spec?.name || null, quantity, decimal(unitPrice), currency, ts)];
   if (product.delivery_type === "LOCAL") {
     const reserved = await ctx.env.DB.prepare("UPDATE inventory SET status='RESERVED',order_id=?,reserved_at=? WHERE id IN (SELECT id FROM inventory WHERE product_id=? AND ((? IS NULL AND spec_id IS NULL) OR spec_id=?) AND status='AVAILABLE' LIMIT ?) AND status='AVAILABLE' RETURNING id").bind(oid, ts, product.id, spec?.id || null, spec?.id || null, quantity).all<Row>();
     if ((reserved.results || []).length < quantity) { await ctx.env.DB.prepare("UPDATE inventory SET status='AVAILABLE',order_id=NULL,reserved_at=NULL WHERE order_id=? AND status='RESERVED'").bind(oid).run(); return fail(30002, "库存不足", 409, { available: (reserved.results || []).length }); }
@@ -53,11 +54,12 @@ export async function orderStatus(ctx: Context) {
 export async function refreshStatus(ctx: Context) {
   const o = await ctx.env.DB.prepare("SELECT * FROM orders WHERE id=?").bind(ctx.params.id).first<Row>();
   if (!o || !canAccess(ctx, o)) return fail(40001, "订单不存在", 404);
+  let chainCheckStatus = "NOT_APPLICABLE";
   if (["PENDING", "EXPIRED"].includes(String(o.status)) && o.payment_method === "usdt_bep20") {
-    try { if (await detectBscPayment(ctx, o)) o.status = "PAID"; } catch { /* 节点异常时保持原状态，下次继续 */ }
+    try { const matched=await detectBscPayment(ctx, o); chainCheckStatus=matched?"MATCHED":"NOT_FOUND"; if (matched) o.status = "PAID"; } catch { chainCheckStatus="UNAVAILABLE"; }
   }
   if (o.status === "PENDING" && o.expires_at <= now()) { await expire(ctx, o.id); o.status = "EXPIRED"; }
-  return json({ order_id: o.id, status: o.status, expires_at: iso(o.expires_at), remaining_seconds: Math.max(0, o.expires_at - now()), payment_url: "" });
+  return json({ order_id: o.id, status: o.status, expires_at: iso(o.expires_at), remaining_seconds: Math.max(0, o.expires_at - now()), payment_url: "", chain_check_status: chainCheckStatus, chain_checked_at: iso(now()) });
 }
 async function expire(ctx: Context, orderId: string) { await ctx.env.DB.batch([ctx.env.DB.prepare("UPDATE orders SET status='EXPIRED',updated_at=? WHERE id=? AND status='PENDING'").bind(now(), orderId), ctx.env.DB.prepare("UPDATE inventory SET status='AVAILABLE',order_id=NULL,reserved_at=NULL WHERE order_id=? AND status='RESERVED'").bind(orderId)]); }
 
@@ -66,10 +68,23 @@ export async function queryOrders(ctx: Context) {
   if (identifier.length > 128 || email.length > 254 || (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))) return json([]);
   if (queryName && !/^[\p{L}\p{N}_ .-]{2,32}$/u.test(queryName)) return json([]);
   if (!identifier && !queryName && !(ctx.user && email)) return json([]);
-  if (queryName && email) { const rows=await ctx.env.DB.prepare("SELECT * FROM orders WHERE owner_id IS NULL AND lower(query_name)=lower(?) AND lower(email)=lower(?) ORDER BY created_at DESC LIMIT 20").bind(queryName,email).all<Row>(); return json((rows.results||[]).map(brief)); }
+  if (queryName && email) {
+    const credentialHash=await hmac(ctx.env.JWT_SECRET,`${queryName.toLowerCase()}\n${email}`), ts=now();
+    const attempt=await ctx.env.DB.prepare("SELECT * FROM order_query_failures WHERE credential_hash=?").bind(credentialHash).first<Row>();
+    if (attempt&&Number(attempt.blocked_until)>ts) return json([]);
+    const rows=await ctx.env.DB.prepare("SELECT * FROM orders WHERE owner_id IS NULL AND lower(email)=lower(?) AND (query_name_hash=? OR (query_name_hash IS NULL AND lower(query_name)=lower(?))) ORDER BY created_at DESC LIMIT 20").bind(email,credentialHash,queryName).all<Row>();
+    if ((rows.results||[]).length) {
+      await ctx.env.DB.batch([ctx.env.DB.prepare("UPDATE orders SET query_name_hash=?,query_name=NULL WHERE owner_id IS NULL AND lower(email)=lower(?) AND query_name_hash IS NULL AND lower(query_name)=lower(?)").bind(credentialHash,email,queryName),ctx.env.DB.prepare("DELETE FROM order_query_failures WHERE credential_hash=?").bind(credentialHash)]);
+      return json((rows.results||[]).map(brief));
+    }
+    const failures=attempt&&ts-Number(attempt.window_started_at)<3600?Number(attempt.failure_count)+1:1;
+    const cooldown=failures<3?0:Math.min(900,2**Math.min(10,failures-3)*5);
+    await ctx.env.DB.prepare("INSERT INTO order_query_failures(credential_hash,failure_count,window_started_at,blocked_until,updated_at) VALUES(?,?,?,?,?) ON CONFLICT(credential_hash) DO UPDATE SET failure_count=excluded.failure_count,window_started_at=excluded.window_started_at,blocked_until=excluded.blocked_until,updated_at=excluded.updated_at").bind(credentialHash,failures,attempt&&ts-Number(attempt.window_started_at)<3600?attempt.window_started_at:ts,ts+cooldown,ts).run();
+    return json([]);
+  }
   if (!identifier && ctx.user && email) { const rows=await ctx.env.DB.prepare("SELECT * FROM orders WHERE owner_id=? AND email=? ORDER BY created_at DESC LIMIT 20").bind(ctx.user.id,email).all<Row>(); return json((rows.results||[]).map(brief)); }
   const order=await ctx.env.DB.prepare("SELECT * FROM orders WHERE (id=? OR order_no=?) LIMIT 1").bind(identifier,identifier).first<Row>();
-  if (!order) return json([]); const authorized=canAccess(ctx,order)||(email&&String(order.email||"").toLowerCase()===email);
+  if (!order) return json([]); const authorized=canAccess(ctx,order);
   return json(authorized?[brief(order)]:[]);
 }
 
@@ -77,9 +92,9 @@ export async function userOrders(ctx: Context) { if (!ctx.user) return fail(1000
 
 export async function deliver(ctx: Context) {
   const data = await body<Row>(ctx.request); const ids = Array.isArray(data.order_ids) ? data.order_ids.slice(0, 20).map(String) : []; const results = [];
-  const queryName=String(data.query_name||"").trim(), queryEmail=String(data.email||"").trim().toLowerCase();
+  const queryName=String(data.query_name||"").trim(), queryEmail=String(data.email||"").trim().toLowerCase(), credentialHash=queryName&&queryEmail?await hmac(ctx.env.JWT_SECRET,`${queryName.toLowerCase()}\n${queryEmail}`):"";
   const validCredentials=/^[\p{L}\p{N}_ .-]{2,32}$/u.test(queryName)&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(queryEmail);
-  for (const oid of ids) { const o = await ctx.env.DB.prepare("SELECT * FROM orders WHERE id=?").bind(oid).first<Row>(); const credentialAccess=Boolean(o&&!o.owner_id&&validCredentials&&String(o.query_name||"").toLowerCase()===queryName.toLowerCase()&&String(o.email||"").toLowerCase()===queryEmail); if (!o || (!canAccess(ctx, o)&&!credentialAccess)) continue; if (!["PAID","DELIVERED"].includes(o.status)) { results.push({ order_id: oid, status: o.status, groups: [] }); continue; }
+  for (const oid of ids) { const o = await ctx.env.DB.prepare("SELECT * FROM orders WHERE id=?").bind(oid).first<Row>(); const credentialAccess=Boolean(o&&!o.owner_id&&validCredentials&&String(o.email||"").toLowerCase()===queryEmail&&(o.query_name_hash===credentialHash||(!o.query_name_hash&&String(o.query_name||"").toLowerCase()===queryName.toLowerCase()))); if (!o || (!canAccess(ctx, o)&&!credentialAccess)) continue; if (credentialAccess&&!o.query_name_hash) await ctx.env.DB.prepare("UPDATE orders SET query_name_hash=?,query_name=NULL WHERE id=? AND query_name_hash IS NULL").bind(credentialHash,o.id).run(); if (!["PAID","DELIVERED"].includes(o.status)) { results.push({ order_id: oid, status: o.status, groups: [] }); continue; }
     const items = await ctx.env.DB.prepare("SELECT * FROM order_items WHERE order_id=?").bind(oid).all<Row>(); const groups = []; let fulfilled = true;
     for (const item of items.results || []) { const product = await ctx.env.DB.prepare("SELECT * FROM products WHERE id=?").bind(item.product_id).first<Row>(); if (o.status === "PAID" && product?.delivery_type === "API") { try { await fulfillItem(ctx.env, item, product); } catch { fulfilled = false; } } const cards = await ctx.env.DB.prepare("SELECT * FROM inventory WHERE order_id=? AND product_id=? AND status IN('RESERVED','SOLD') LIMIT ?").bind(oid, item.product_id, item.quantity).all<Row>(); const keys = []; for (const card of cards.results || []) keys.push(await decrypt(ctx.env.INVENTORY_SECRET, card.encrypted_content, card.content_iv)); const complete=keys.length===Number(item.quantity); if (!complete) fulfilled = false; groups.push({ product_title: item.product_title, spec_name: item.spec_name, card_keys: complete?keys:[] }); }
     if (o.status === "PAID" && fulfilled) await ctx.env.DB.batch([ctx.env.DB.prepare("UPDATE inventory SET status='SOLD',sold_at=? WHERE order_id=? AND status='RESERVED'").bind(now(), oid), ctx.env.DB.prepare("UPDATE orders SET status='DELIVERED',delivered_at=?,updated_at=? WHERE id=? AND status='PAID'").bind(now(), now(), oid)]); results.push({ order_id: oid, status: fulfilled ? "DELIVERED" : o.status, groups });

@@ -75,8 +75,8 @@ export function ProductActions({ product, channels }: ProductActionsProps) {
       emailInputRef.current?.focus()
       return
     }
-    if (!isLoggedIn && !/^[\p{L}\p{N}_ .-]{2,32}$/u.test(queryName.trim())) {
-      toast.error("请输入 2-32 位查询名称")
+    if (!isLoggedIn && !/^[\p{L}\p{N}_ .-]{4,32}$/u.test(queryName.trim())) {
+      toast.error("请输入 4-32 位查询名称")
       queryNameInputRef.current?.focus()
       return
     }
