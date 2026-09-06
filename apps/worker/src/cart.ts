@@ -13,7 +13,8 @@ export async function getCart(ctx: Context) {
   const rows = await ctx.env.DB.prepare("SELECT x.*,p.title product_title,p.cover_url,p.base_price,p.currency,p.delivery_type,p.split_purchase_enabled,s.name spec_name,s.price spec_price,(SELECT COUNT(*) FROM inventory i WHERE i.product_id=p.id AND ((x.spec_id IS NULL AND i.spec_id IS NULL) OR i.spec_id=x.spec_id) AND i.status='AVAILABLE') stock FROM carts x JOIN products p ON p.id=x.product_id LEFT JOIN product_specs s ON s.id=x.spec_id WHERE x.owner_key=? ORDER BY x.created_at").bind(owner(ctx)).all<Row>();
   const items = await Promise.all((rows.results || []).map(async row => {
     const price = Number(row.spec_price || row.base_price);
-    const stock = row.delivery_type === "API" ? await cachedSupplierStock(ctx.env,row) : Number(row.stock);
+    // x.id 是购物车项 ID；供应商库存必须用商品 ID 查询货源，否则所有 API 商品都会得到 0 库存。
+    const stock = row.delivery_type === "API" ? await cachedSupplierStock(ctx.env,{ ...row, id: row.product_id }) : Number(row.stock);
     return { id: row.id, product_id: row.product_id, spec_id: row.spec_id, product_title: row.product_title, spec_name: row.spec_name, cover_url: row.cover_url, currency: row.currency || "CNY", unit_price: price, quantity: row.quantity, subtotal: Number((price * row.quantity).toFixed(6)), stock_available: stock };
   }));
   return json({ items, total_amount: Number(items.reduce((sum, item) => sum + item.subtotal, 0).toFixed(6)) });
