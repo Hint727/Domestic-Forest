@@ -90,15 +90,26 @@ export default function OrderQueryPage() {
       setDeliverResults([])
       return
     }
+    const looksLikeOrderId = /^[0-9a-f]{8}-[0-9a-f-]{27}$/i.test(trimmed) || /^F\d{10,}$/i.test(trimmed)
+    const suppliedEmail = (searchEmail ?? emailValue).trim().toLowerCase()
+    if (!trimmed.includes("@") && !looksLikeOrderId && !suppliedEmail) {
+      toast.error("使用查询名称时必须同时填写下单邮箱")
+      return
+    }
 
     setIsSearching(true)
     setOrders([])
     setDeliverResults([])
 
     try {
-      // Determine if input is email or order ID
+      // 本机订单使用订单 ID + 游客会话直接查询；跨设备可使用查询名称 + 邮箱。
       const isEmail = trimmed.includes("@")
-      const queryParams = isEmail ? { email: trimmed } : { order_id: trimmed, email: (searchEmail ?? emailValue).trim().toLowerCase() || undefined }
+      const queryEmail = suppliedEmail || undefined
+      const queryParams = isEmail
+        ? { email: trimmed }
+        : looksLikeOrderId
+          ? { order_id: trimmed, email: queryEmail }
+          : { query_name: trimmed, email: queryEmail }
 
       const found = await withMockFallback(
         () => orderApi.query(queryParams),
@@ -247,7 +258,7 @@ export default function OrderQueryPage() {
           <div className="relative flex-1">
             <input
               type="text"
-              placeholder={t("order.queryPlaceholder")}
+              placeholder="订单号或查询名称"
               value={queryValue}
               onChange={(e) => setQueryValue(e.target.value)}
               onKeyDown={(e) => e.key === "Enter" && handleSearch()}
@@ -268,7 +279,7 @@ export default function OrderQueryPage() {
               </button>
             )}
           </div>
-          <input type="email" placeholder={isLoggedIn ? "下单邮箱（可单独查询本人订单）" : "下单邮箱（跨设备查询时必填）"} value={emailValue} onChange={event=>setEmailValue(event.target.value)} onKeyDown={event=>event.key==="Enter"&&handleSearch()} className="h-10 flex-1 rounded-lg border border-input bg-background px-3 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring" />
+          <input type="email" placeholder={isLoggedIn ? "下单邮箱（可查询本人订单）" : "使用查询名称时必须填写邮箱"} value={emailValue} onChange={event=>setEmailValue(event.target.value)} onKeyDown={event=>event.key==="Enter"&&handleSearch()} className="h-10 flex-1 rounded-lg border border-input bg-background px-3 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring" />
           <button
             onClick={() => handleSearch()}
             disabled={isSearching}
@@ -278,7 +289,7 @@ export default function OrderQueryPage() {
             {t("order.search")}
           </button>
         </div>
-        <p className="mt-2 text-xs text-muted-foreground">为防止订单信息泄露，游客跨设备查询必须同时填写订单号和下单邮箱；登录用户只能通过邮箱查询自己账户的订单。</p>
+        <p className="mt-2 text-xs text-muted-foreground">本机最近订单可直接打开；跨设备查询请同时填写查询名称和下单邮箱。</p>
       </div>
 
       {/* Results — 有查询结果时优先展示在最近订单上方 */}

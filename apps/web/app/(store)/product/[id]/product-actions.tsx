@@ -25,6 +25,7 @@ export function ProductActions({ product, channels }: ProductActionsProps) {
   const { config } = useSiteConfig()
   const router = useRouter()
   const emailInputRef = useRef<HTMLInputElement>(null)
+  const queryNameInputRef = useRef<HTMLInputElement>(null)
 
   const enabledChannels = useMemo(() => channels.filter(c => c.is_enabled), [channels])
 
@@ -33,6 +34,7 @@ export function ProductActions({ product, channels }: ProductActionsProps) {
   )
   const [quantity, setQuantity] = useState(1)
   const [email, setEmail] = useState("")
+  const [queryName, setQueryName] = useState("")
   const [emailError, setEmailError] = useState("")
   const [selectedPayment, setSelectedPayment] = useState(
     enabledChannels.length > 0 ? enabledChannels[0].channel_code : ""
@@ -73,6 +75,11 @@ export function ProductActions({ product, channels }: ProductActionsProps) {
       emailInputRef.current?.focus()
       return
     }
+    if (!/^[\p{L}\p{N}_ .-]{2,32}$/u.test(queryName.trim())) {
+      toast.error("请输入 2-32 位查询名称")
+      queryNameInputRef.current?.focus()
+      return
+    }
     if (!selectedPayment) {
       toast.error(t("product.paymentMethod"))
       return
@@ -93,6 +100,7 @@ export function ProductActions({ product, channels }: ProductActionsProps) {
           spec_id: selectedSpec?.id ?? null,
           quantity,
           email,
+          query_name: queryName.trim(),
           payment_method: selectedPayment,
           idempotency_key: generateIdempotencyKey(),
           device,
@@ -365,6 +373,20 @@ export function ProductActions({ product, channels }: ProductActionsProps) {
               <p className="mt-1 text-xs text-destructive">{emailError}</p>
             )}
           </div>
+        </div>
+
+        <div>
+          <label className="mb-1.5 block text-sm font-medium text-foreground">查询名称</label>
+          <input
+            ref={queryNameInputRef}
+            type="text"
+            maxLength={32}
+            placeholder="例如：我的 Twitter 订单"
+            value={queryName}
+            onChange={(e) => setQueryName(e.target.value)}
+            className="h-10 w-full rounded-lg border border-input bg-background px-3 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+          />
+          <p className="mt-1.5 text-xs text-muted-foreground">用于和下单邮箱组合查询订单，请勿填写账号密码。</p>
         </div>
 
         {/* Payment method */}

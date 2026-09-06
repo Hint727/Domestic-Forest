@@ -19,10 +19,12 @@ export default function CheckoutPage() {
   const { items, totalAmount, itemCount, refreshCart } = useCart()
 
   const [email, setEmail] = useState("")
+  const [queryName, setQueryName] = useState("")
   const [channels, setChannels] = useState<PaymentChannelItem[]>([])
   const [selectedPayment, setSelectedPayment] = useState("")
   const [submitting, setSubmitting] = useState(false)
   const emailInputRef = useRef<HTMLInputElement>(null)
+  const queryNameInputRef = useRef<HTMLInputElement>(null)
   const { turnstileToken, setTurnstileToken, handleTurnstileReset } = useTurnstile()
 
   // Fetch payment channels on mount
@@ -60,6 +62,11 @@ export default function CheckoutPage() {
       emailInputRef.current?.focus()
       return
     }
+    if (!/^[\p{L}\p{N}_ .-]{2,32}$/u.test(queryName.trim())) {
+      toast.error("请输入 2-32 位查询名称")
+      queryNameInputRef.current?.focus()
+      return
+    }
     if (!selectedPayment) {
       toast.error(t("product.paymentMethod"))
       return
@@ -72,6 +79,7 @@ export default function CheckoutPage() {
       const result = await withMockFallback(
         () => orderApi.createFromCart({
           email,
+          query_name: queryName.trim(),
           payment_method: selectedPayment,
           idempotency_key: generateIdempotencyKey(),
           device,
@@ -160,6 +168,17 @@ export default function CheckoutPage() {
           <p className="text-xs text-muted-foreground">
             {t("product.emailFullHint")}
           </p>
+          <label className="mb-1.5 mt-4 block text-sm font-medium text-foreground">查询名称</label>
+          <input
+            ref={queryNameInputRef}
+            type="text"
+            value={queryName}
+            maxLength={32}
+            onChange={(e) => setQueryName(e.target.value)}
+            placeholder="例如：我的 Twitter 订单"
+            className="mb-2 w-full rounded-lg border border-input bg-background px-4 py-2.5 text-sm text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
+          />
+          <p className="text-xs text-muted-foreground">用于和下单邮箱组合查询订单，请填写容易记住且不要包含密码的信息。</p>
         </div>
 
         {/* Payment method */}

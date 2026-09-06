@@ -41,6 +41,7 @@ export async function createCartOrder(ctx: Context) {
   const existing = await ctx.env.DB.prepare("SELECT * FROM orders WHERE idempotency_key=?").bind(idem).first<Row>();
   if (existing) { if (!canAccess(ctx, existing)) return fail(10003, "无权访问该订单", 403); return json({ order: await orderDetail(ctx, existing), payment: payment(existing) }); }
   const email = String(data.email || "").trim().toLowerCase(); if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return fail(10001, "邮箱格式不正确");
+  const queryName = String(data.query_name || "").trim(); if (!/^[\p{L}\p{N}_ .-]{2,32}$/u.test(queryName)) return fail(10001, "查询名称需为 2-32 位文字、数字或 _.-");
   const cart = await ctx.env.DB.prepare("SELECT x.*,p.title,p.base_price,p.currency,p.delivery_type,p.split_purchase_enabled,p.wholesale_enabled,s.id resolved_spec_id,s.name spec_name,s.price spec_price FROM carts x JOIN products p ON p.id=x.product_id AND p.is_enabled=1 AND p.is_deleted=0 LEFT JOIN product_specs s ON s.id=x.spec_id AND s.product_id=p.id AND s.is_deleted=0 AND s.is_visible=1 WHERE x.owner_key=?").bind(owner(ctx)).all<Row>();
   const items = cart.results || [];
   if (!items.length) return fail(40008, "购物车为空");
@@ -63,7 +64,7 @@ export async function createCartOrder(ctx: Context) {
   const oid = id(), ts = now(), expires = ts + (await configNumber(ctx, "order_expire_minutes", 30)) * 60, statements = [];
   const cryptoAmount = await uniqueCryptoAmount(ctx, currency === "USDT" ? total : total / rate, String(config.wallet_address), oid, ts, expires);
   const fiatAmount = currency === "USDT" ? money(total * rate) : money(total);
-  statements.push(ctx.env.DB.prepare("INSERT INTO orders(id,order_no,idempotency_key,owner_id,session_hash,email,status,order_type,payment_method,wallet_address,crypto_amount,fiat_amount,expires_at,created_at,updated_at) VALUES(?,?,?,?,?,?,'PENDING','CART',?,?,?,?,?,?,?)").bind(oid, `F${Date.now()}${Math.floor(Math.random() * 900 + 100)}`, idem, ctx.user?.id || null, ctx.user ? null : ctx.sessionToken, email, String(data.payment_method), String(config.wallet_address), cryptoAmount, fiatAmount, expires, ts, ts));
+  statements.push(ctx.env.DB.prepare("INSERT INTO orders(id,order_no,idempotency_key,owner_id,session_hash,email,query_name,status,order_type,payment_method,wallet_address,crypto_amount,fiat_amount,expires_at,created_at,updated_at) VALUES(?,?,?,?,?,?,?,'PENDING','CART',?,?,?,?,?,?,?)").bind(oid, `F${Date.now()}${Math.floor(Math.random() * 900 + 100)}`, idem, ctx.user?.id || null, ctx.user ? null : ctx.sessionToken, email, queryName, String(data.payment_method), String(config.wallet_address), cryptoAmount, fiatAmount, expires, ts, ts));
   for (const row of pricedItems) {
     statements.push(ctx.env.DB.prepare("INSERT INTO order_items(id,order_id,product_id,spec_id,product_title,spec_name,quantity,unit_price,currency,created_at) VALUES(?,?,?,?,?,?,?,?,?,?)").bind(id(), oid, row.product_id, row.spec_id, row.title, row.spec_name, row.quantity, decimal(row.unit_price), currency, ts));
     if (row.delivery_type === "LOCAL") {
