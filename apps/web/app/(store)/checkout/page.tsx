@@ -4,7 +4,7 @@ import { useState, useRef, useEffect } from "react"
 import { useRouter } from "next/navigation"
 import { ShoppingBag, Mail, CreditCard, Lock } from "lucide-react"
 import { toast } from "sonner"
-import { useLocale, useCart } from "@/lib/context"
+import { useLocale, useCart, useAuth } from "@/lib/context"
 import { orderApi, paymentApi, withMockFallback, getApiErrorMessage, rememberRecentOrder } from "@/services/api"
 import { mockPaymentChannels, mockCreateOrder } from "@/lib/mock-data"
 import { validateEmail, generateIdempotencyKey, formatAmount, getCurrencySymbol, detectPaymentDevice, isMobileDevice } from "@/lib/utils"
@@ -17,6 +17,7 @@ export default function CheckoutPage() {
   const { t } = useLocale()
   const router = useRouter()
   const { items, totalAmount, itemCount, refreshCart } = useCart()
+  const { isLoggedIn } = useAuth()
 
   const [email, setEmail] = useState("")
   const [queryName, setQueryName] = useState("")
@@ -62,7 +63,7 @@ export default function CheckoutPage() {
       emailInputRef.current?.focus()
       return
     }
-    if (!/^[\p{L}\p{N}_ .-]{2,32}$/u.test(queryName.trim())) {
+    if (!isLoggedIn && !/^[\p{L}\p{N}_ .-]{2,32}$/u.test(queryName.trim())) {
       toast.error("请输入 2-32 位查询名称")
       queryNameInputRef.current?.focus()
       return
@@ -79,7 +80,7 @@ export default function CheckoutPage() {
       const result = await withMockFallback(
         () => orderApi.createFromCart({
           email,
-          query_name: queryName.trim(),
+          query_name: isLoggedIn ? undefined : queryName.trim(),
           payment_method: selectedPayment,
           idempotency_key: generateIdempotencyKey(),
           device,
@@ -168,17 +169,19 @@ export default function CheckoutPage() {
           <p className="text-xs text-muted-foreground">
             {t("product.emailFullHint")}
           </p>
-          <label className="mb-1.5 mt-4 block text-sm font-medium text-foreground">查询名称</label>
-          <input
-            ref={queryNameInputRef}
-            type="text"
-            value={queryName}
-            maxLength={32}
-            onChange={(e) => setQueryName(e.target.value)}
-            placeholder="例如：我的 Twitter 订单"
-            className="mb-2 w-full rounded-lg border border-input bg-background px-4 py-2.5 text-sm text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
-          />
-          <p className="text-xs text-muted-foreground">用于和下单邮箱组合查询订单，请填写容易记住且不要包含密码的信息。</p>
+          {!isLoggedIn && <>
+            <label className="mb-1.5 mt-4 block text-sm font-medium text-foreground">查询名称</label>
+            <input
+              ref={queryNameInputRef}
+              type="text"
+              value={queryName}
+              maxLength={32}
+              onChange={(e) => setQueryName(e.target.value)}
+              placeholder="例如：我的 Twitter 订单"
+              className="mb-2 w-full rounded-lg border border-input bg-background px-4 py-2.5 text-sm text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
+            />
+            <p className="text-xs text-muted-foreground">请妥善保管查询名称；它将与邮箱一起用于跨设备读取订单卡密。</p>
+          </>}
         </div>
 
         {/* Payment method */}

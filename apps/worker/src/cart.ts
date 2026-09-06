@@ -41,7 +41,7 @@ export async function createCartOrder(ctx: Context) {
   const existing = await ctx.env.DB.prepare("SELECT * FROM orders WHERE idempotency_key=?").bind(idem).first<Row>();
   if (existing) { if (!canAccess(ctx, existing)) return fail(10003, "无权访问该订单", 403); return json({ order: await orderDetail(ctx, existing), payment: payment(existing) }); }
   const email = String(data.email || "").trim().toLowerCase(); if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return fail(10001, "邮箱格式不正确");
-  const queryName = String(data.query_name || "").trim(); if (!/^[\p{L}\p{N}_ .-]{2,32}$/u.test(queryName)) return fail(10001, "查询名称需为 2-32 位文字、数字或 _.-");
+  const queryName = String(data.query_name || "").trim(); if (!ctx.user && !/^[\p{L}\p{N}_ .-]{2,32}$/u.test(queryName)) return fail(10001, "查询名称需为 2-32 位文字、数字或 _.-");
   const cart = await ctx.env.DB.prepare("SELECT x.*,p.title,p.base_price,p.currency,p.delivery_type,p.split_purchase_enabled,p.wholesale_enabled,s.id resolved_spec_id,s.name spec_name,s.price spec_price FROM carts x JOIN products p ON p.id=x.product_id AND p.is_enabled=1 AND p.is_deleted=0 LEFT JOIN product_specs s ON s.id=x.spec_id AND s.product_id=p.id AND s.is_deleted=0 AND s.is_visible=1 WHERE x.owner_key=?").bind(owner(ctx)).all<Row>();
   const items = cart.results || [];
   if (!items.length) return fail(40008, "购物车为空");

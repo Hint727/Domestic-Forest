@@ -23,7 +23,7 @@ export async function createOrder(ctx: Context) {
   const data = await body<Row>(ctx.request); const existing = data.idempotency_key ? await ctx.env.DB.prepare("SELECT * FROM orders WHERE idempotency_key=?").bind(String(data.idempotency_key)).first<Row>() : null;
   if (existing) { if (!canAccess(ctx, existing)) return fail(10003, "无权访问该订单", 403); return json({ order: await detail(ctx, existing), payment: payment(existing) }); }
   const email = String(data.email || "").trim().toLowerCase(); if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return fail(10001, "邮箱格式不正确");
-  const queryName = String(data.query_name || "").trim(); if (!/^[\p{L}\p{N}_ .-]{2,32}$/u.test(queryName)) return fail(10001, "查询名称需为 2-32 位文字、数字或 _.-");
+  const queryName = String(data.query_name || "").trim(); if (!ctx.user && !/^[\p{L}\p{N}_ .-]{2,32}$/u.test(queryName)) return fail(10001, "查询名称需为 2-32 位文字、数字或 _.-");
   const quantity = Math.max(1, Math.floor(Number(data.quantity || 1))); const product = await ctx.env.DB.prepare("SELECT * FROM products WHERE id=? AND is_enabled=1 AND is_deleted=0").bind(String(data.product_id || "")).first<Row>();
   if (!product) return fail(30001, "商品不存在", 404); if (quantity > 5000) return fail(30004, "单次购买数量不能超过 5000");
   let unitPrice = Number(product.base_price), spec: Row | null = null;
@@ -66,7 +66,7 @@ export async function queryOrders(ctx: Context) {
   if (identifier.length > 128 || email.length > 254 || (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))) return json([]);
   if (queryName && !/^[\p{L}\p{N}_ .-]{2,32}$/u.test(queryName)) return json([]);
   if (!identifier && !queryName && !(ctx.user && email)) return json([]);
-  if (queryName && email) { const rows=await ctx.env.DB.prepare("SELECT * FROM orders WHERE lower(query_name)=lower(?) AND lower(email)=lower(?) ORDER BY created_at DESC LIMIT 20").bind(queryName,email).all<Row>(); return json((rows.results||[]).map(brief)); }
+  if (queryName && email) { const rows=await ctx.env.DB.prepare("SELECT * FROM orders WHERE owner_id IS NULL AND lower(query_name)=lower(?) AND lower(email)=lower(?) ORDER BY created_at DESC LIMIT 20").bind(queryName,email).all<Row>(); return json((rows.results||[]).map(brief)); }
   if (!identifier && ctx.user && email) { const rows=await ctx.env.DB.prepare("SELECT * FROM orders WHERE owner_id=? AND email=? ORDER BY created_at DESC LIMIT 20").bind(ctx.user.id,email).all<Row>(); return json((rows.results||[]).map(brief)); }
   const order=await ctx.env.DB.prepare("SELECT * FROM orders WHERE (id=? OR order_no=?) LIMIT 1").bind(identifier,identifier).first<Row>();
   if (!order) return json([]); const authorized=canAccess(ctx,order)||(email&&String(order.email||"").toLowerCase()===email);
@@ -77,7 +77,9 @@ export async function userOrders(ctx: Context) { if (!ctx.user) return fail(1000
 
 export async function deliver(ctx: Context) {
   const data = await body<Row>(ctx.request); const ids = Array.isArray(data.order_ids) ? data.order_ids.slice(0, 20).map(String) : []; const results = [];
-  for (const oid of ids) { const o = await ctx.env.DB.prepare("SELECT * FROM orders WHERE id=?").bind(oid).first<Row>(); if (!o || !canAccess(ctx, o)) continue; if (!["PAID","DELIVERED"].includes(o.status)) { results.push({ order_id: oid, status: o.status, groups: [] }); continue; }
+  const queryName=String(data.query_name||"").trim(), queryEmail=String(data.email||"").trim().toLowerCase();
+  const validCredentials=/^[\p{L}\p{N}_ .-]{2,32}$/u.test(queryName)&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(queryEmail);
+  for (const oid of ids) { const o = await ctx.env.DB.prepare("SELECT * FROM orders WHERE id=?").bind(oid).first<Row>(); const credentialAccess=Boolean(o&&!o.owner_id&&validCredentials&&String(o.query_name||"").toLowerCase()===queryName.toLowerCase()&&String(o.email||"").toLowerCase()===queryEmail); if (!o || (!canAccess(ctx, o)&&!credentialAccess)) continue; if (!["PAID","DELIVERED"].includes(o.status)) { results.push({ order_id: oid, status: o.status, groups: [] }); continue; }
     const items = await ctx.env.DB.prepare("SELECT * FROM order_items WHERE order_id=?").bind(oid).all<Row>(); const groups = []; let fulfilled = true;
     for (const item of items.results || []) { const product = await ctx.env.DB.prepare("SELECT * FROM products WHERE id=?").bind(item.product_id).first<Row>(); if (o.status === "PAID" && product?.delivery_type === "API") { try { await fulfillItem(ctx.env, item, product); } catch { fulfilled = false; } } const cards = await ctx.env.DB.prepare("SELECT * FROM inventory WHERE order_id=? AND product_id=? AND status IN('RESERVED','SOLD') LIMIT ?").bind(oid, item.product_id, item.quantity).all<Row>(); const keys = []; for (const card of cards.results || []) keys.push(await decrypt(ctx.env.INVENTORY_SECRET, card.encrypted_content, card.content_iv)); const complete=keys.length===Number(item.quantity); if (!complete) fulfilled = false; groups.push({ product_title: item.product_title, spec_name: item.spec_name, card_keys: complete?keys:[] }); }
     if (o.status === "PAID" && fulfilled) await ctx.env.DB.batch([ctx.env.DB.prepare("UPDATE inventory SET status='SOLD',sold_at=? WHERE order_id=? AND status='RESERVED'").bind(now(), oid), ctx.env.DB.prepare("UPDATE orders SET status='DELIVERED',delivered_at=?,updated_at=? WHERE id=? AND status='PAID'").bind(now(), now(), oid)]); results.push({ order_id: oid, status: fulfilled ? "DELIVERED" : o.status, groups });

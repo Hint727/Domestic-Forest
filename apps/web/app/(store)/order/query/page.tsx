@@ -121,8 +121,11 @@ export default function OrderQueryPage() {
       let finalDeliver: Awaited<ReturnType<typeof orderApi.deliver>> = []
       const deliverableIds = found.filter(o => o.status === "PAID" || o.status === "DELIVERED").map(o => o.id)
       if (deliverableIds.length > 0) {
+        const guestCredentials = !isEmail && !looksLikeOrderId
+          ? { query_name: trimmed, email: suppliedEmail }
+          : {}
         finalDeliver = await withMockFallback(
-          () => orderApi.deliver({ order_ids: deliverableIds }),
+          () => orderApi.deliver({ order_ids: deliverableIds, ...guestCredentials }),
           () => mockDeliver(deliverableIds)
         )
         // deliver 可能将 PAID 变为 DELIVERED，同步更新状态

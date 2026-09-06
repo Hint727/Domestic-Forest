@@ -337,7 +337,7 @@ export interface CreateOrderRequest {
   spec_id: string | null
   quantity: number
   email: string
-  query_name: string
+  query_name?: string
   payment_method: string
   use_points?: boolean
   idempotency_key: string
@@ -346,7 +346,7 @@ export interface CreateOrderRequest {
 
 export interface CreateCartOrderRequest {
   email: string
-  query_name: string
+  query_name?: string
   payment_method: string
   use_points?: boolean
   idempotency_key: string

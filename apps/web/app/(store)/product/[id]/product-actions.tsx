@@ -75,7 +75,7 @@ export function ProductActions({ product, channels }: ProductActionsProps) {
       emailInputRef.current?.focus()
       return
     }
-    if (!/^[\p{L}\p{N}_ .-]{2,32}$/u.test(queryName.trim())) {
+    if (!isLoggedIn && !/^[\p{L}\p{N}_ .-]{2,32}$/u.test(queryName.trim())) {
       toast.error("请输入 2-32 位查询名称")
       queryNameInputRef.current?.focus()
       return
@@ -100,7 +100,7 @@ export function ProductActions({ product, channels }: ProductActionsProps) {
           spec_id: selectedSpec?.id ?? null,
           quantity,
           email,
-          query_name: queryName.trim(),
+          query_name: isLoggedIn ? undefined : queryName.trim(),
           payment_method: selectedPayment,
           idempotency_key: generateIdempotencyKey(),
           device,
@@ -375,7 +375,7 @@ export function ProductActions({ product, channels }: ProductActionsProps) {
           </div>
         </div>
 
-        <div>
+        {!isLoggedIn && <div>
           <label className="mb-1.5 block text-sm font-medium text-foreground">查询名称</label>
           <input
             ref={queryNameInputRef}
@@ -386,8 +386,8 @@ export function ProductActions({ product, channels }: ProductActionsProps) {
             onChange={(e) => setQueryName(e.target.value)}
             className="h-10 w-full rounded-lg border border-input bg-background px-3 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
           />
-          <p className="mt-1.5 text-xs text-muted-foreground">用于和下单邮箱组合查询订单，请勿填写账号密码。</p>
-        </div>
+          <p className="mt-1.5 text-xs text-muted-foreground">请妥善保管查询名称；它将与邮箱一起用于跨设备读取订单卡密。</p>
+        </div>}
 
         {/* Payment method */}
         <div>
