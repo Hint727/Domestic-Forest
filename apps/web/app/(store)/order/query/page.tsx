@@ -204,13 +204,8 @@ export default function OrderQueryPage() {
   }
 
   const downloadKeys = (deliver: DeliverResult) => {
-    const lines: string[] = []
-    deliver.groups.forEach(g => {
-      lines.push(`--- ${g.product_title}${g.spec_name ? ` (${g.spec_name})` : ""} ---`)
-      g.card_keys.forEach(k => lines.push(k))
-      lines.push("")
-    })
-    const blob = new Blob([lines.join("\n")], { type: "text/plain" })
+    const content = deliver.groups.flatMap(group => group.card_keys).join("\n")
+    const blob = new Blob([content], { type: "text/plain;charset=utf-8" })
     const url = URL.createObjectURL(blob)
     const a = document.createElement("a")
     a.href = url
