@@ -25,7 +25,7 @@ export function ProductCard({ product }: ProductCardProps) {
   const productUrl = `/product/${product.id}`
 
   return (
-    <div className="group/card relative flex flex-col overflow-hidden rounded-xl border border-border/60 bg-card transition-[transform,border-color,box-shadow] duration-200 hover:-translate-y-0.5 hover:border-border hover:shadow-lg hover:shadow-black/5">
+    <article aria-label={`${product.title}，${inStock ? `${t("home.stock")} ${product.stock_available}` : t("home.soldOut")}`} className={cn("group/card relative flex flex-col overflow-hidden rounded-xl border border-border/60 bg-card transition-[transform,border-color,box-shadow] duration-200 hover:border-border",inStock&&"hover:-translate-y-0.5 hover:shadow-lg hover:shadow-black/5")}>
       {/* Image */}
       <Link
         href={productUrl}
@@ -42,6 +42,7 @@ export function ProductCard({ product }: ProductCardProps) {
             <Package className="h-8 w-8 text-muted-foreground/20" />
           </div>
         )}
+        {!inStock&&<div className="absolute inset-0 flex items-center justify-center bg-background/45 backdrop-blur-[1px]"><span className="rounded-full bg-foreground/85 px-4 py-2 text-sm font-bold text-background">{t("home.soldOut")}</span></div>}
       </Link>
 
       {/* Content */}
@@ -96,12 +97,12 @@ export function ProductCard({ product }: ProductCardProps) {
               </span>
             )}
           </div>
-          <Link
-            href={productUrl}
-            className="scheme-glow inline-flex cursor-pointer items-center rounded-lg bg-primary px-3.5 py-1.5 text-sm font-bold text-primary-foreground transition-all hover:brightness-110"
-          >
-            {t("product.buyNow")}
-          </Link>
+          {inStock ? <Link
+              href={productUrl}
+              aria-label={`${t("product.buyNow")}：${product.title}`}
+              className="scheme-glow inline-flex min-h-10 cursor-pointer items-center rounded-lg bg-primary px-3.5 py-2 text-sm font-bold text-primary-foreground transition-all hover:brightness-110"
+            >{t("product.buyNow")}</Link>
+            : <button type="button" disabled className="inline-flex min-h-10 cursor-not-allowed items-center rounded-lg bg-muted px-3.5 py-2 text-sm font-bold text-muted-foreground">{t("home.soldOut")}</button>}
         </div>
       </div>
 
@@ -116,6 +117,6 @@ export function ProductCard({ product }: ProductCardProps) {
           }}
         />
       </div>
-    </div>
+    </article>
   )
 }

@@ -39,6 +39,9 @@ const zh = {
   "home.filterInStock": "仅有货",
   "home.filterApply": "应用",
   "home.filterReset": "重置",
+  "home.productCount": "共 {total} 件商品，{stock} 件有货",
+  "home.clearFilters": "清除筛选",
+  "home.soldOut": "暂时缺货",
 
   // Product Detail
   "product.buyNow": "立即购买",
@@ -665,6 +668,9 @@ const en: Record<keyof typeof zh, string> = {
   "home.filterInStock": "In Stock Only",
   "home.filterApply": "Apply",
   "home.filterReset": "Reset",
+  "home.productCount": "{total} products, {stock} in stock",
+  "home.clearFilters": "Clear filters",
+  "home.soldOut": "Sold out",
 
   // Product Detail
   "product.buyNow": "Buy Now",

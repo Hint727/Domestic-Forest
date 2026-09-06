@@ -19,7 +19,7 @@ const ATTRIBUTE_LABELS: Record<string,string> = { region:"地区",account_age:"�
 export function HomeContent() {
   const { t } = useLocale()
   const { config } = useSiteConfig()
-  const { searchQuery, sortBy, inStockOnly, priceMin, priceMax } = useSearch()
+  const { searchQuery, setSearchQuery, sortBy, inStockOnly, setInStockOnly, priceMin, setPriceMin, priceMax, setPriceMax } = useSearch()
   const directTelegram = normalizeTelegramUrl(config?.contact_telegram)
   const groupTelegram = normalizeTelegramUrl(config?.contact_telegram_group)
   const homepageTelegram = directTelegram || groupTelegram
@@ -110,6 +110,9 @@ export function HomeContent() {
         break
     }
 
+    // 无论使用哪种排序，都将缺货商品放到末尾，避免占据首屏购买位置。
+    result.sort((a, b) => Number(b.stock_available > 0) - Number(a.stock_available > 0))
+
     return result
   }, [products, selectedCategoryIds, selectedAttribute, searchQuery, sortBy, inStockOnly, priceMin, priceMax])
 
@@ -185,6 +188,8 @@ export function HomeContent() {
         <div className="flex flex-col gap-2 rounded-xl border border-border/60 bg-card p-3">
           <div className="flex flex-wrap items-center gap-2">
           <button
+            type="button"
+            aria-pressed={selectedCategory === null}
             onClick={() => {setSelectedCategory(null);setSelectedAttribute(null)}}
             className={cn(
               "rounded-lg px-3.5 py-1.5 text-sm font-semibold transition-all duration-200",
@@ -197,6 +202,8 @@ export function HomeContent() {
           </button>
           {categoryRows[0].map((cat) => (
             <button
+              type="button"
+              aria-pressed={selectedCategory === cat.id}
               key={cat.id}
               onClick={() =>
                 {setSelectedCategory(cat.id === selectedCategory ? null : cat.id);setSelectedAttribute(null)}
@@ -215,13 +222,13 @@ export function HomeContent() {
           {categoryRows.slice(1).map((row,index)=>row.length>0&&(
             <div key={index} className="flex flex-wrap items-center gap-2 border-t border-border/50 pt-2">
               <span className="mr-1 text-xs font-medium text-muted-foreground">{index===0?"平台":"账号类型"}</span>
-              {row.map(cat=><button key={cat.id} onClick={()=>{setSelectedCategory(cat.id);setSelectedAttribute(null)}} className={cn("rounded-md px-3 py-1.5 text-sm transition-colors",selectedCategory===cat.id?"bg-primary text-primary-foreground":"bg-muted text-muted-foreground hover:text-foreground")}>{cat.name}</button>)}
+              {row.map(cat=><button type="button" aria-pressed={selectedCategory===cat.id} key={cat.id} onClick={()=>{setSelectedCategory(cat.id);setSelectedAttribute(null)}} className={cn("rounded-md px-3 py-1.5 text-sm transition-colors",selectedCategory===cat.id?"bg-primary text-primary-foreground":"bg-muted text-muted-foreground hover:text-foreground")}>{cat.name}</button>)}
             </div>
           ))}
           {attributeGroups.length>0&&(
             <div className="flex flex-wrap items-center gap-2 border-t border-border/50 pt-2">
               <span className="mr-1 text-xs font-medium text-muted-foreground">属性筛选</span>
-              {attributeGroups.map(group=><select key={group.key} value={selectedAttribute?.key===group.key?selectedAttribute.value:""} onChange={event=>setSelectedAttribute(event.target.value?{key:group.key,value:event.target.value}:null)} className="h-8 rounded-md border border-input bg-background px-2 text-xs text-foreground"><option value="">{ATTRIBUTE_LABELS[group.key]}</option>{group.values.map(value=><option key={value} value={value}>{value}</option>)}</select>)}
+              {attributeGroups.map(group=><select aria-label={ATTRIBUTE_LABELS[group.key]} key={group.key} value={selectedAttribute?.key===group.key?selectedAttribute.value:""} onChange={event=>setSelectedAttribute(event.target.value?{key:group.key,value:event.target.value}:null)} className="h-8 rounded-md border border-input bg-background px-2 text-xs text-foreground"><option value="">{ATTRIBUTE_LABELS[group.key]}</option>{group.values.map(value=><option key={value} value={value}>{value}</option>)}</select>)}
               {selectedAttribute&&<button type="button" className="text-xs text-primary hover:underline" onClick={()=>setSelectedAttribute(null)}>清除属性</button>}
             </div>
           )}
@@ -237,15 +244,22 @@ export function HomeContent() {
           <button className="rounded-lg bg-primary px-4 py-2 text-sm text-primary-foreground" onClick={() => window.location.reload()}>重新加载</button>
         </div>
       ) : filteredProducts.length > 0 ? (
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {filteredProducts.map((product) => (
-            <ProductCard key={product.id} product={product} />
-          ))}
-        </div>
+        <section aria-label={t("home.title")}>
+          <div className="mb-3 flex items-center justify-between gap-3">
+            <h2 className="text-base font-bold text-foreground">{t("home.title")}</h2>
+            <p className="text-xs text-muted-foreground">{t("home.productCount").replace("{total}",String(filteredProducts.length)).replace("{stock}",String(filteredProducts.filter(product=>product.stock_available>0).length))}</p>
+          </div>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            {filteredProducts.map((product) => (
+              <ProductCard key={product.id} product={product} />
+            ))}
+          </div>
+        </section>
       ) : (
         <div className="flex flex-col items-center justify-center py-24 text-muted-foreground">
           <Search className="mb-3 h-10 w-10 opacity-20" />
           <p className="text-sm">{t("home.noProducts")}</p>
+          {(selectedCategory||selectedAttribute||searchQuery||inStockOnly||priceMin||priceMax)&&<button type="button" className="mt-4 rounded-lg border border-border px-4 py-2 text-sm font-medium text-foreground hover:bg-accent" onClick={()=>{setSelectedCategory(null);setSelectedAttribute(null);setSearchQuery("");setInStockOnly(false);setPriceMin("");setPriceMax("")}}>{t("home.clearFilters")}</button>}
         </div>
       )}
     </div>
