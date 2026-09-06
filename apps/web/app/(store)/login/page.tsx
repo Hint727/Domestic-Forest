@@ -6,7 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation"
 import { Eye, EyeOff, LogIn } from "lucide-react"
 import { toast } from "sonner"
 import { useLocale, useAuth, useCart } from "@/lib/context"
-import { setToken, authApi, withMockFallback, getApiErrorMessage, setTurnstileHeaders } from "@/services/api"
+import { ApiError, setToken, authApi, withMockFallback, getApiErrorMessage, setTurnstileHeaders } from "@/services/api"
 import { mockLogin } from "@/lib/mock-data"
 import { Turnstile, useTurnstile } from "@/components/shared/turnstile"
 
@@ -23,6 +23,8 @@ export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false)
   const [rememberMe, setRememberMe] = useState(false)
   const [isLoading, setIsLoading] = useState(false)
+  const [mfaRequired, setMfaRequired] = useState(false)
+  const [mfaCode, setMfaCode] = useState("")
   const { turnstileToken, setTurnstileToken, handleTurnstileReset } = useTurnstile()
 
   const handleLogin = async (e: React.FormEvent) => {
@@ -33,7 +35,7 @@ export default function LoginPage() {
     try {
       setTurnstileHeaders(turnstileToken)
       const result = await withMockFallback(
-        () => authApi.login({ account: account.trim(), password }),
+        () => authApi.login({ account: account.trim(), password, mfa_code: mfaRequired ? mfaCode.trim() : undefined }),
         () => mockLogin()
       )
 
@@ -52,6 +54,11 @@ export default function LoginPage() {
       toast.success(t("auth.loginSuccess"))
       router.push(redirectTo || "/")
     } catch (err: unknown) {
+      if (err instanceof ApiError && err.code === 20006) {
+        setMfaRequired(true)
+        toast.info("请输入身份验证器中的 6 位验证码，或使用恢复码")
+        return
+      }
       toast.error(getApiErrorMessage(err, t))
       handleTurnstileReset()
     } finally {
@@ -87,6 +94,14 @@ export default function LoginPage() {
               />
             </div>
 
+            {mfaRequired && (
+              <div>
+                <label htmlFor="mfaCode" className="mb-1.5 block text-sm font-medium text-foreground">两步验证码</label>
+                <input id="mfaCode" value={mfaCode} onChange={(e) => setMfaCode(e.target.value)} autoComplete="one-time-code" inputMode="numeric" className="h-10 w-full rounded-lg border border-input bg-background px-3 font-mono text-sm tracking-widest text-foreground focus:outline-none focus:ring-2 focus:ring-ring" required />
+                <p className="mt-1 text-xs text-muted-foreground">可输入 6 位动态验证码或一次性恢复码</p>
+              </div>
+            )}
+
             {/* Password */}
             <div>
               <label
@@ -107,6 +122,7 @@ export default function LoginPage() {
                 />
                 <button
                   type="button"
+                  aria-label={showPassword ? "隐藏密码" : "显示密码"}
                   onClick={() => setShowPassword(!showPassword)}
                   className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
                 >

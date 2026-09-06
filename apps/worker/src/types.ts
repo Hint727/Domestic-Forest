@@ -25,6 +25,6 @@ export interface Env {
   HSTORA_API_SECRET?: string;
 }
 
-export interface AuthUser { id: string; username: string; role: string }
+export interface AuthUser { id: string; username: string; role: string; session_id?: string }
 export interface Context { env: Env; request: Request; url: URL; params: Record<string, string>; user: AuthUser | null; sessionToken: string | null }
 export type Handler = (ctx: Context) => Promise<Response>;

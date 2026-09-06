@@ -30,6 +30,8 @@ const actionLabels: Record<string, { label: string; color: string }> = {
 }
 
 const ITEMS_PER_PAGE = 20
+function prettyDetail(detail?: string) { if (!detail) return ""; try { return JSON.stringify(JSON.parse(detail), null, 2) } catch { return detail } }
+function actionLabel(log: OperationLog) { const key=`${String(log.target_type||"").toLowerCase()}.${String(log.action||"").toLowerCase()}`; return actionLabels[key] || actionLabels[String(log.action||"").toLowerCase()] }
 
 export default function AdminOperationLogsPage() {
   const { t } = useLocale()
@@ -126,7 +128,7 @@ export default function AdminOperationLogsPage() {
                 </tr>
               ) : (
                 logs.map((log) => {
-                  const action = actionLabels[log.action]
+                  const action = actionLabel(log)
                   return (
                     <tr key={log.id} className="border-b border-border/50 last:border-0 hover:bg-muted/20 transition-colors">
                       <td className="px-4 py-3 text-xs text-muted-foreground whitespace-nowrap">
@@ -146,7 +148,7 @@ export default function AdminOperationLogsPage() {
                           </span>
                         )}
                       </td>
-                      <td className="px-4 py-3 text-muted-foreground">{log.detail || "-"}</td>
+                      <td className="max-w-md px-4 py-3 text-muted-foreground">{log.detail ? <details><summary className="cursor-pointer font-medium text-primary">查看变更</summary><pre className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap break-all rounded-md bg-muted p-3 text-xs text-foreground">{prettyDetail(log.detail)}</pre></details> : "-"}</td>
                       <td className="px-4 py-3 font-mono text-xs text-muted-foreground">{log.ip_address}</td>
                     </tr>
                   )
@@ -164,6 +166,7 @@ export default function AdminOperationLogsPage() {
                 onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
                 disabled={currentPage === 1}
                 className="flex h-8 w-8 items-center justify-center rounded-md border border-input text-muted-foreground hover:bg-accent disabled:opacity-50"
+                aria-label="上一页"
               >
                 <ChevronLeft className="h-4 w-4" />
               </button>
@@ -193,6 +196,7 @@ export default function AdminOperationLogsPage() {
                 onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
                 disabled={currentPage === totalPages}
                 className="flex h-8 w-8 items-center justify-center rounded-md border border-input text-muted-foreground hover:bg-accent disabled:opacity-50"
+                aria-label="下一页"
               >
                 <ChevronRight className="h-4 w-4" />
               </button>

@@ -27,6 +27,7 @@ export interface PaginatedData<T> {
 export interface LoginRequest {
   account: string
   password: string
+  mfa_code?: string
 }
 
 export interface RegisterRequest {
@@ -391,7 +392,10 @@ export interface DashboardStats {
   today_pv: number
   today_uv: number
   low_stock_products: LowStockProduct[]
+  operational_todos?: { paid_pending_delivery: number; risk_orders: number; txid_pending: number; supplier_issues: number }
 }
+
+export interface AdminSession { id: string; ip_address: string; user_agent: string; current: boolean; created_at: string; last_seen_at: string; expires_at: string }
 
 export interface SalesTrend {
   date: string

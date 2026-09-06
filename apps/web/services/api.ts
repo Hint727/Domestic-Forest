@@ -285,7 +285,7 @@ export const authApi = {
     request<CaptchaResult>(`/auth/captcha?t=${Date.now()}`, { cache: "no-store" }),
   register: (data: { username: string; password: string; email: string; captcha_id: string; captcha: string }) =>
     request<AuthResult>("/auth/register", { method: "POST", body: JSON.stringify(data) }),
-  login: (data: { account: string; password: string }) =>
+  login: (data: { account: string; password: string; mfa_code?: string }) =>
     request<AuthResult>("/auth/login", { method: "POST", body: JSON.stringify(data) }),
   logout: () =>
     request<null>("/auth/logout", { method: "POST" }),
@@ -537,8 +537,8 @@ export const adminOrderApi = {
   },
   getDetail: (id: string) =>
     request<AdminOrderItem>(`/admin/orders/${id}`),
-  markPaid: (id: string) =>
-    request<null>(`/admin/orders/${id}/mark-paid`, { method: "POST" }),
+  markPaid: (id: string, reason: string) =>
+    request<null>(`/admin/orders/${id}/mark-paid`, { method: "POST", body: JSON.stringify({ reason }) }),
 }
 
 // ============================================================
@@ -606,6 +606,15 @@ export const adminRiskApi = {
     const qs = buildQuery(params)
     return request<PaginatedData<AdminOrderItem>>(`/admin/risk/flagged-orders?${qs}`)
   },
+}
+
+export const adminSecurityApi = {
+  getMfaStatus: () => request<{ enabled: boolean; recovery_codes_remaining: number }>("/admin/security/mfa"),
+  setupMfa: () => request<{ secret: string; otpauth_uri: string }>("/admin/security/mfa/setup", { method: "POST" }),
+  enableMfa: (code: string) => request<{ recovery_codes: string[] }>("/admin/security/mfa/enable", { method: "POST", body: JSON.stringify({ code }) }),
+  disableMfa: (code: string) => request<null>("/admin/security/mfa/disable", { method: "POST", body: JSON.stringify({ code }) }),
+  getSessions: () => request<import("@/types").AdminSession[]>("/admin/security/sessions"),
+  revokeOtherSessions: () => request<null>("/admin/security/sessions/revoke-others", { method: "POST" }),
 }
 
 // ============================================================

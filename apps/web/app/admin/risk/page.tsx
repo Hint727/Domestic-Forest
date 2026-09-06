@@ -229,7 +229,7 @@ export default function AdminRiskPage() {
                 <div className="flex items-center justify-between">
                   <div>
                     <label className="text-sm font-medium text-foreground">启用设备限流</label>
-                    <p className="text-xs text-muted-foreground">基于设备指纹进行频率限制，不依赖 IP</p>
+                    <p className="text-xs text-muted-foreground">同时按设备指纹和访问 IP 限制，任一维度超限都会拦截</p>
                   </div>
                   <button
                     type="button"

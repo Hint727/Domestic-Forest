@@ -155,7 +155,7 @@ export default function AdminProductsPage() {
 
   useEffect(() => { fetchProducts() }, [fetchProducts])
 
-  const getCategoryName = (id: string) => categories.find(c => c.id === id)?.name || "-"
+  const getCategoryName = (id: string) => { const category=categories.find(c => c.id === id); return category?.path?.join(" / ") || category?.name || "-" }
 
   const handleEdit = (product: ProductDetail) => {
     setHstoraProduct(null)
@@ -504,7 +504,7 @@ export default function AdminProductsPage() {
             onChange={(e) => { setCategoryFilter(e.target.value); setPage(1) }}
           >
             <option value="">{t("admin.allCategoriesFilter")}</option>
-            {categories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+            {categories.map(c => <option key={c.id} value={c.id}>{c.path?.join(" / ") || c.name}</option>)}
           </select>
           <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
         </div>
@@ -564,6 +564,7 @@ export default function AdminProductsPage() {
                               {t("admin.lowStock")}
                             </span>
                           )}
+                          {product.delivery_type === "API" && <span className={cn("text-xs",product.supplier_sources?.some(source=>source.last_error)?"text-destructive":"text-muted-foreground")}>{product.supplier_sources?.some(source=>source.last_error)?"货源同步异常":`API 货源 · ${product.supplier_sources?.length||1} 个`}</span>}
                         </div>
                       </div>
                     </td>

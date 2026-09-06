@@ -6,6 +6,7 @@ import { captcha, categories, changePassword, currencies, getProfile, login, pay
 import { createOrder, deliver, exportKeys, orderStatus, queryOrders, refreshStatus, userOrders } from "./orders";
 import { submitTxid } from "./payment";
 import { batchInvalidate, createCategory, createProduct, createSpec, deleteCategory, deleteProduct, deleteSpec, getRules, importBatches, importCards, invalidateCard, listCards, listSpecs, serveUpload, setRules, stockSummary, updateCategory, updateProduct, updateSpec, uploadImage } from "./admin-catalog";
+import { listSessions, logout, mfaDisable, mfaEnable, mfaSetup, mfaStatus, revokeOtherSessions } from "./admin-security";
 import { adminOrder, adminOrders, approveTx, cardsByOrder, createPayment, dashboard, deletePayment, flagged, logs, maintenance, markPaid, rejectTx, riskConfig, salesTrend, siteConfigs, toggleUser, txReviews, updateConfigs, updatePayment, updateRisk, users } from "./admin-system";
 import { addCart, createCartOrder, getCart, points, removeCart, repay, updateCart } from "./cart";
 import { retryFulfillment } from "./supplier";
@@ -18,7 +19,7 @@ router.on("GET", "/api/health", async () => json({ status: "ok", runtime: "cloud
 router.on("GET", "/api/auth/captcha", captcha);
 router.on("POST", "/api/auth/register", register);
 router.on("POST", "/api/auth/login", login);
-router.on("POST", "/api/auth/logout", async () => json(null));
+router.on("POST", "/api/auth/logout", logout);
 router.on("GET", "/api/user/profile", getProfile);
 router.on("PUT", "/api/user/password", changePassword);
 router.on("GET", "/api/categories", ctx => categories(ctx));
@@ -61,6 +62,12 @@ router.on("GET", "/api/admin/site-config", siteConfigs);
 router.on("PUT", "/api/admin/site-config", updateConfigs);
 router.on("POST", "/api/admin/site-config/maintenance", maintenance);
 router.on("GET", "/api/admin/operation-logs", logs);
+router.on("GET", "/api/admin/security/mfa", mfaStatus);
+router.on("POST", "/api/admin/security/mfa/setup", mfaSetup);
+router.on("POST", "/api/admin/security/mfa/enable", mfaEnable);
+router.on("POST", "/api/admin/security/mfa/disable", mfaDisable);
+router.on("GET", "/api/admin/security/sessions", listSessions);
+router.on("POST", "/api/admin/security/sessions/revoke-others", revokeOtherSessions);
 router.on("GET", "/api/admin/risk-config", riskConfig);
 router.on("PUT", "/api/admin/risk-config", updateRisk);
 router.on("GET", "/api/admin/risk/flagged-orders", flagged);
@@ -125,6 +132,8 @@ export default {
     for (const order of expired.results || []) await env.DB.batch([env.DB.prepare("UPDATE orders SET status='EXPIRED',updated_at=? WHERE id=? AND status='PENDING'").bind(now(), order.id), env.DB.prepare("UPDATE inventory SET status='AVAILABLE',order_id=NULL,reserved_at=NULL WHERE order_id=? AND status='RESERVED'").bind(order.id)]);
     await env.DB.prepare("UPDATE inventory SET status='AVAILABLE',order_id=NULL,reserved_at=NULL WHERE status='RESERVED' AND reserved_at<? AND NOT EXISTS(SELECT 1 FROM orders o WHERE o.id=inventory.order_id)").bind(now()-300).run();
     await env.DB.prepare("DELETE FROM request_limits WHERE updated_at<?").bind(now() - 172800).run();
+    await env.DB.prepare("DELETE FROM sessions WHERE expires_at<? OR (revoked_at IS NOT NULL AND revoked_at<?)").bind(now(),now()-604800).run();
+    await env.DB.prepare("DELETE FROM order_query_failures WHERE updated_at<?").bind(now()-604800).run();
     await retryFulfillment(env);
     await refreshAllSupplierStocks(env);
   }

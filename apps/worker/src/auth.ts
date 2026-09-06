@@ -14,9 +14,12 @@ export async function verifyPassword(password: string, salt: string, expected: s
   const isPeppered = storedIterations < 0;
   return (await hashPassword(password, isPeppered ? pepper : undefined, salt, Math.abs(storedIterations))).hash === expected;
 }
-export async function createToken(env: Env, user: AuthUser): Promise<string> {
-  const payload = bytesToBase64(encoder.encode(JSON.stringify({ ...user, exp: now() + 86400 }))).replaceAll("=", "");
-  return `${payload}.${(await hmac(env.JWT_SECRET, payload)).replaceAll("=", "")}`;
+export async function createToken(env: Env, user: AuthUser, request?: Request): Promise<string> {
+  const sessionId=id(),expires=now()+86400;
+  const payload = bytesToBase64(encoder.encode(JSON.stringify({ ...user, session_id:sessionId, exp: expires }))).replaceAll("=", "");
+  const token=`${payload}.${(await hmac(env.JWT_SECRET, payload)).replaceAll("=", "")}`;
+  await env.DB.prepare("INSERT INTO sessions(id,user_id,token_hash,expires_at,created_at,ip_address,user_agent,last_seen_at,revoked_at) VALUES(?,?,?,?,?,?,?,?,NULL)").bind(sessionId,user.id,await sha256(token),expires,now(),request?.headers.get("CF-Connecting-IP")||"unknown",String(request?.headers.get("User-Agent")||"").slice(0,300),now()).run();
+  return token;
 }
 export async function parseToken(env: Env, token: string | null): Promise<AuthUser | null> {
   if (!token) return null;
@@ -25,8 +28,8 @@ export async function parseToken(env: Env, token: string | null): Promise<AuthUs
   try {
     const parsed = JSON.parse(new TextDecoder().decode(base64ToBytes(payload))) as AuthUser & { exp: number };
     if (parsed.exp <= now()) return null;
-    const active = await env.DB.prepare("SELECT id,username,role FROM users WHERE id=? AND is_deleted=0").bind(parsed.id).first<AuthUser>();
-    return active || null;
+    const active = await env.DB.prepare("SELECT u.id,u.username,u.role FROM users u JOIN sessions s ON s.user_id=u.id WHERE u.id=? AND u.is_deleted=0 AND s.id=? AND s.revoked_at IS NULL AND s.expires_at>?").bind(parsed.id,parsed.session_id,now()).first<AuthUser>();
+    return active ? { ...active, session_id: parsed.session_id } : null;
   } catch { return null; }
 }
 export async function guestSession(request: Request): Promise<{ token: string; hash: string; fresh: boolean }> {

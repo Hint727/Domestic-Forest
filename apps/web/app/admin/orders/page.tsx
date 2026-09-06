@@ -1,6 +1,7 @@
 "use client"
 
 import { useState, useEffect } from "react"
+import { useSearchParams } from "next/navigation"
 import { Search, ChevronDown, Eye, Download, ChevronLeft, ChevronRight, X, CheckCircle } from "lucide-react"
 import { cn, formatAmount, getCurrencySymbol, stripInvisible } from "@/lib/utils"
 import { useLocale } from "@/lib/context"
@@ -16,6 +17,7 @@ const ITEMS_PER_PAGE = 10
 
 export default function AdminOrdersPage() {
   const { t } = useLocale()
+  const searchParams = useSearchParams()
 
   const copyToClipboard = (text: string) => {
     if (navigator.clipboard?.writeText) {
@@ -43,7 +45,7 @@ export default function AdminOrdersPage() {
   const [total, setTotal] = useState(0)
   const [loading, setLoading] = useState(true)
   const [search, setSearch] = useState("")
-  const [statusFilter, setStatusFilter] = useState("")
+  const [statusFilter, setStatusFilter] = useState(() => searchParams.get("status") || "")
   const [paymentFilter, setPaymentFilter] = useState("")
   const [orderTypeFilter, setOrderTypeFilter] = useState("")
   const [currentPage, setCurrentPage] = useState(1)
@@ -52,6 +54,7 @@ export default function AdminOrdersPage() {
 
   const [debouncedSearch, setDebouncedSearch] = useState("")
   const [markPaidConfirm, setMarkPaidConfirm] = useState<string | null>(null)
+  const [markPaidReason, setMarkPaidReason] = useState("")
 
   const fetchOrders = async () => {
     setLoading(true)
@@ -116,11 +119,12 @@ export default function AdminOrdersPage() {
   const handleMarkPaid = async (orderId: string) => {
     try {
       await withMockFallback(
-        () => adminOrderApi.markPaid(orderId),
+        () => adminOrderApi.markPaid(orderId, markPaidReason.trim()),
         () => null
       )
       toast.success("已标记为已支付")
       setMarkPaidConfirm(null)
+      setMarkPaidReason("")
       setShowDetail(null)
       await fetchOrders()
     } catch (err: unknown) {
@@ -512,17 +516,19 @@ export default function AdminOrdersPage() {
             <CheckCircle className="h-6 w-6 text-emerald-600" />
           </div>
           <h3 className="text-base font-semibold text-foreground">{t("admin.markPaidConfirm")}</h3>
+          <div className="w-full text-left"><label htmlFor="mark-paid-reason" className="mb-1 block text-sm font-medium">操作原因</label><textarea id="mark-paid-reason" value={markPaidReason} onChange={e=>setMarkPaidReason(e.target.value)} placeholder="例如：已核对链上交易并确认到账" className="min-h-20 w-full rounded-lg border border-input bg-background p-3 text-sm"/><p className="mt-1 text-xs text-muted-foreground">该原因会永久记录在操作日志中。</p></div>
           <div className="flex w-full gap-3">
             <button
               type="button"
               className="flex-1 rounded-lg border border-input bg-transparent px-4 py-2 text-sm font-medium text-foreground hover:bg-accent transition-colors"
-              onClick={() => setMarkPaidConfirm(null)}
+              onClick={() => { setMarkPaidConfirm(null); setMarkPaidReason("") }}
             >
               {t("admin.cancel")}
             </button>
             <button
               type="button"
-              className="flex-1 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 transition-colors"
+              disabled={markPaidReason.trim().length < 4}
+              className="flex-1 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 transition-colors disabled:opacity-50"
               onClick={() => markPaidConfirm && handleMarkPaid(markPaidConfirm)}
             >
               {t("admin.markPaidBtn")}
