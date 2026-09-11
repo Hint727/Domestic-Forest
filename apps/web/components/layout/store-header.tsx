@@ -140,7 +140,7 @@ export function StoreHeader({ siteName }: StoreHeaderProps) {
   }
 
   return (
-    <header className="sticky top-0 z-50 border-b border-border bg-background shadow-[0_2px_12px_rgba(0,0,0,0.08)]">
+    <header className="sticky top-0 z-50 border-b border-border/70 bg-background/80 shadow-[0_2px_12px_rgba(0,0,0,0.06)] backdrop-blur-xl supports-[backdrop-filter]:bg-background/70">
       <div className="mx-auto flex h-14 max-w-[1500px] items-center px-4 lg:px-6">
         {/* Logo -- fixed width to balance right actions */}
         <div className="flex min-w-0 flex-1 items-center">
@@ -166,8 +166,8 @@ export function StoreHeader({ siteName }: StoreHeaderProps) {
                 className={cn(
                   "relative rounded-lg px-3 py-2 text-sm font-medium transition-colors",
                   isActive
-                    ? "bg-primary text-primary-foreground shadow-sm"
-                    : "text-muted-foreground hover:bg-muted hover:text-foreground"
+                    ? "bg-primary/15 text-primary shadow-sm ring-1 ring-primary/40"
+                    : "text-muted-foreground hover:bg-background hover:text-foreground hover:shadow-sm hover:ring-1 hover:ring-border"
                 )}
                 aria-current={isActive ? "location" : undefined}
               >
@@ -185,8 +185,8 @@ export function StoreHeader({ siteName }: StoreHeaderProps) {
             className={cn(
               "inline-flex h-10 min-w-10 items-center justify-center gap-1.5 rounded-lg px-2.5 text-sm font-medium transition-colors",
               searchOpen
-                ? "bg-primary/10 text-primary"
-                : "text-muted-foreground hover:bg-muted hover:text-foreground"
+                ? "bg-primary/15 text-primary shadow-sm ring-1 ring-primary/40"
+                : "text-muted-foreground hover:bg-background hover:text-foreground hover:shadow-sm hover:ring-1 hover:ring-border"
             )}
             aria-label={locale === "zh" ? "搜索商品" : "Search products"}
             aria-expanded={searchOpen}
@@ -211,7 +211,7 @@ export function StoreHeader({ siteName }: StoreHeaderProps) {
                   href={link.href}
                   className={cn(
                     "relative inline-flex h-10 items-center gap-1.5 rounded-lg px-2.5 text-sm font-medium transition-colors xl:px-3",
-                    isActive ? "bg-primary text-primary-foreground shadow-sm" : "text-muted-foreground hover:bg-muted hover:text-foreground"
+                    isActive ? "bg-primary/15 text-primary shadow-sm ring-1 ring-primary/40" : "text-muted-foreground hover:bg-background hover:text-foreground hover:shadow-sm hover:ring-1 hover:ring-border"
                   )}
                   aria-current={isActive ? "page" : undefined}
                 >
@@ -231,7 +231,7 @@ export function StoreHeader({ siteName }: StoreHeaderProps) {
           <div ref={displaySettingsRef} className="relative hidden lg:block">
             <button
               onClick={() => setDisplaySettingsOpen(!displaySettingsOpen)}
-              className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+              className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-background hover:text-foreground hover:shadow-sm hover:ring-1 hover:ring-border"
               aria-label={locale === "zh" ? "显示设置" : "Display settings"}
               aria-expanded={displaySettingsOpen}
             >
