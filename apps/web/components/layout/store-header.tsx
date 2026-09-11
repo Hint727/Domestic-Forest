@@ -32,7 +32,7 @@ export function StoreHeader({ siteName }: StoreHeaderProps) {
   const [userMenuOpen, setUserMenuOpen] = useState(false)
   const [displaySettingsOpen, setDisplaySettingsOpen] = useState(false)
   const [sortOpen, setSortOpen] = useState(false)
-  const [activeHash, setActiveHash] = useState("")
+  const [activeHomeSection, setActiveHomeSection] = useState<"home" | "products">("home")
   const searchInputRef = useRef<HTMLInputElement>(null)
   const sortRef = useRef<HTMLDivElement>(null)
   const userMenuRef = useRef<HTMLDivElement>(null)
@@ -79,11 +79,30 @@ export function StoreHeader({ siteName }: StoreHeaderProps) {
     return () => document.removeEventListener("mousedown", handleClick)
   }, [])
 
+  // 首页与商品中心属于同一页面，用实际滚动位置保持唯一激活状态。
   useEffect(() => {
-    const syncHash = () => setActiveHash(window.location.hash)
-    syncHash()
-    window.addEventListener("hashchange", syncHash)
-    return () => window.removeEventListener("hashchange", syncHash)
+    if (pathname !== "/") {
+      setActiveHomeSection("home")
+      return
+    }
+
+    let frame = 0
+    const syncActiveSection = () => {
+      cancelAnimationFrame(frame)
+      frame = requestAnimationFrame(() => {
+        const catalog = document.getElementById("product-catalog")
+        setActiveHomeSection(catalog && catalog.getBoundingClientRect().top <= 120 ? "products" : "home")
+      })
+    }
+
+    syncActiveSection()
+    window.addEventListener("scroll", syncActiveSection, { passive: true })
+    window.addEventListener("hashchange", syncActiveSection)
+    return () => {
+      cancelAnimationFrame(frame)
+      window.removeEventListener("scroll", syncActiveSection)
+      window.removeEventListener("hashchange", syncActiveSection)
+    }
   }, [pathname])
 
   const primaryLinks = [
@@ -95,6 +114,10 @@ export function StoreHeader({ siteName }: StoreHeaderProps) {
     { href: "/cart", label: t("nav.cart"), icon: ShoppingCart },
     { href: "/order/query", label: t("nav.orders"), icon: ClipboardList },
   ]
+
+  const isPrimaryActive = (href: string) => pathname === "/" && (
+    href === "/" ? activeHomeSection === "home" : activeHomeSection === "products"
+  )
 
   const toggleTheme = () => setTheme(resolvedTheme === "dark" ? "light" : "dark")
   const toggleLocale = () => setLocale(locale === "zh" ? "en" : "zh")
@@ -117,7 +140,7 @@ export function StoreHeader({ siteName }: StoreHeaderProps) {
   }
 
   return (
-    <header className="sticky top-0 z-50 border-b border-border/70 bg-background/90 shadow-[0_1px_8px_rgba(0,0,0,0.035)] backdrop-blur-xl">
+    <header className="sticky top-0 z-50 border-b border-border bg-background shadow-[0_2px_12px_rgba(0,0,0,0.08)]">
       <div className="mx-auto flex h-14 max-w-[1500px] items-center px-4 lg:px-6">
         {/* Logo -- fixed width to balance right actions */}
         <div className="flex min-w-0 flex-1 items-center">
@@ -134,20 +157,19 @@ export function StoreHeader({ siteName }: StoreHeaderProps) {
         {/* Full navigation starts at desktop width; tablets use the drawer. */}
         <nav className="hidden items-center gap-1 lg:flex" aria-label={locale === "zh" ? "主导航" : "Main navigation"}>
           {primaryLinks.map((link) => {
-            const isActive = link.href === "/"
-              ? pathname === "/" && activeHash !== "#product-catalog"
-              : pathname === "/" && activeHash === "#product-catalog"
+            const isActive = isPrimaryActive(link.href)
             const Icon = link.icon
             return (
               <Link
                 key={link.href}
                 href={link.href}
                 className={cn(
-                  "relative rounded-md px-3 py-2 text-sm font-medium transition-colors hover:bg-accent hover:text-accent-foreground",
+                  "relative rounded-lg px-3 py-2 text-sm font-medium transition-colors",
                   isActive
-                    ? "bg-primary/10 text-primary"
-                    : "text-muted-foreground"
+                    ? "bg-primary text-primary-foreground shadow-sm"
+                    : "text-muted-foreground hover:bg-muted hover:text-foreground"
                 )}
+                aria-current={isActive ? "location" : undefined}
               >
                 <span className="flex items-center gap-1.5"><Icon className="h-3.5 w-3.5" />{link.label}</span>
               </Link>
@@ -164,7 +186,7 @@ export function StoreHeader({ siteName }: StoreHeaderProps) {
               "inline-flex h-10 min-w-10 items-center justify-center gap-1.5 rounded-lg px-2.5 text-sm font-medium transition-colors",
               searchOpen
                 ? "bg-primary/10 text-primary"
-                : "text-muted-foreground hover:bg-accent hover:text-accent-foreground"
+                : "text-muted-foreground hover:bg-muted hover:text-foreground"
             )}
             aria-label={locale === "zh" ? "搜索商品" : "Search products"}
             aria-expanded={searchOpen}
@@ -188,9 +210,10 @@ export function StoreHeader({ siteName }: StoreHeaderProps) {
                   key={link.href}
                   href={link.href}
                   className={cn(
-                    "relative inline-flex h-10 items-center gap-1.5 rounded-lg px-2.5 text-sm font-medium transition-colors hover:bg-accent hover:text-accent-foreground xl:px-3",
-                    isActive ? "bg-primary/10 text-primary" : "text-muted-foreground"
+                    "relative inline-flex h-10 items-center gap-1.5 rounded-lg px-2.5 text-sm font-medium transition-colors xl:px-3",
+                    isActive ? "bg-primary text-primary-foreground shadow-sm" : "text-muted-foreground hover:bg-muted hover:text-foreground"
                   )}
+                  aria-current={isActive ? "page" : undefined}
                 >
                   <Icon className="h-4 w-4" />
                   <span className="hidden xl:inline">{link.label}</span>
@@ -208,7 +231,7 @@ export function StoreHeader({ siteName }: StoreHeaderProps) {
           <div ref={displaySettingsRef} className="relative hidden lg:block">
             <button
               onClick={() => setDisplaySettingsOpen(!displaySettingsOpen)}
-              className="inline-flex h-10 w-10 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
+              className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
               aria-label={locale === "zh" ? "显示设置" : "Display settings"}
               aria-expanded={displaySettingsOpen}
             >
@@ -429,9 +452,9 @@ export function StoreHeader({ siteName }: StoreHeaderProps) {
                   onClick={() => setMobileMenuOpen(false)}
                   className={cn(
                     "flex min-h-11 items-center gap-2 rounded-lg px-3 text-sm font-medium transition-colors",
-                    pathname === link.href
-                      ? "bg-accent text-accent-foreground"
-                      : "text-muted-foreground hover:bg-accent hover:text-accent-foreground"
+                    (primaryLinks.includes(link) ? isPrimaryActive(link.href) : pathname === link.href)
+                      ? "bg-primary text-primary-foreground"
+                      : "text-muted-foreground hover:bg-muted hover:text-foreground"
                   )}
                 >
                   <Icon className="h-4 w-4" />
