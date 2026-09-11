@@ -3,7 +3,7 @@
 import { useCallback, useRef, useState, useEffect } from "react"
 import { usePathname } from "next/navigation"
 import Link from "next/link"
-import { ShoppingCart, User, LogIn, Menu, X, Globe, Moon, Sun, Package, Search, Settings, ChevronDown, SlidersHorizontal, LogOut, Palette } from "lucide-react"
+import { ShoppingCart, User, LogIn, Menu, X, Globe, Moon, Sun, Package, Search, Settings, ChevronDown, SlidersHorizontal, LogOut, Palette, House, LayoutGrid, ClipboardList } from "lucide-react"
 import { useAuth, useLocale, useTheme, useColorScheme, useSearch, useCart, useSiteConfig, COLOR_SCHEMES, type SortKey } from "@/lib/context"
 import { cn } from "@/lib/utils"
 
@@ -32,6 +32,7 @@ export function StoreHeader({ siteName }: StoreHeaderProps) {
   const [userMenuOpen, setUserMenuOpen] = useState(false)
   const [displaySettingsOpen, setDisplaySettingsOpen] = useState(false)
   const [sortOpen, setSortOpen] = useState(false)
+  const [activeHash, setActiveHash] = useState("")
   const searchInputRef = useRef<HTMLInputElement>(null)
   const sortRef = useRef<HTMLDivElement>(null)
   const userMenuRef = useRef<HTMLDivElement>(null)
@@ -78,10 +79,21 @@ export function StoreHeader({ siteName }: StoreHeaderProps) {
     return () => document.removeEventListener("mousedown", handleClick)
   }, [])
 
-  const navLinks = [
-    { href: "/", label: t("nav.home") },
-    { href: "/cart", label: t("nav.cart") },
-    { href: "/order/query", label: t("nav.orders") },
+  useEffect(() => {
+    const syncHash = () => setActiveHash(window.location.hash)
+    syncHash()
+    window.addEventListener("hashchange", syncHash)
+    return () => window.removeEventListener("hashchange", syncHash)
+  }, [pathname])
+
+  const primaryLinks = [
+    { href: "/", label: t("nav.home"), icon: House },
+    { href: "/#product-catalog", label: t("nav.products"), icon: LayoutGrid },
+  ]
+
+  const transactionLinks = [
+    { href: "/cart", label: t("nav.cart"), icon: ShoppingCart },
+    { href: "/order/query", label: t("nav.orders"), icon: ClipboardList },
   ]
 
   const toggleTheme = () => setTheme(resolvedTheme === "dark" ? "light" : "dark")
@@ -105,8 +117,8 @@ export function StoreHeader({ siteName }: StoreHeaderProps) {
   }
 
   return (
-    <header className="sticky top-0 z-50 border-b border-border bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
-      <div className="mx-auto flex h-14 max-w-7xl items-center px-4 lg:px-6">
+    <header className="sticky top-0 z-50 border-b border-border/70 bg-background/90 shadow-[0_1px_8px_rgba(0,0,0,0.035)] backdrop-blur-xl">
+      <div className="mx-auto flex h-14 max-w-[1500px] items-center px-4 lg:px-6">
         {/* Logo -- fixed width to balance right actions */}
         <div className="flex min-w-0 flex-1 items-center">
           <Link href="/" className="flex shrink-0 items-center gap-2.5 text-foreground">
@@ -121,33 +133,23 @@ export function StoreHeader({ siteName }: StoreHeaderProps) {
 
         {/* Full navigation starts at desktop width; tablets use the drawer. */}
         <nav className="hidden items-center gap-1 lg:flex" aria-label={locale === "zh" ? "主导航" : "Main navigation"}>
-          {navLinks.map((link) => {
-            const isCart = link.href === "/cart"
+          {primaryLinks.map((link) => {
+            const isActive = link.href === "/"
+              ? pathname === "/" && activeHash !== "#product-catalog"
+              : pathname === "/" && activeHash === "#product-catalog"
+            const Icon = link.icon
             return (
               <Link
                 key={link.href}
                 href={link.href}
                 className={cn(
                   "relative rounded-md px-3 py-2 text-sm font-medium transition-colors hover:bg-accent hover:text-accent-foreground",
-                  pathname === link.href
-                    ? "bg-accent text-accent-foreground"
+                  isActive
+                    ? "bg-primary/10 text-primary"
                     : "text-muted-foreground"
                 )}
               >
-                {isCart ? (
-                  <span className="flex items-center gap-1.5">
-                    <ShoppingCart className="h-3.5 w-3.5" />
-                    {link.label}
-                    {cartItemCount > 0 && (
-                      <span className="relative flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-primary px-1 text-[10px] font-bold leading-none text-primary-foreground shadow-sm">
-                        {cartItemCount > 99 ? "99+" : cartItemCount}
-                        <span className="absolute inset-0 animate-ping rounded-full bg-primary opacity-20" />
-                      </span>
-                    )}
-                  </span>
-                ) : (
-                  link.label
-                )}
+                <span className="flex items-center gap-1.5"><Icon className="h-3.5 w-3.5" />{link.label}</span>
               </Link>
             )
           })}
@@ -174,6 +176,33 @@ export function StoreHeader({ siteName }: StoreHeaderProps) {
               </span>
             )}
           </button>
+
+          {/* Transaction shortcuts stay grouped on the right. */}
+          <div className="hidden items-center gap-0.5 lg:flex">
+            {transactionLinks.map((link) => {
+              const Icon = link.icon
+              const isCart = link.href === "/cart"
+              const isActive = pathname === link.href
+              return (
+                <Link
+                  key={link.href}
+                  href={link.href}
+                  className={cn(
+                    "relative inline-flex h-10 items-center gap-1.5 rounded-lg px-2.5 text-sm font-medium transition-colors hover:bg-accent hover:text-accent-foreground xl:px-3",
+                    isActive ? "bg-primary/10 text-primary" : "text-muted-foreground"
+                  )}
+                >
+                  <Icon className="h-4 w-4" />
+                  <span className="hidden xl:inline">{link.label}</span>
+                  {isCart && cartItemCount > 0 && (
+                    <span className="flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-primary px-1 text-[10px] font-bold leading-none text-primary-foreground">
+                      {cartItemCount > 99 ? "99+" : cartItemCount}
+                    </span>
+                  )}
+                </Link>
+              )
+            })}
+          </div>
 
           {/* Desktop display settings groups color, theme and language. */}
           <div ref={displaySettingsRef} className="relative hidden lg:block">
@@ -289,7 +318,7 @@ export function StoreHeader({ siteName }: StoreHeaderProps) {
       {/* Expanded Search Bar + Sort/Filter */}
       {searchOpen && (
         <div className="border-t border-border bg-background/95 backdrop-blur">
-          <div className="mx-auto max-w-7xl px-4 py-3 lg:px-6">
+          <div className="mx-auto max-w-[1500px] px-4 py-3 lg:px-6">
             <div className="flex items-center gap-2">
               {/* Search Input */}
               <div className="relative flex-1">
@@ -390,8 +419,9 @@ export function StoreHeader({ siteName }: StoreHeaderProps) {
         <div className="absolute inset-x-0 top-full z-50 h-[calc(100vh-3.5rem)] bg-foreground/20 backdrop-blur-[2px] lg:hidden" onClick={() => setMobileMenuOpen(false)}>
         <nav className="ml-auto h-full w-full max-w-sm overflow-y-auto border-l border-border bg-background px-4 py-5 shadow-2xl" aria-label={locale === "zh" ? "移动导航" : "Mobile navigation"} onClick={(event) => event.stopPropagation()}>
           <div className="flex flex-col gap-1.5">
-            {navLinks.map((link) => {
+            {[...primaryLinks, ...transactionLinks].map((link) => {
               const isCart = link.href === "/cart"
+              const Icon = link.icon
               return (
                 <Link
                   key={link.href}
@@ -404,7 +434,7 @@ export function StoreHeader({ siteName }: StoreHeaderProps) {
                       : "text-muted-foreground hover:bg-accent hover:text-accent-foreground"
                   )}
                 >
-                  {isCart && <ShoppingCart className="h-4 w-4" />}
+                  <Icon className="h-4 w-4" />
                   {link.label}
                   {isCart && cartItemCount > 0 && (
                     <span className="flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-bold text-primary-foreground">

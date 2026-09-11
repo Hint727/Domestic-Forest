@@ -3,6 +3,7 @@ export type Locale = "zh" | "en"
 const zh = {
   // Nav
   "nav.home": "首页",
+  "nav.products": "商品中心",
   "nav.cart": "购物车",
   "nav.orders": "订单查询",
   "nav.login": "登录",
@@ -642,6 +643,7 @@ const zh = {
 const en: Record<keyof typeof zh, string> = {
   // Nav
   "nav.home": "Home",
+  "nav.products": "Products",
   "nav.cart": "Cart",
   "nav.orders": "Order Query",
   "nav.login": "Login",
