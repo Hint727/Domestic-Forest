@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useCallback } from "react"
 import { usePathname } from "next/navigation"
-import { Wrench, Mail, X } from "lucide-react"
+import { Wrench, Mail, X, Info } from "lucide-react"
 import ReactMarkdown from "react-markdown"
 import { StoreHeader } from "@/components/layout/store-header"
 import { StoreFooter } from "@/components/layout/store-footer"
@@ -67,16 +67,26 @@ function MaintenanceAdminBanner() {
 }
 
 const POPUP_DISMISSED_KEY = "popup_dismissed"
+const POPUP_DISMISSED_TODAY_KEY = "popup_dismissed_today"
+const getLocalDateKey = () => {
+  const now = new Date()
+  const year = now.getFullYear()
+  const month = String(now.getMonth() + 1).padStart(2, "0")
+  const day = String(now.getDate()).padStart(2, "0")
+  return `${year}-${month}-${day}`
+}
 
 function PopupAnnouncement() {
   const { config } = useSiteConfig()
   const [open, setOpen] = useState(false)
+  const [dismissToday, setDismissToday] = useState(false)
 
   useEffect(() => {
     if (
       config?.popup_enabled &&
       config.popup_content &&
-      !sessionStorage.getItem(POPUP_DISMISSED_KEY)
+      !sessionStorage.getItem(POPUP_DISMISSED_KEY) &&
+      localStorage.getItem(POPUP_DISMISSED_TODAY_KEY) !== getLocalDateKey()
     ) {
       setOpen(true)
     }
@@ -85,16 +95,18 @@ function PopupAnnouncement() {
   const handleClose = useCallback(() => {
     setOpen(false)
     sessionStorage.setItem(POPUP_DISMISSED_KEY, "1")
-  }, [])
+    if (dismissToday) localStorage.setItem(POPUP_DISMISSED_TODAY_KEY, getLocalDateKey())
+  }, [dismissToday])
 
   if (!open) return null
 
   return (
     <Modal open={open} onClose={handleClose} className="max-w-lg">
-      <div className="flex items-center justify-between border-b border-border px-6 py-4">
-        <h2 className="text-base font-semibold text-foreground">公告</h2>
+      <div className="flex items-center justify-between border-b border-border px-5 py-4 sm:px-6">
+        <div className="flex items-center gap-3"><span className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/10 text-primary"><Info className="h-5 w-5" /></span><div><h2 className="text-base font-bold text-foreground">{config?.popup_title||"购买前请确认商品说明"}</h2><p className="text-xs text-muted-foreground">请确认商品适用条件、库存与售后规则</p></div></div>
         <button
           type="button"
+          aria-label="关闭购买说明"
           className="rounded-lg p-1 text-muted-foreground hover:bg-accent hover:text-foreground transition-colors"
           onClick={handleClose}
         >
@@ -106,13 +118,14 @@ function PopupAnnouncement() {
           <ReactMarkdown>{config!.popup_content!}</ReactMarkdown>
         </div>
       </div>
-      <div className="flex justify-end border-t border-border px-6 py-3">
+      <div className="flex flex-col-reverse gap-3 border-t border-border px-5 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+        <label className="flex cursor-pointer items-center gap-2 text-xs text-muted-foreground"><input type="checkbox" checked={dismissToday} onChange={event=>setDismissToday(event.target.checked)} className="h-4 w-4 rounded border-input accent-primary"/>今日不再提示</label>
         <button
           type="button"
           className="rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 transition-colors"
           onClick={handleClose}
         >
-          我知道了
+          关闭
         </button>
       </div>
     </Modal>
@@ -151,7 +164,7 @@ export function StoreShell({ siteName, children }: StoreShellProps) {
       {isMaintenance && isAdmin && <MaintenanceAdminBanner />}
       <AnnouncementBar />
       <StoreHeader siteName={siteName} />
-      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 lg:px-6">{children}</main>
+      <main className="mx-auto w-full max-w-[1600px] flex-1 px-4 py-5 lg:px-6">{children}</main>
       <StoreFooter />
       <PopupAnnouncement />
       <SupportWidget />

@@ -1,13 +1,26 @@
 "use client"
 
 import Link from "next/link"
-import { Zap, Package, AlertTriangle } from "lucide-react"
+import { Zap, Package, AlertTriangle, ShieldCheck } from "lucide-react"
 import type { ProductCard as ProductCardType } from "@/types"
 import { useLocale } from "@/lib/context"
 import { cn, formatAmount, getCurrencySymbol } from "@/lib/utils"
 
 interface ProductCardProps {
   product: ProductCardType
+}
+
+function getDescriptionPreview(value: string) {
+  return value
+    .replace(/<[^>]*>/g, " ")
+    .replace(/&nbsp;/gi, " ")
+    .replace(/&amp;/gi, "&")
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">")
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;/gi, "'")
+    .replace(/\s+/g, " ")
+    .trim()
 }
 
 export function ProductCard({ product }: ProductCardProps) {
@@ -23,6 +36,9 @@ export function ProductCard({ product }: ProductCardProps) {
       : "bg-emerald-500"
 
   const productUrl = `/product/${product.id}`
+  const descriptionPreview = product.description
+    ? getDescriptionPreview(product.description)
+    : ""
 
   return (
     <article aria-label={`${product.title}，${inStock ? `${t("home.stock")} ${product.stock_available}` : t("home.soldOut")}`} className={cn("group/card relative flex flex-col overflow-hidden rounded-xl border border-border/60 bg-card transition-[transform,border-color,box-shadow] duration-200 hover:border-border",inStock&&"hover:-translate-y-0.5 hover:shadow-lg hover:shadow-black/5")}>
@@ -47,12 +63,15 @@ export function ProductCard({ product }: ProductCardProps) {
 
       {/* Content */}
       <div className="flex flex-1 flex-col gap-1.5 p-3">
+        {product.category_path && <p className="truncate text-[11px] font-medium text-muted-foreground">{product.category_path}</p>}
         {/* Title */}
         <Link href={productUrl}>
           <h3 className="line-clamp-2 cursor-pointer text-[15px] font-bold leading-snug tracking-tight text-card-foreground">
             {product.title}
           </h3>
         </Link>
+
+        {descriptionPreview && <p className="line-clamp-2 min-h-8 text-xs leading-4 text-muted-foreground">{descriptionPreview}</p>}
 
         {/* Tags row */}
         <div className="flex items-center justify-between">
@@ -63,6 +82,9 @@ export function ProductCard({ product }: ProductCardProps) {
                 {t("home.instantDelivery")}
               </span>
             )}
+            <span className="hidden items-center gap-0.5 rounded bg-blue-100 px-1.5 py-0.5 text-[10px] font-semibold text-blue-700 dark:bg-blue-900/40 dark:text-blue-300 sm:inline-flex">
+              <ShieldCheck className="h-2.5 w-2.5" />24h
+            </span>
             {lowStock && (
               <span className="inline-flex items-center gap-0.5 rounded bg-red-100 px-1.5 py-0.5 text-xs font-semibold text-red-600 dark:bg-red-900/40 dark:text-red-300">
                 <AlertTriangle className="h-2.5 w-2.5" />
@@ -84,11 +106,11 @@ export function ProductCard({ product }: ProductCardProps) {
 
         {/* Price + Buy Now */}
         <div className="mt-auto flex items-center justify-between border-t border-border/40 pt-2">
-          <div className="flex items-baseline gap-0.5">
+          <div className="flex min-w-0 items-baseline gap-0.5">
             <span className="text-sm font-extrabold text-primary">
               {getCurrencySymbol(product.currency)}
             </span>
-            <span className="text-xl font-extrabold tracking-tight text-primary">
+            <span className="text-lg font-extrabold tracking-tight text-primary sm:text-xl">
               {formatAmount(product.base_price, product.currency)}
             </span>
             {product.has_specs && (

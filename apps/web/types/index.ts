@@ -118,6 +118,7 @@ export interface ProductCard {
   currency?: string
   category_id: string
   category_name?: string
+  category_path?: string
   attributes?: ProductAttribute[]
   stock_available: number
   has_specs: boolean
@@ -309,6 +310,7 @@ export interface SiteConfig {
   announcement_enabled: boolean
   announcement?: string
   popup_enabled: boolean
+  popup_title?: string
   popup_content?: string
   contact_email?: string
   contact_telegram?: string

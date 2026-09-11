@@ -315,7 +315,12 @@ export default function AdminSiteConfigPage() {
                 )} />
               </button>
             </div>
-            {/* ④ 弹窗公告内容（Markdown 编辑器 + 图片上传） */}
+            {/* ④ 购买说明弹窗 */}
+            <div className="flex flex-col gap-1.5">
+              <label className="text-sm font-medium text-foreground">购买说明标题</label>
+              <input type="text" maxLength={60} className="h-10 rounded-lg border border-input bg-background px-3 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring" value={getValue("popup_title")} onChange={(e)=>setValue("popup_title",e.target.value)} placeholder="购买前请确认商品说明" />
+              <p className="text-xs text-muted-foreground">启用后访客进入网站时展示；访客可选择“今日不再提示”。</p>
+            </div>
             <div className="flex flex-col gap-1.5">
               <div className="flex items-center justify-between">
                 <label className="text-sm font-medium text-foreground">{t("admin.popupContent")}</label>
