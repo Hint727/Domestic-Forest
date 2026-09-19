@@ -91,10 +91,10 @@ jobs:
           IMGURL_UID: ${{ secrets.FOREST_IMGURL_UID }}
           IMGURL_TOKEN: ${{ secrets.FOREST_IMGURL_TOKEN }}
         run: |
-          if [ -n "$IMGURL_UID" ] && [ -n "$IMGURL_TOKEN" ]; then
-            jq -n --arg uid "$IMGURL_UID" --arg token "$IMGURL_TOKEN" '{IMGURL_UID:$uid,IMGURL_TOKEN:$token}' | pnpm wrangler secret bulk --config wrangler.ci.jsonc
+          if [ -n "$IMGURL_TOKEN" ]; then
+            jq -n --arg uid "$IMGURL_UID" --arg token "$IMGURL_TOKEN" '{IMGURL_TOKEN:$token} + (if $uid == "" then {} else {IMGURL_UID:$uid} end)' | pnpm wrangler secret bulk --config wrangler.ci.jsonc
           else
-            echo "ImgURL secrets are not configured; local image upload remains unavailable."
+            echo "ImgURL token is not configured; local image upload remains unavailable."
           fi
       - name: Deploy API Worker
         working-directory: apps/worker

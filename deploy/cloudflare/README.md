@@ -27,12 +27,15 @@ TRC-20 与 BEP-20 必须分别创建渠道并使用对应网络地址。用户�
 ## ImgURL 图片上传（当前方案）
 
 Forest 管理员上传图片时，文件先由 API Worker 校验，再由 Worker 转发至 ImgURL。
-UID 和 API Token 只保存在 GitHub Secrets 与 Worker Secrets 中，不会发送到浏览器。
+API Token 只保存在 GitHub Secrets 与 Worker Secrets 中，不会发送到浏览器。当前默认使用
+ImgURL v3 Bearer Token（`sk-` 开头）；旧版 v2 仍可通过 UID + Token 自动兼容。
 
 在 GitHub 仓库 `Settings → Secrets and variables → Actions → Secrets` 中设置：
 
-- `FOREST_IMGURL_UID`
 - `FOREST_IMGURL_TOKEN`
+
+v3 不需要 UID。只有继续使用旧版 v2 Token 时，才额外设置可选的
+`FOREST_IMGURL_UID`。
 
 重新运行 `Deploy Forest API to Cloudflare` 后生效。上传只允许后台管理员使用，
 支持 JPG、PNG、GIF、WebP，单图最大 5MB；Worker 会同时核对 MIME 类型和文件头，
