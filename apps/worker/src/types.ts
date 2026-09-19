@@ -23,6 +23,11 @@ export interface Env {
   SUPPLIER_GENERIC_API_SECRET?: string;
   HSTORA_API_KEY?: string;
   HSTORA_API_SECRET?: string;
+  QINIU_ACCESS_KEY?: string;
+  QINIU_SECRET_KEY?: string;
+  QINIU_BUCKET?: string;
+  QINIU_PUBLIC_BASE_URL?: string;
+  QINIU_UPLOAD_URL?: string;
 }
 
 export interface AuthUser { id: string; username: string; role: string; session_id?: string }

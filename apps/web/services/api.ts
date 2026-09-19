@@ -221,32 +221,6 @@ async function request<T>(
   return body.data
 }
 
-async function uploadRequest<T>(path: string, formData: FormData): Promise<T> {
-  const headers: Record<string, string> = {}
-
-  const res = await fetch(`${API_BASE}${path}`, {
-    method: "POST",
-    headers,
-    body: formData,
-  })
-
-  if (!res.ok) {
-    if (res.status === 401) {
-      handleUnauthorized()
-    }
-    const body = await res.json().catch(() => ({ code: res.status, message: res.statusText }))
-    throw new ApiError(body.code || res.status, body.message || res.statusText, body.params)
-  }
-
-  const body: ApiResponse<T> = await res.json()
-
-  if (body.code !== 0) {
-    throw new ApiError(body.code, body.message, body.params)
-  }
-
-  return body.data
-}
-
 // ============================================================
 // Mock Fallback
 // ============================================================
@@ -472,10 +446,23 @@ export const adminProductApi = {
   setWholesaleRules: (productId: string, data: { spec_id?: string | null; rules: { min_quantity: number; unit_price: number }[] }) =>
     request<null>(`/admin/products/${productId}/wholesale-rules`, { method: "POST", body: JSON.stringify(data) }),
   // Image upload
-  uploadImage: (file: File) => {
+  uploadImage: async (file: File) => {
+    const upload = await request<{ token: string; key: string; upload_url: string; public_url: string; expires_in: number }>("/upload/token", {
+      method: "POST",
+      body: JSON.stringify({ file_name: file.name, content_type: file.type, size: file.size }),
+    })
     const formData = new FormData()
+    formData.append("token", upload.token)
+    formData.append("key", upload.key)
     formData.append("file", file)
-    return uploadRequest<{ url: string }>("/upload/image", formData)
+    const response = await fetch(upload.upload_url, { method: "POST", body: formData })
+    if (!response.ok) {
+      const error = await response.json().catch(() => null) as { error?: string } | null
+      throw new Error(error?.error || `图片上传失败（${response.status}）`)
+    }
+    const result = await response.json().catch(() => null) as { key?: string } | null
+    if (!result?.key || result.key !== upload.key) throw new Error("图片存储返回结果无效")
+    return { url: upload.public_url }
   },
 }
 

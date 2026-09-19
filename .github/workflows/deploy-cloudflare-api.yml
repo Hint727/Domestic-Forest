@@ -28,7 +28,10 @@ jobs:
           D1_DATABASE_ID: ${{ vars.CLOUDFLARE_D1_DATABASE_ID }}
           FOREST_WEB_URL: ${{ vars.FOREST_WEB_URL }}
           TURNSTILE_SITE_KEY: ${{ vars.FOREST_TURNSTILE_SITE_KEY }}
-        run: jq --arg id "$D1_DATABASE_ID" --arg origin "${FOREST_WEB_URL:-https://placeholder.invalid}" --arg turnstile "$TURNSTILE_SITE_KEY" '.d1_databases[0].database_id=$id | .vars.CORS_ALLOWED_ORIGIN=$origin | .vars.TURNSTILE_SITE_KEY=$turnstile' wrangler.jsonc > wrangler.ci.jsonc
+          QINIU_BUCKET: ${{ vars.FOREST_QINIU_BUCKET }}
+          QINIU_PUBLIC_BASE_URL: ${{ vars.FOREST_QINIU_PUBLIC_BASE_URL }}
+          QINIU_UPLOAD_URL: ${{ vars.FOREST_QINIU_UPLOAD_URL }}
+        run: jq --arg id "$D1_DATABASE_ID" --arg origin "${FOREST_WEB_URL:-https://placeholder.invalid}" --arg turnstile "$TURNSTILE_SITE_KEY" --arg bucket "$QINIU_BUCKET" --arg public_url "$QINIU_PUBLIC_BASE_URL" --arg upload_url "${QINIU_UPLOAD_URL:-https://upload.qiniup.com}" '.d1_databases[0].database_id=$id | .vars.CORS_ALLOWED_ORIGIN=$origin | .vars.TURNSTILE_SITE_KEY=$turnstile | .vars.QINIU_BUCKET=$bucket | .vars.QINIU_PUBLIC_BASE_URL=$public_url | .vars.QINIU_UPLOAD_URL=$upload_url' wrangler.jsonc > wrangler.ci.jsonc
       - name: Apply D1 schema
         working-directory: apps/worker
         env:
@@ -66,6 +69,19 @@ jobs:
             jq -n --arg hstora_key "$HSTORA_API_KEY" --arg hstora_secret "$HSTORA_API_SECRET" '{HSTORA_API_KEY:$hstora_key,HSTORA_API_SECRET:$hstora_secret}' | pnpm wrangler secret bulk --config wrangler.ci.jsonc
           else
             echo "HStora secrets are not configured; skipping optional supplier integration secrets."
+          fi
+      - name: Upload optional Qiniu image-storage secrets
+        working-directory: apps/worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          QINIU_ACCESS_KEY: ${{ secrets.FOREST_QINIU_ACCESS_KEY }}
+          QINIU_SECRET_KEY: ${{ secrets.FOREST_QINIU_SECRET_KEY }}
+        run: |
+          if [ -n "$QINIU_ACCESS_KEY" ] && [ -n "$QINIU_SECRET_KEY" ]; then
+            jq -n --arg access_key "$QINIU_ACCESS_KEY" --arg secret_key "$QINIU_SECRET_KEY" '{QINIU_ACCESS_KEY:$access_key,QINIU_SECRET_KEY:$secret_key}' | pnpm wrangler secret bulk --config wrangler.ci.jsonc
+          else
+            echo "Qiniu secrets are not configured; local image upload remains unavailable."
           fi
       - name: Deploy API Worker
         working-directory: apps/worker

@@ -23,3 +23,32 @@ BEP-20：`{"mode":"direct","wallet_address":"0x5ad73a46e1af2594b9af5bf6692d1327c
 
 TRC-20 与 BEP-20 必须分别创建渠道并使用对应网络地址。用户提交 TXID 后，服务端
 会再次核对链、官方 USDT 合约、收款地址、精确金额、时间、确认状态和 TXID 唯一性。
+
+## 七牛云图片直传（可选）
+
+Forest 的商品封面和站点图片支持“Worker 签发短期凭证，浏览器直传七牛 Kodo”。
+AccessKey/SecretKey 只保存在 GitHub Secrets 和 Worker Secrets 中，不会发送到浏览器。
+
+在 GitHub 仓库 `Settings → Secrets and variables → Actions` 中设置：
+
+Secrets：
+
+- `FOREST_QINIU_ACCESS_KEY`
+- `FOREST_QINIU_SECRET_KEY`
+
+Variables：
+
+- `FOREST_QINIU_BUCKET`：七牛空间名称
+- `FOREST_QINIU_PUBLIC_BASE_URL`：图片 HTTPS 域名，例如 `https://img.example.com`
+- `FOREST_QINIU_UPLOAD_URL`：空间对应上传域名；必须以七牛空间区域的官方地址为准
+
+七牛空间还需要配置：
+
+- 公开读取、自定义图片域名、HTTPS。
+- CORS 只允许 Forest 正式站点域名，方法允许 `POST`。
+- 正式图片目录 `products/` 不设置自动删除规则。
+- 如启用 Referer 防盗链，应允许空 Referer，避免直接打开图片、微信或部分代理环境出现 403。
+
+上传凭证有效期为 10 分钟，只允许一个由服务端生成的对象 Key；支持
+JPG、PNG、GIF、WebP，单图最大 10MB。未配置以上参数时，管理员仍可填写外部
+HTTPS 图片地址，但本地上传按钮会明确提示图片存储尚未配置。

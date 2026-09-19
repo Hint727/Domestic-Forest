@@ -90,3 +90,44 @@ export async function importBatches(ctx: Context) { if(!admin(ctx))return fail(1
 
 export async function uploadImage(ctx: Context) { if(!admin(ctx))return fail(10003,"无权访问",403); return fail(10001,"零成本模式未启用文件存储，请在商品中填写外部 HTTPS 图片地址",501); }
 export async function serveUpload(_ctx: Context) { return new Response("R2 storage is disabled in zero-cost mode",{status:404}); }
+
+const uploadMimeExtensions: Record<string,string> = {
+  "image/jpeg": "jpg",
+  "image/png": "png",
+  "image/gif": "gif",
+  "image/webp": "webp",
+};
+
+function base64Url(value: ArrayBuffer | string) {
+  const bytes = typeof value === "string" ? new TextEncoder().encode(value) : new Uint8Array(value);
+  let binary = "";
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary).replace(/\+/g,"-").replace(/\//g,"_");
+}
+
+async function qiniuUploadToken(accessKey: string, secretKey: string, policy: Record<string,unknown>) {
+  const encodedPolicy = base64Url(JSON.stringify(policy));
+  const cryptoKey = await crypto.subtle.importKey("raw",new TextEncoder().encode(secretKey),{name:"HMAC",hash:"SHA-1"},false,["sign"]);
+  const signature = await crypto.subtle.sign("HMAC",cryptoKey,new TextEncoder().encode(encodedPolicy));
+  return `${accessKey}:${base64Url(signature)}:${encodedPolicy}`;
+}
+
+export async function createUploadToken(ctx: Context) {
+  if(!admin(ctx))return fail(10003,"无权访问",403);
+  const { QINIU_ACCESS_KEY: accessKey, QINIU_SECRET_KEY: secretKey, QINIU_BUCKET: bucket, QINIU_PUBLIC_BASE_URL: baseUrl, QINIU_UPLOAD_URL: uploadUrl } = ctx.env;
+  if(!accessKey||!secretKey||!bucket||!baseUrl||!uploadUrl)return fail(10010,"图片存储尚未配置，请先设置七牛云环境变量",503);
+  let input: Row;
+  try { input=await body<Row>(ctx.request); } catch { return fail(10001,"上传参数格式错误",400); }
+  const contentType=String(input.content_type||"").toLowerCase(),size=Number(input.size||0),extension=uploadMimeExtensions[contentType];
+  if(!extension)return fail(10001,"仅支持 JPG、PNG、GIF、WebP 图片",400);
+  if(!Number.isFinite(size)||size<=0||size>10*1024*1024)return fail(10001,"图片大小必须在 10MB 以内",400);
+  let publicBaseUrl: URL, directUploadUrl: URL;
+  try { publicBaseUrl=new URL(baseUrl); directUploadUrl=new URL(uploadUrl); } catch { return fail(10010,"图片存储域名配置无效",503); }
+  if(publicBaseUrl.protocol!=="https:"||directUploadUrl.protocol!=="https:")return fail(10010,"图片存储必须使用 HTTPS",503);
+  const date=new Date(),key=`products/${date.getUTCFullYear()}/${String(date.getUTCMonth()+1).padStart(2,"0")}/${crypto.randomUUID()}.${extension}`;
+  const deadline=Math.floor(Date.now()/1000)+600;
+  const policy={scope:`${bucket}:${key}`,deadline,fsizeLimit:10*1024*1024,mimeLimit:"image/jpeg;image/png;image/gif;image/webp",insertOnly:1,returnBody:'{"key":$(key),"hash":$(etag)}'};
+  const token=await qiniuUploadToken(accessKey,secretKey,policy);
+  await log(ctx,"CREATE","UPLOAD_TOKEN",key,{content_type:contentType,size,expires_at:deadline});
+  return json({token,key,upload_url:directUploadUrl.toString(),public_url:new URL(key,publicBaseUrl.toString().replace(/\/?$/,"/")).toString(),expires_in:600});
+}

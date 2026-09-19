@@ -5,7 +5,7 @@ import { guestSession, hashPassword, PASSWORD_STORAGE_ITERATIONS, parseToken } f
 import { captcha, categories, changePassword, currencies, getProfile, login, paymentChannels, productDetail, productList, register, siteConfig } from "./public";
 import { createOrder, deliver, exportKeys, orderStatus, queryOrders, refreshStatus, userOrders } from "./orders";
 import { submitTxid } from "./payment";
-import { batchInvalidate, createCategory, createProduct, createSpec, deleteCategory, deleteProduct, deleteSpec, getRules, importBatches, importCards, invalidateCard, listCards, listSpecs, serveUpload, setRules, stockSummary, updateCategory, updateProduct, updateSpec, uploadImage } from "./admin-catalog";
+import { batchInvalidate, createCategory, createProduct, createSpec, createUploadToken, deleteCategory, deleteProduct, deleteSpec, getRules, importBatches, importCards, invalidateCard, listCards, listSpecs, serveUpload, setRules, stockSummary, updateCategory, updateProduct, updateSpec, uploadImage } from "./admin-catalog";
 import { listSessions, logout, mfaDisable, mfaEnable, mfaSetup, mfaStatus, revokeOtherSessions } from "./admin-security";
 import { adminOrder, adminOrders, approveTx, cardsByOrder, createPayment, dashboard, deletePayment, flagged, logs, maintenance, markPaid, rejectTx, riskConfig, salesTrend, siteConfigs, toggleUser, txReviews, updateConfigs, updatePayment, updateRisk, users } from "./admin-system";
 import { addCart, createCartOrder, getCart, points, removeCart, repay, updateCart } from "./cart";
@@ -94,6 +94,7 @@ router.on("GET", "/api/admin/card-keys/by-order/:id", cardsByOrder);
 router.on("POST", "/api/admin/card-keys/:id/invalidate", invalidateCard);
 router.on("POST", "/api/admin/card-keys/batch-invalidate", batchInvalidate);
 router.on("POST", "/api/upload/image", uploadImage);
+router.on("POST", "/api/upload/token", createUploadToken);
 router.on("GET", "/api/uploads/:key", serveUpload);
 
 let bootstrapped = false;
