@@ -41,17 +41,17 @@ export function ProductCard({ product }: ProductCardProps) {
     : ""
 
   return (
-    <article aria-label={`${product.title}，${inStock ? `${t("home.stock")} ${product.stock_available}` : t("home.soldOut")}`} className={cn("group/card relative flex flex-col overflow-hidden rounded-xl border border-border/60 bg-card transition-[transform,border-color,box-shadow] duration-200 hover:border-border",inStock&&"hover:-translate-y-0.5 hover:shadow-lg hover:shadow-black/5")}>
+    <article aria-label={`${product.title}，${inStock ? `${t("home.stock")} ${product.stock_available}` : t("home.soldOut")}`} className={cn("storefront-product-card group/card relative flex flex-col overflow-hidden rounded-2xl border border-border/60 bg-card transition-[transform,border-color,box-shadow] duration-300 hover:border-primary/25",inStock&&"hover:-translate-y-1 hover:shadow-xl hover:shadow-black/[0.07]")}>
       {/* Image */}
       <Link
         href={productUrl}
-        className="relative block aspect-[4/3.2] cursor-pointer bg-muted"
+        className="relative block aspect-[4/3.25] cursor-pointer overflow-hidden bg-muted"
       >
         {product.cover_url ? (
           <img
             src={product.cover_url || "/placeholder.svg"}
             alt={product.title}
-            className="h-full w-full object-cover transition-transform duration-300 will-change-transform hover:scale-105"
+            className="h-full w-full object-cover transition-transform duration-500 will-change-transform group-hover/card:scale-[1.035]"
           />
         ) : (
           <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-muted to-muted/50">
@@ -62,11 +62,11 @@ export function ProductCard({ product }: ProductCardProps) {
       </Link>
 
       {/* Content */}
-      <div className="flex flex-1 flex-col gap-1.5 p-3">
+      <div className="flex flex-1 flex-col gap-2 p-3.5">
         {product.category_path && <p className="truncate text-[11px] font-medium text-muted-foreground">{product.category_path}</p>}
         {/* Title */}
         <Link href={productUrl}>
-          <h3 className="line-clamp-2 cursor-pointer text-[15px] font-bold leading-snug tracking-tight text-card-foreground">
+          <h3 className="line-clamp-2 cursor-pointer text-[15px] font-bold leading-snug tracking-[-0.01em] text-card-foreground transition-colors group-hover/card:text-primary">
             {product.title}
           </h3>
         </Link>
@@ -105,12 +105,12 @@ export function ProductCard({ product }: ProductCardProps) {
         </div>
 
         {/* Price + Buy Now */}
-        <div className="mt-auto flex items-center justify-between border-t border-border/40 pt-2">
+        <div className="mt-auto flex items-end justify-between border-t border-border/40 pt-3">
           <div className="flex min-w-0 items-baseline gap-0.5">
-            <span className="text-sm font-extrabold text-primary">
+            <span className="text-xs font-bold text-muted-foreground">
               {getCurrencySymbol(product.currency)}
             </span>
-            <span className="text-lg font-extrabold tracking-tight text-primary sm:text-xl">
+            <span className="text-xl font-black tracking-tight text-foreground">
               {formatAmount(product.base_price, product.currency)}
             </span>
             {product.has_specs && (

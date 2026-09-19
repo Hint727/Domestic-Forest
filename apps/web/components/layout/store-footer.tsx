@@ -1,6 +1,9 @@
 "use client"
 
+import Link from "next/link"
+import { Mail, Send, ShieldCheck } from "lucide-react"
 import { useSiteConfig } from "@/lib/context"
+import { normalizeTelegramUrl } from "@/lib/utils"
 
 function GithubIcon({ className }: { className?: string }) {
   return (
@@ -12,24 +15,38 @@ function GithubIcon({ className }: { className?: string }) {
 
 export function StoreFooter() {
   const { config } = useSiteConfig()
+  const telegramUrl = normalizeTelegramUrl(config?.contact_telegram) || normalizeTelegramUrl(config?.contact_telegram_group)
 
   return (
-    <footer className="border-t border-border bg-muted/40">
-      <div className="mx-auto flex h-14 max-w-7xl items-center justify-center gap-4 px-4 lg:px-6">
-        <p className="text-sm text-muted-foreground">
-          {config?.footer_text}
-        </p>
-        {config?.github_url && (
-          <a
-            href={config.github_url}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="text-muted-foreground transition-colors hover:text-foreground"
-            title="GitHub"
-          >
-            <GithubIcon className="h-5 w-5" />
-          </a>
-        )}
+    <footer className="storefront-footer mt-10 border-t border-border/70 bg-card/70">
+      <div className="mx-auto grid max-w-[1500px] gap-8 px-5 py-10 sm:grid-cols-2 lg:grid-cols-[1.5fr_1fr_1fr] lg:px-8">
+        <div className="max-w-md">
+          <div className="mb-3 flex items-center gap-2.5 text-lg font-extrabold"><span className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary/10 text-primary"><ShieldCheck className="h-5 w-5" /></span>{config?.site_name || "Forest"}</div>
+          <p className="text-sm leading-6 text-muted-foreground">{config?.site_description || "安全、便捷的数字商品自助购买平台。"}</p>
+        </div>
+        <div>
+          <h3 className="mb-3 text-sm font-bold">快速入口</h3>
+          <nav className="grid gap-2 text-sm text-muted-foreground">
+            <Link href="/" className="w-fit hover:text-primary">首页</Link>
+            <Link href="/#product-catalog" className="w-fit hover:text-primary">商品中心</Link>
+            <Link href="/order/query" className="w-fit hover:text-primary">订单查询</Link>
+            <Link href="/cart" className="w-fit hover:text-primary">购物车</Link>
+          </nav>
+        </div>
+        <div>
+          <h3 className="mb-3 text-sm font-bold">联系我们</h3>
+          <div className="grid gap-2 text-sm text-muted-foreground">
+            {telegramUrl && <a href={telegramUrl} target="_blank" rel="noopener noreferrer" className="flex w-fit items-center gap-2 hover:text-primary"><Send className="h-4 w-4" />Telegram</a>}
+            {config?.contact_email && <a href={`mailto:${config.contact_email}`} className="flex w-fit items-center gap-2 hover:text-primary"><Mail className="h-4 w-4" />{config.contact_email}</a>}
+            {config?.github_url && <a href={config.github_url} target="_blank" rel="noopener noreferrer" className="flex w-fit items-center gap-2 hover:text-primary"><GithubIcon className="h-4 w-4" />GitHub</a>}
+          </div>
+        </div>
+      </div>
+      <div className="border-t border-border/60">
+        <div className="mx-auto flex max-w-[1500px] flex-col gap-2 px-5 py-4 text-xs text-muted-foreground sm:flex-row sm:items-center sm:justify-between lg:px-8">
+          <p>{config?.footer_text}</p>
+          <p>数字商品请在购买前确认适用条件与售后规则</p>
+        </div>
       </div>
     </footer>
   )

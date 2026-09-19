@@ -375,6 +375,65 @@ select:-webkit-autofill {
 
 /* Admin workspace — shared density, hierarchy and surface treatment. */
 @layer components {
+  /* Public storefront — premium marketplace skin inspired by modern digital stores. */
+  .storefront-shell {
+    background:
+      radial-gradient(circle at 8% 2%, hsl(var(--scheme-glow) / 0.055), transparent 24rem),
+      hsl(var(--background));
+  }
+
+  .storefront-main {
+    position: relative;
+  }
+
+  .storefront-hero {
+    background-color: #07111f;
+    background-image:
+      linear-gradient(118deg, rgba(6, 13, 28, 0.98) 0%, rgba(8, 27, 51, 0.88) 52%, rgba(18, 51, 74, 0.64) 100%),
+      repeating-linear-gradient(135deg, transparent 0 44px, rgba(255,255,255,.025) 44px 45px),
+      radial-gradient(circle at 82% 22%, hsl(var(--scheme-glow) / .5), transparent 22rem);
+  }
+
+  .storefront-hero::after {
+    content: "";
+    position: absolute;
+    inset: auto -4rem -9rem auto;
+    width: 28rem;
+    height: 20rem;
+    border: 1px solid rgba(255,255,255,.12);
+    border-radius: 50%;
+    box-shadow: 0 0 0 2.5rem rgba(255,255,255,.025), 0 0 0 5rem rgba(255,255,255,.018);
+    transform: rotate(-18deg);
+  }
+
+  .storefront-product-card {
+    box-shadow: 0 1px 2px rgba(15, 23, 42, .025), 0 10px 30px rgba(15, 23, 42, .035);
+  }
+
+  .storefront-filter input,
+  .storefront-filter select {
+    @apply transition-[border-color,box-shadow] focus:border-primary/50 focus:ring-primary/15;
+  }
+
+  .storefront-footer a {
+    @apply transition-colors;
+  }
+
+  /* Bring the same refined surface language to product, cart and order pages. */
+  .storefront-main [class*="rounded-xl"][class*="border"][class*="bg-card"] {
+    box-shadow: 0 1px 2px rgba(15, 23, 42, .025), 0 12px 32px rgba(15, 23, 42, .035);
+  }
+
+  @media (max-width: 639px) {
+    .storefront-main {
+      padding-top: 1rem;
+    }
+
+    .storefront-hero {
+      min-height: 300px;
+    }
+  }
+
   .admin-content > div {
     @apply min-w-0;
   }

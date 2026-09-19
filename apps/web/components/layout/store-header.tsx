@@ -140,15 +140,15 @@ export function StoreHeader({ siteName }: StoreHeaderProps) {
   }
 
   return (
-    <header className="sticky top-0 z-50 border-b border-border/70 bg-background/80 shadow-[0_2px_12px_rgba(0,0,0,0.06)] backdrop-blur-xl supports-[backdrop-filter]:bg-background/70">
-      <div className="mx-auto flex h-14 max-w-[1500px] items-center px-4 lg:px-6">
+    <header className="storefront-header sticky top-0 z-50 border-b border-border/60 bg-background/85 shadow-[0_1px_0_rgba(255,255,255,0.5),0_8px_30px_rgba(15,23,42,0.045)] backdrop-blur-xl supports-[backdrop-filter]:bg-background/75">
+      <div className="mx-auto flex h-16 max-w-[1500px] items-center px-4 lg:px-8">
         {/* Logo -- fixed width to balance right actions */}
         <div className="flex min-w-0 flex-1 items-center">
-          <Link href="/" className="flex shrink-0 items-center gap-2.5 text-foreground">
+          <Link href="/" className="group flex shrink-0 items-center gap-2.5 rounded-full text-foreground">
             {siteConfig?.logo_url ? (
               <img src={siteConfig.logo_url} alt={siteName || siteConfig?.site_name || ""} className="h-6 w-6 rounded object-contain" />
             ) : (
-              <Package className="h-6 w-6 text-primary" />
+              <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary/10 ring-1 ring-primary/15 transition-transform group-hover:scale-105"><Package className="h-5 w-5 text-primary" /></span>
             )}
             <span className="hidden text-lg font-extrabold tracking-tight sm:inline">{siteName || siteConfig?.site_name}</span>
           </Link>
@@ -164,10 +164,10 @@ export function StoreHeader({ siteName }: StoreHeaderProps) {
                 key={link.href}
                 href={link.href}
                 className={cn(
-                  "relative rounded-lg px-3 py-2 text-sm font-medium transition-colors",
+                  "relative rounded-xl px-3.5 py-2.5 text-sm font-semibold transition-all duration-200",
                   isActive
-                    ? "bg-primary/15 text-primary shadow-sm ring-1 ring-primary/40"
-                    : "text-muted-foreground hover:bg-background hover:text-foreground hover:shadow-sm hover:ring-1 hover:ring-border"
+                    ? "bg-primary/10 text-primary shadow-sm ring-1 ring-primary/20"
+                    : "text-muted-foreground hover:bg-muted/80 hover:text-foreground"
                 )}
                 aria-current={isActive ? "location" : undefined}
               >
