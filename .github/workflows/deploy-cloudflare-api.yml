@@ -83,6 +83,19 @@ jobs:
           else
             echo "Qiniu secrets are not configured; local image upload remains unavailable."
           fi
+      - name: Upload optional ImgURL image-storage secrets
+        working-directory: apps/worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          IMGURL_UID: ${{ secrets.FOREST_IMGURL_UID }}
+          IMGURL_TOKEN: ${{ secrets.FOREST_IMGURL_TOKEN }}
+        run: |
+          if [ -n "$IMGURL_UID" ] && [ -n "$IMGURL_TOKEN" ]; then
+            jq -n --arg uid "$IMGURL_UID" --arg token "$IMGURL_TOKEN" '{IMGURL_UID:$uid,IMGURL_TOKEN:$token}' | pnpm wrangler secret bulk --config wrangler.ci.jsonc
+          else
+            echo "ImgURL secrets are not configured; local image upload remains unavailable."
+          fi
       - name: Deploy API Worker
         working-directory: apps/worker
         env:

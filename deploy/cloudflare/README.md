@@ -24,7 +24,25 @@ BEP-20：`{"mode":"direct","wallet_address":"0x5ad73a46e1af2594b9af5bf6692d1327c
 TRC-20 与 BEP-20 必须分别创建渠道并使用对应网络地址。用户提交 TXID 后，服务端
 会再次核对链、官方 USDT 合约、收款地址、精确金额、时间、确认状态和 TXID 唯一性。
 
-## 七牛云图片直传（可选）
+## ImgURL 图片上传（当前方案）
+
+Forest 管理员上传图片时，文件先由 API Worker 校验，再由 Worker 转发至 ImgURL。
+UID 和 API Token 只保存在 GitHub Secrets 与 Worker Secrets 中，不会发送到浏览器。
+
+在 GitHub 仓库 `Settings → Secrets and variables → Actions → Secrets` 中设置：
+
+- `FOREST_IMGURL_UID`
+- `FOREST_IMGURL_TOKEN`
+
+重新运行 `Deploy Forest API to Cloudflare` 后生效。上传只允许后台管理员使用，
+支持 JPG、PNG、GIF、WebP，单图最大 5MB；Worker 会同时核对 MIME 类型和文件头，
+并用 UUID 替换原始文件名。ImgURL 返回的 HTTPS 地址继续保存到现有 `cover_url`，
+因此不需要数据库迁移，也不影响 HStora 同步的外部图片。
+
+ImgURL 属于第三方公共图床，应在本地保留原图，并定期从商品数据导出图片 URL 清单。
+免费额度或服务策略变化时，可以继续使用下面保留的七牛 Provider，或迁移到 R2。
+
+## 七牛云图片直传（保留备用）
 
 Forest 的商品封面和站点图片支持“Worker 签发短期凭证，浏览器直传七牛 Kodo”。
 AccessKey/SecretKey 只保存在 GitHub Secrets 和 Worker Secrets 中，不会发送到浏览器。

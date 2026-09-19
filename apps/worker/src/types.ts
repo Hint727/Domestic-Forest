@@ -28,6 +28,9 @@ export interface Env {
   QINIU_BUCKET?: string;
   QINIU_PUBLIC_BASE_URL?: string;
   QINIU_UPLOAD_URL?: string;
+  IMGURL_UID?: string;
+  IMGURL_TOKEN?: string;
+  IMGURL_API_URL?: string;
 }
 
 export interface AuthUser { id: string; username: string; role: string; session_id?: string }

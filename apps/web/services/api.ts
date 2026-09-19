@@ -447,22 +447,20 @@ export const adminProductApi = {
     request<null>(`/admin/products/${productId}/wholesale-rules`, { method: "POST", body: JSON.stringify(data) }),
   // Image upload
   uploadImage: async (file: File) => {
-    const upload = await request<{ token: string; key: string; upload_url: string; public_url: string; expires_in: number }>("/upload/token", {
-      method: "POST",
-      body: JSON.stringify({ file_name: file.name, content_type: file.type, size: file.size }),
-    })
     const formData = new FormData()
-    formData.append("token", upload.token)
-    formData.append("key", upload.key)
     formData.append("file", file)
-    const response = await fetch(upload.upload_url, { method: "POST", body: formData })
+    const response = await fetch(`${API_BASE}/upload/image`, {
+      method: "POST",
+      body: formData,
+    })
     if (!response.ok) {
-      const error = await response.json().catch(() => null) as { error?: string } | null
-      throw new Error(error?.error || `图片上传失败（${response.status}）`)
+      if (response.status === 401) handleUnauthorized()
+      const error = await response.json().catch(() => null) as { message?: string } | null
+      throw new Error(error?.message || `图片上传失败（${response.status}）`)
     }
-    const result = await response.json().catch(() => null) as { key?: string } | null
-    if (!result?.key || result.key !== upload.key) throw new Error("图片存储返回结果无效")
-    return { url: upload.public_url }
+    const body = await response.json() as ApiResponse<{ url: string; provider: string }>
+    if (body.code !== 0 || !body.data?.url) throw new Error(body.message || "图片存储返回结果无效")
+    return { url: body.data.url }
   },
 }
 

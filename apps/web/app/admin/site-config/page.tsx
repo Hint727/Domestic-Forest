@@ -9,15 +9,15 @@ import { mockSiteConfigKVs } from "@/lib/mock-data"
 import { useLocale, COLOR_SCHEMES } from "@/lib/context"
 import type { SiteConfigKV } from "@/types"
 
-const ALLOWED_IMAGE_TYPES = ["image/jpeg", "image/png", "image/gif", "image/webp", "image/bmp", "image/svg+xml"]
-const ALLOWED_IMAGE_ACCEPT = ".jpg,.jpeg,.png,.gif,.webp,.bmp,.svg"
+const ALLOWED_IMAGE_TYPES = ["image/jpeg", "image/png", "image/gif", "image/webp"]
+const ALLOWED_IMAGE_ACCEPT = ".jpg,.jpeg,.png,.gif,.webp"
 
 function validateImageFile(file: File): string | null {
   if (!ALLOWED_IMAGE_TYPES.includes(file.type)) {
-    return "不支持的图片格式，仅支持 JPG/PNG/GIF/WebP/BMP/SVG"
+    return "不支持的图片格式，仅支持 JPG/PNG/GIF/WebP"
   }
-  if (file.size > 10 * 1024 * 1024) {
-    return "图片大小不能超过 10MB"
+  if (file.size > 5 * 1024 * 1024) {
+    return "图片大小不能超过 5MB"
   }
   return null
 }
@@ -232,7 +232,7 @@ export default function AdminSiteConfigPage() {
                   />
                 </label>
               </div>
-              <p className="text-xs text-muted-foreground">建议使用正方形 Logo 图片，支持 JPG/PNG/GIF/WebP/SVG</p>
+              <p className="text-xs text-muted-foreground">建议使用正方形 Logo 图片，支持 JPG/PNG/GIF/WebP，最大 5MB</p>
             </div>
             <div className="flex flex-col gap-1.5">
               <label className="text-sm font-medium text-foreground">{t("admin.footerText")}</label>

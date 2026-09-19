@@ -17,15 +17,15 @@ const ATTRIBUTE_OPTIONS = [
   ["protocol","代理协议"],["proxy_type","代理类型"],["dedicated","独享/共享"],["traffic","流量"],["duration","有效期"],["subscription_plan","订阅套餐"],
 ] as const
 
-const ALLOWED_IMAGE_TYPES = ["image/jpeg", "image/png", "image/gif", "image/webp", "image/bmp", "image/svg+xml"]
-const ALLOWED_IMAGE_ACCEPT = ".jpg,.jpeg,.png,.gif,.webp,.bmp,.svg"
+const ALLOWED_IMAGE_TYPES = ["image/jpeg", "image/png", "image/gif", "image/webp"]
+const ALLOWED_IMAGE_ACCEPT = ".jpg,.jpeg,.png,.gif,.webp"
 
 function validateImageFile(file: File): string | null {
   if (!ALLOWED_IMAGE_TYPES.includes(file.type)) {
-    return "不支持的图片格式，仅支持 JPG/PNG/GIF/WebP/BMP/SVG"
+    return "不支持的图片格式，仅支持 JPG/PNG/GIF/WebP"
   }
-  if (file.size > 10 * 1024 * 1024) {
-    return "图片大小不能超过 10MB"
+  if (file.size > 5 * 1024 * 1024) {
+    return "图片大小不能超过 5MB"
   }
   return null
 }

@@ -88,7 +88,43 @@ export async function invalidateCard(ctx: Context) { if(!admin(ctx))return fail(
 export async function batchInvalidate(ctx: Context) { if(!admin(ctx))return fail(10003,"无权访问",403); const product=ctx.url.searchParams.get("product_id"),spec=ctx.url.searchParams.get("spec_id"); const before=await ctx.env.DB.prepare("SELECT COUNT(*) n FROM inventory WHERE product_id=? AND ((? IS NULL AND spec_id IS NULL) OR spec_id=?) AND status='AVAILABLE'").bind(product,spec,spec).first<Row>(); await ctx.env.DB.prepare("UPDATE inventory SET status='INVALID' WHERE product_id=? AND ((? IS NULL AND spec_id IS NULL) OR spec_id=?) AND status='AVAILABLE'").bind(product,spec,spec).run(); await log(ctx,"BATCH_INVALIDATE","CARD_KEY",product||undefined,{spec_id:spec,count:Number(before?.n||0)}); return json({invalidated_count:Number(before?.n||0)}); }
 export async function importBatches(ctx: Context) { if(!admin(ctx))return fail(10003,"无权访问",403); const p=page(ctx.url),rows=await ctx.env.DB.prepare("SELECT * FROM card_import_batches ORDER BY created_at DESC LIMIT ? OFFSET ?").bind(p.pageSize,p.offset).all<Row>(),c=await ctx.env.DB.prepare("SELECT COUNT(*) n FROM card_import_batches").first<Row>(); return json(paginated((rows.results||[]).map(r=>({...r,imported_by:"admin",fail_count:r.duplicate_count,fail_detail:null,created_at:iso(r.created_at)})),Number(c?.n||0),p.page,p.pageSize)); }
 
-export async function uploadImage(ctx: Context) { if(!admin(ctx))return fail(10003,"无权访问",403); return fail(10001,"零成本模式未启用文件存储，请在商品中填写外部 HTTPS 图片地址",501); }
+function matchesImageSignature(type: string, bytes: Uint8Array) {
+  if(type==="image/jpeg")return bytes[0]===0xff&&bytes[1]===0xd8&&bytes[2]===0xff;
+  if(type==="image/png")return [0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a].every((value,index)=>bytes[index]===value);
+  if(type==="image/gif")return new TextDecoder().decode(bytes.slice(0,6))==="GIF87a"||new TextDecoder().decode(bytes.slice(0,6))==="GIF89a";
+  if(type==="image/webp")return new TextDecoder().decode(bytes.slice(0,4))==="RIFF"&&new TextDecoder().decode(bytes.slice(8,12))==="WEBP";
+  return false;
+}
+
+export async function uploadImage(ctx: Context) {
+  if(!admin(ctx))return fail(10003,"无权访问",403);
+  const uid=ctx.env.IMGURL_UID,token=ctx.env.IMGURL_TOKEN;
+  if(!uid||!token)return fail(10010,"ImgURL 图片存储尚未配置，请先设置 UID 和 API Token",503);
+  let apiUrl: URL;
+  try { apiUrl=new URL(ctx.env.IMGURL_API_URL||"https://www.imgurl.org/api/v2/upload"); } catch { return fail(10010,"ImgURL API 地址配置无效",503); }
+  if(apiUrl.protocol!=="https:")return fail(10010,"ImgURL API 必须使用 HTTPS",503);
+  let input: FormData;
+  try { input=await ctx.request.formData(); } catch { return fail(10001,"上传表单格式错误",400); }
+  const file=input.get("file");
+  if(!(file instanceof File))return fail(10001,"请选择需要上传的图片",400);
+  const contentType=String(file.type||"").toLowerCase(),extension=uploadMimeExtensions[contentType];
+  if(!extension)return fail(10001,"仅支持 JPG、PNG、GIF、WebP 图片",400);
+  if(file.size<=0||file.size>5*1024*1024)return fail(10001,"图片大小必须在 5MB 以内",400);
+  const signature=new Uint8Array(await file.slice(0,16).arrayBuffer());
+  if(!matchesImageSignature(contentType,signature))return fail(10001,"图片内容与文件格式不匹配",400);
+  const filename=`${crypto.randomUUID()}.${extension}`,forward=new FormData();
+  forward.set("uid",uid);forward.set("token",token);forward.set("file",file,filename);
+  let response: Response;
+  try { response=await fetch(apiUrl.toString(),{method:"POST",body:forward,headers:{Accept:"application/json"}}); }
+  catch { return fail(10006,"图片存储服务暂时无法连接",502); }
+  const result=await response.json().catch(()=>null) as Row|null,url=String(result?.data?.url||"").trim();
+  if(!response.ok||!url)return fail(10006,String(result?.msg||result?.message||"图片存储服务上传失败"),502);
+  let publicUrl: URL;
+  try { publicUrl=new URL(url); } catch { return fail(10006,"图片存储服务返回了无效地址",502); }
+  if(publicUrl.protocol!=="https:")return fail(10006,"图片存储服务未返回 HTTPS 地址",502);
+  await log(ctx,"CREATE","IMAGE_UPLOAD",publicUrl.toString(),{provider:"imgurl",content_type:contentType,size:file.size,filename});
+  return json({url:publicUrl.toString(),provider:"imgurl"});
+}
 export async function serveUpload(_ctx: Context) { return new Response("R2 storage is disabled in zero-cost mode",{status:404}); }
 
 const uploadMimeExtensions: Record<string,string> = {
