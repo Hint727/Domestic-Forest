@@ -22,31 +22,45 @@ import {
   Moon,
   Globe,
   Palette,
+  X,
 } from "lucide-react"
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { cn } from "@/lib/utils"
 import { useTheme, useLocale, useAuth, useColorScheme, useSiteConfig, COLOR_SCHEMES } from "@/lib/context"
 import type { TranslationKey } from "@/lib/i18n"
 
-const navItems: { labelKey: TranslationKey; href: string; icon: typeof LayoutDashboard }[] = [
-  { labelKey: "admin.dashboard", href: "/admin/dashboard", icon: LayoutDashboard },
-  { labelKey: "admin.categories", href: "/admin/categories", icon: FolderTree },
-  { labelKey: "admin.products", href: "/admin/products", icon: Package },
-  { labelKey: "admin.cardKeys", href: "/admin/card-keys", icon: KeyRound },
-  { labelKey: "admin.orders", href: "/admin/orders", icon: ShoppingCart },
-  { labelKey: "admin.users", href: "/admin/users", icon: Users },
-  { labelKey: "admin.payment", href: "/admin/payment-channels", icon: CreditCard },
-  { labelKey: "admin.siteConfig", href: "/admin/site-config", icon: Settings },
-  { labelKey: "admin.risk", href: "/admin/risk", icon: ShieldAlert },
-  { labelKey: "admin.security", href: "/admin/security", icon: ShieldCheck },
-  { labelKey: "admin.txidReview", href: "/admin/txid-reviews", icon: FileSearch },
-  { labelKey: "admin.logs", href: "/admin/operation-logs", icon: ScrollText },
+const navGroups: { titleZh: string; titleEn: string; items: { labelKey: TranslationKey; href: string; icon: typeof LayoutDashboard }[] }[] = [
+  { titleZh: "运营", titleEn: "Operations", items: [
+    { labelKey: "admin.dashboard", href: "/admin/dashboard", icon: LayoutDashboard },
+    { labelKey: "admin.orders", href: "/admin/orders", icon: ShoppingCart },
+    { labelKey: "admin.risk", href: "/admin/risk", icon: ShieldAlert },
+    { labelKey: "admin.txidReview", href: "/admin/txid-reviews", icon: FileSearch },
+  ] },
+  { titleZh: "商品", titleEn: "Catalog", items: [
+    { labelKey: "admin.categories", href: "/admin/categories", icon: FolderTree },
+    { labelKey: "admin.products", href: "/admin/products", icon: Package },
+    { labelKey: "admin.cardKeys", href: "/admin/card-keys", icon: KeyRound },
+  ] },
+  { titleZh: "客户与收款", titleEn: "Customers & Billing", items: [
+    { labelKey: "admin.users", href: "/admin/users", icon: Users },
+    { labelKey: "admin.payment", href: "/admin/payment-channels", icon: CreditCard },
+  ] },
+  { titleZh: "系统", titleEn: "System", items: [
+    { labelKey: "admin.siteConfig", href: "/admin/site-config", icon: Settings },
+    { labelKey: "admin.security", href: "/admin/security", icon: ShieldCheck },
+    { labelKey: "admin.logs", href: "/admin/operation-logs", icon: ScrollText },
+  ] },
 ]
 
-export function AdminSidebar() {
+interface AdminSidebarProps {
+  collapsed: boolean
+  onCollapsedChange: (collapsed: boolean) => void
+}
+
+export function AdminSidebar({ collapsed, onCollapsedChange }: AdminSidebarProps) {
   const pathname = usePathname()
   const router = useRouter()
-  const [collapsed, setCollapsed] = useState(false)
+  const [mobileOpen, setMobileOpen] = useState(false)
   const [colorPickerOpen, setColorPickerOpen] = useState(false)
 
   const { setTheme, resolvedTheme } = useTheme()
@@ -63,59 +77,70 @@ export function AdminSidebar() {
     router.push("/")
   }
 
+  useEffect(() => setMobileOpen(false), [pathname])
+
+  const showLabels = !collapsed || mobileOpen
+
   return (
     <>
       {/* Mobile overlay */}
-      <div className="md:hidden fixed top-0 left-0 z-40 p-3">
+      {!mobileOpen && <div className="fixed left-4 top-4 z-50 md:hidden">
         <button
           type="button"
-          className="rounded-lg border border-border bg-background p-2 text-muted-foreground shadow-sm hover:text-foreground"
-          onClick={() => setCollapsed(!collapsed)}
+          className="flex h-10 w-10 items-center justify-center rounded-xl border border-border bg-card text-muted-foreground shadow-md hover:text-foreground"
+          onClick={() => setMobileOpen(true)}
           aria-label="Toggle menu"
         >
           <Menu className="h-5 w-5" />
         </button>
-      </div>
+      </div>}
+
+      {mobileOpen && <button type="button" className="fixed inset-0 z-40 bg-foreground/25 backdrop-blur-[2px] md:hidden" onClick={() => setMobileOpen(false)} aria-label="Close menu overlay" />}
 
       <aside
         className={cn(
-          "fixed inset-y-0 left-0 z-30 flex flex-col border-r border-border bg-card transition-all duration-200",
-          collapsed ? "w-16" : "w-60",
-          "max-md:translate-x-[-100%] md:translate-x-0",
-          !collapsed && "max-md:translate-x-0 max-md:w-60 max-md:shadow-2xl"
+          "fixed inset-y-0 left-0 z-50 flex flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground shadow-[4px_0_24px_rgba(0,0,0,0.03)] transition-all duration-200",
+          collapsed ? "md:w-20" : "md:w-[264px]",
+          "w-[280px] max-md:-translate-x-full md:translate-x-0",
+          mobileOpen && "max-md:translate-x-0 max-md:shadow-2xl"
         )}
       >
         {/* Logo area */}
-        <div className="flex h-16 items-center justify-between border-b border-border px-4">
-          {!collapsed && (
+        <div className="flex h-[72px] items-center justify-between border-b border-sidebar-border px-4">
+          {showLabels && (
             <a href="/" className="flex items-center gap-2" title={t("admin.backToSite")}>
               {siteConfig?.logo_url ? (
                 <img src={siteConfig.logo_url} alt={siteConfig?.site_name || ""} className="h-6 w-6 rounded object-contain" />
               ) : (
                 <Package className="h-6 w-6 text-primary" />
               )}
-              <span className="font-semibold text-foreground">{siteConfig?.site_name}</span>
+              <span className="text-base font-bold tracking-tight text-foreground">{siteConfig?.site_name}</span>
+              <span className="rounded-md bg-primary/10 px-1.5 py-0.5 text-[10px] font-semibold text-primary">ADMIN</span>
             </a>
           )}
           <button
             type="button"
             className={cn(
-              "rounded-md p-1.5 text-muted-foreground hover:bg-accent hover:text-foreground transition-colors",
+              "hidden rounded-lg p-2 text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-foreground md:inline-flex",
               collapsed && "mx-auto"
             )}
-            onClick={() => setCollapsed(!collapsed)}
+            onClick={() => onCollapsedChange(!collapsed)}
             aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
           >
             <ChevronLeft
               className={cn("h-4 w-4 transition-transform", collapsed && "rotate-180")}
             />
           </button>
+          <button type="button" onClick={() => setMobileOpen(false)} className="rounded-lg p-2 text-muted-foreground hover:bg-sidebar-accent md:hidden" aria-label="Close menu"><X className="h-4 w-4" /></button>
         </div>
 
         {/* Nav items */}
-        <nav className="flex-1 overflow-y-auto py-3 px-2">
+        <nav className="flex-1 overflow-y-auto px-3 py-4">
+          <div className="space-y-5">
+          {navGroups.map((group) => <section key={group.titleEn}>
+            {showLabels ? <p className="mb-2 px-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground/75">{locale === "zh" ? group.titleZh : group.titleEn}</p> : <div className="mx-2 mb-2 border-t border-sidebar-border" />}
           <ul className="flex flex-col gap-1">
-            {navItems.map((item) => {
+            {group.items.map((item) => {
               const isActive = pathname === item.href || pathname.startsWith(item.href + "/")
               const label = t(item.labelKey)
               return (
@@ -123,26 +148,27 @@ export function AdminSidebar() {
                   <Link
                     href={item.href}
                     className={cn(
-                      "flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors",
+                      "group relative flex min-h-10 items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-all",
                       isActive
-                        ? "bg-primary/10 text-primary"
-                        : "text-muted-foreground hover:bg-accent hover:text-foreground",
-                      collapsed && "justify-center px-2"
+                        ? "bg-primary text-primary-foreground shadow-sm"
+                        : "text-muted-foreground hover:bg-sidebar-accent hover:text-foreground",
+                      !showLabels && "justify-center px-2"
                     )}
                     title={collapsed ? label : undefined}
                   >
                     <item.icon className="h-4.5 w-4.5 shrink-0" />
-                    {!collapsed && <span>{label}</span>}
+                    {showLabels && <span>{label}</span>}
                   </Link>
                 </li>
               )
             })}
-          </ul>
+          </ul></section>)}
+          </div>
         </nav>
 
         {/* Bottom section */}
         <div className="border-t border-border p-2">
-          {!collapsed && (
+          {showLabels && (
             <div className="flex items-center gap-1 mb-2 px-1">
               {/* Theme Toggle */}
               <button
@@ -215,11 +241,11 @@ export function AdminSidebar() {
             onClick={handleLogout}
             className={cn(
               "flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-muted-foreground hover:bg-destructive/10 hover:text-destructive transition-colors",
-              collapsed && "justify-center px-2"
+              !showLabels && "justify-center px-2"
             )}
           >
             <LogOut className="h-4.5 w-4.5 shrink-0" />
-            {!collapsed && <span>{t("admin.logout")}</span>}
+            {showLabels && <span>{t("admin.logout")}</span>}
           </button>
         </div>
       </aside>

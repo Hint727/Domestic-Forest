@@ -78,10 +78,14 @@ export default function AdminOperationLogsPage() {
       </div>
 
       {/* Filters */}
-      <div className="flex flex-wrap gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card p-3 shadow-sm">
+        <div>
+          <p className="text-sm font-semibold text-foreground">日志筛选</p>
+          <p className="text-xs text-muted-foreground">按业务类型快速定位管理员操作</p>
+        </div>
         <div className="relative">
           <select
-            className="h-10 appearance-none rounded-lg border border-input bg-background pl-3 pr-8 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+            className="h-10 min-w-40 appearance-none rounded-lg border border-input bg-background pl-3 pr-8 text-sm text-foreground"
             value={actionFilter}
             onChange={(e) => { setActionFilter(e.target.value); setCurrentPage(1) }}
           >
