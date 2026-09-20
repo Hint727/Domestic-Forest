@@ -65,7 +65,7 @@ export function AdminSidebar({ collapsed, onCollapsedChange }: AdminSidebarProps
 
   const { setTheme, resolvedTheme } = useTheme()
   const { locale, setLocale, t } = useLocale()
-  const { logout } = useAuth()
+  const { logout, user } = useAuth()
   const { colorScheme, setColorScheme } = useColorScheme()
   const { config: siteConfig } = useSiteConfig()
 
@@ -169,7 +169,9 @@ export function AdminSidebar({ collapsed, onCollapsedChange }: AdminSidebarProps
         {/* Bottom section */}
         <div className="border-t border-border p-2">
           {showLabels && (
-            <div className="flex items-center gap-1 mb-2 px-1">
+            <div className="mb-2 rounded-xl border border-border/70 bg-background/55 p-2">
+              <div className="mb-2 flex min-w-0 items-center gap-2 px-1"><span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-primary/10 text-xs font-black text-primary">{user?.username?.slice(0, 1).toUpperCase() || "A"}</span><div className="min-w-0"><p className="truncate text-xs font-semibold text-foreground">{user?.username || "Admin"}</p><p className="truncate text-[10px] text-muted-foreground">{user?.email}</p></div></div>
+              <div className="flex items-center gap-1 border-t border-border/60 pt-1.5">
               {/* Theme Toggle */}
               <button
                 type="button"
@@ -232,6 +234,7 @@ export function AdminSidebar({ collapsed, onCollapsedChange }: AdminSidebarProps
                     </div>
                   </>
                 )}
+              </div>
               </div>
             </div>
           )}

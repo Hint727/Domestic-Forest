@@ -38,7 +38,7 @@ body {
 @layer base {
   /* ---------- Coral (default) ---------- */
   :root {
-    --announcement-speed: 22s;
+    --announcement-speed: 28s;
     --background: 30 20% 98%;
     --foreground: 20 20% 10%;
     --card: 0 0% 100%;

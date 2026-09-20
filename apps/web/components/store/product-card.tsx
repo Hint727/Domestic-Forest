@@ -50,7 +50,7 @@ export function ProductCard({ product }: ProductCardProps) {
         {!inStock && <div className="absolute inset-0 grid place-items-center bg-background/55 backdrop-blur-[2px]"><span className="rounded-full bg-foreground/85 px-4 py-2 text-sm font-bold text-background">{t("home.soldOut")}</span></div>}
       </div>
 
-      <div className="flex aspect-[1.02] min-h-[260px] flex-col px-4 pb-4 pt-3.5">
+      <div className="flex aspect-[1.02] min-h-[260px] flex-col px-3 pb-3 pt-3 sm:px-4 sm:pb-4 sm:pt-3.5">
         {product.category_path && <p className="truncate text-[11px] font-medium text-muted-foreground">{product.category_path}</p>}
         <h3 className="mt-1 truncate text-[15px] font-bold leading-5 tracking-[-0.01em] transition-colors group-hover/card:text-primary">{product.title}</h3>
         <div className="mt-2 flex min-h-5 flex-wrap gap-1.5">
@@ -59,11 +59,11 @@ export function ProductCard({ product }: ProductCardProps) {
         </div>
         {preview && <p className="mt-2 line-clamp-3 min-h-12 text-xs leading-4 text-muted-foreground">{preview}</p>}
 
-        <div className="mt-auto flex items-end justify-between gap-3 border-t border-border/60 pt-3.5">
-          <div className="min-w-0"><p className="text-[11px] text-muted-foreground">{locale === "zh" ? "价格" : "Price"}</p><div className="mt-0.5 flex items-baseline gap-1"><span className="text-lg font-black tracking-tight">{getCurrencySymbol(product.currency)}{formatAmount(product.base_price, product.currency)}</span>{product.has_specs && <span className="text-[10px] text-muted-foreground">{t("home.startFrom")}</span>}</div></div>
-          <div className="flex shrink-0 items-center gap-1.5">
-            <button type="button" onClick={openQuickBuy} disabled={!inStock || loadingAction} aria-label={locale === "zh" ? `快速购买 ${product.title}` : `Quick purchase ${product.title}`} className="relative z-20 grid h-10 w-10 place-items-center rounded-xl border border-border bg-background text-foreground transition-all hover:border-primary/50 hover:bg-primary/10 hover:text-primary disabled:cursor-not-allowed disabled:opacity-45">{loadingAction ? <span className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" /> : <ShoppingCart className="h-[18px] w-[18px]" />}</button>
-            <span className="grid h-10 w-10 place-items-center rounded-xl text-muted-foreground transition-all group-hover/card:bg-primary/10 group-hover/card:text-primary"><ArrowRight className="h-[18px] w-[18px]" /></span>
+        <div className="mt-auto flex items-end justify-between gap-1.5 border-t border-border/60 pt-3 sm:gap-3 sm:pt-3.5">
+          <div className="min-w-0 flex-1"><p className="text-[11px] text-muted-foreground">{locale === "zh" ? "价格" : "Price"}</p><div className="mt-0.5 flex min-w-0 items-baseline gap-1"><span className="truncate text-base font-black tracking-tight sm:text-lg">{getCurrencySymbol(product.currency)}{formatAmount(product.base_price, product.currency)}</span>{product.has_specs && <span className="hidden text-[10px] text-muted-foreground sm:inline">{t("home.startFrom")}</span>}</div></div>
+          <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
+            <button type="button" onClick={openQuickBuy} disabled={!inStock || loadingAction} aria-label={locale === "zh" ? `快速购买 ${product.title}` : `Quick purchase ${product.title}`} className="relative z-20 grid h-9 w-9 place-items-center rounded-xl border border-border bg-background text-foreground transition-all hover:border-primary/50 hover:bg-primary/10 hover:text-primary disabled:cursor-not-allowed disabled:opacity-45 sm:h-10 sm:w-10">{loadingAction ? <span className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" /> : <ShoppingCart className="h-4 w-4 sm:h-[18px] sm:w-[18px]" />}</button>
+            <span className="hidden h-10 w-10 place-items-center rounded-xl text-muted-foreground transition-all group-hover/card:bg-primary/10 group-hover/card:text-primary sm:grid"><ArrowRight className="h-[18px] w-[18px]" /></span>
           </div>
         </div>
       </div>

@@ -15,14 +15,14 @@ interface StatCardProps {
 
 function StatCard({ title, value, icon: Icon, iconBg }: StatCardProps) {
   return (
-    <div className="rounded-xl border border-border bg-card p-5 shadow-sm">
+    <div className="group rounded-2xl border border-border bg-card p-5 shadow-sm transition-[transform,border-color,box-shadow] hover:-translate-y-0.5 hover:border-primary/25 hover:shadow-md">
       <div className="flex items-start justify-between">
         <div className="flex flex-col gap-1">
-          <span className="text-sm text-muted-foreground">{title}</span>
-          <span className="text-2xl font-bold text-foreground">{value}</span>
+          <span className="text-xs font-semibold text-muted-foreground">{title}</span>
+          <span className="mt-1 text-2xl font-black tracking-tight text-foreground">{value}</span>
         </div>
         <div className={cn("flex h-10 w-10 items-center justify-center rounded-lg", iconBg)}>
-          <Icon className="h-5 w-5 text-white" />
+          <Icon className="h-5 w-5" />
         </div>
       </div>
     </div>
@@ -36,25 +36,25 @@ export function DashboardStats({ stats }: { stats: DashboardStatsType }) {
       title: t("admin.todaySales"),
       value: `¥${stats.today_sales.toLocaleString()}`,
       icon: DollarSign,
-      iconBg: "bg-blue-500",
+      iconBg: "bg-blue-500/10 text-blue-600 dark:text-blue-400",
     },
     {
       title: t("admin.todayOrders"),
       value: String(stats.today_orders),
       icon: ShoppingCart,
-      iconBg: "bg-emerald-500",
+      iconBg: "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400",
     },
     {
       title: t("admin.conversionRate"),
       value: `${stats.conversion_rate}%`,
       icon: TrendingUp,
-      iconBg: "bg-amber-500",
+      iconBg: "bg-amber-500/10 text-amber-600 dark:text-amber-400",
     },
     {
       title: t("admin.todayPvUv"),
       value: `${stats.today_pv.toLocaleString()} / ${stats.today_uv.toLocaleString()}`,
       icon: Eye,
-      iconBg: "bg-violet-500",
+      iconBg: "bg-violet-500/10 text-violet-600 dark:text-violet-400",
     },
   ]
 
@@ -71,7 +71,7 @@ export function LowStockAlert({ products }: { products: LowStockProduct[] }) {
   const { t } = useLocale()
 
   return (
-    <div className="rounded-xl border border-border bg-card p-5 shadow-sm">
+    <div className="rounded-2xl border border-border bg-card p-5 shadow-sm">
       <div className="mb-4 flex items-center gap-2">
         <AlertTriangle className="h-4 w-4 text-amber-500" />
         <h3 className="font-semibold text-foreground">{t("admin.lowStockWarning")}</h3>

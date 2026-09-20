@@ -15,9 +15,9 @@ import type { SalesTrend } from "@/types"
 export function SalesChart({ trends }: { trends: SalesTrend[] }) {
   const { t } = useLocale()
   return (
-    <div className="rounded-xl border border-border bg-card p-5 shadow-sm">
+    <div className="rounded-2xl border border-border bg-card p-5 shadow-sm sm:p-6">
       <div className="mb-6 flex items-center justify-between">
-        <h3 className="font-semibold text-foreground">{t("admin.salesTrend")}</h3>
+        <h3 className="font-bold text-foreground">{t("admin.salesTrend")}</h3>
         <div className="flex gap-4 text-xs text-muted-foreground">
           <span className="flex items-center gap-1.5">
             <span className="h-2 w-2 rounded-full bg-blue-500" />

@@ -70,7 +70,6 @@ function MaintenanceAdminBanner() {
   )
 }
 
-const POPUP_DISMISSED_KEY = "popup_dismissed"
 const POPUP_DISMISSED_TODAY_KEY = "popup_dismissed_today"
 const getLocalDateKey = () => {
   const now = new Date()
@@ -84,23 +83,27 @@ function PopupAnnouncement() {
   const { config } = useSiteConfig()
   const [open, setOpen] = useState(false)
   const [dismissToday, setDismissToday] = useState(false)
+  const popupVersion = `${config?.popup_title || ""}\u0000${config?.popup_content || ""}`
+  let popupHash = 0
+  for (let index = 0; index < popupVersion.length; index += 1) popupHash = ((popupHash << 5) - popupHash + popupVersion.charCodeAt(index)) | 0
+  const dismissalToken = `${getLocalDateKey()}:${popupHash}`
 
   useEffect(() => {
     if (
       config?.popup_enabled &&
       config.popup_content &&
-      !sessionStorage.getItem(POPUP_DISMISSED_KEY) &&
-      localStorage.getItem(POPUP_DISMISSED_TODAY_KEY) !== getLocalDateKey()
+      localStorage.getItem(POPUP_DISMISSED_TODAY_KEY) !== dismissalToken
     ) {
       setOpen(true)
+    } else {
+      setOpen(false)
     }
-  }, [config?.popup_enabled, config?.popup_content])
+  }, [config?.popup_enabled, config?.popup_content, dismissalToken])
 
   const handleClose = useCallback(() => {
     setOpen(false)
-    sessionStorage.setItem(POPUP_DISMISSED_KEY, "1")
-    if (dismissToday) localStorage.setItem(POPUP_DISMISSED_TODAY_KEY, getLocalDateKey())
-  }, [dismissToday])
+    if (dismissToday) localStorage.setItem(POPUP_DISMISSED_TODAY_KEY, dismissalToken)
+  }, [dismissToday, dismissalToken])
 
   if (!open) return null
 
