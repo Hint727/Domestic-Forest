@@ -17,6 +17,7 @@ import {
   FileSearch,
   LogOut,
   ChevronLeft,
+  ChevronRight,
   Menu,
   Sun,
   Moon,
@@ -135,11 +136,11 @@ export function AdminSidebar({ collapsed, onCollapsedChange }: AdminSidebarProps
         </div>
 
         {/* Nav items */}
-        <nav className="flex-1 overflow-y-auto px-3 py-4">
-          <div className="space-y-4">
+        <nav className="flex-1 overflow-y-auto px-2.5 py-4">
+          <div className="space-y-3.5">
           {navGroups.map((group) => <section key={group.titleEn}>
-            {showLabels ? <p className="mb-2 px-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground/75">{locale === "zh" ? group.titleZh : group.titleEn}</p> : <div className="mx-2 mb-2 border-t border-sidebar-border" />}
-          <ul className="flex flex-col gap-1">
+            {showLabels ? <div className="mb-1.5 flex items-center gap-2 px-2.5"><p className="shrink-0 text-[10px] font-bold uppercase tracking-[0.16em] text-muted-foreground/65">{locale === "zh" ? group.titleZh : group.titleEn}</p><span className="h-px flex-1 bg-sidebar-border/70" /></div> : <div className="mx-2 mb-2 border-t border-sidebar-border" />}
+          <ul className="flex flex-col gap-0.5">
             {group.items.map((item) => {
               const isActive = pathname === item.href || pathname.startsWith(item.href + "/")
               const label = t(item.labelKey)
@@ -148,16 +149,16 @@ export function AdminSidebar({ collapsed, onCollapsedChange }: AdminSidebarProps
                   <Link
                     href={item.href}
                     className={cn(
-                      "group relative flex min-h-10 items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium transition-all",
+                      "group relative flex min-h-11 items-center gap-2.5 rounded-xl px-2 py-1.5 text-sm transition-all duration-200",
                       isActive
-                        ? "bg-primary/10 text-primary shadow-sm ring-1 ring-primary/15"
-                        : "text-muted-foreground hover:bg-sidebar-accent hover:text-foreground",
+                        ? "bg-primary/[0.09] font-semibold text-primary shadow-[inset_0_0_0_1px_hsl(var(--primary)/0.14),0_4px_12px_hsl(var(--primary)/0.06)]"
+                        : "font-medium text-muted-foreground hover:bg-sidebar-accent/80 hover:text-foreground",
                       !showLabels && "justify-center px-2"
                     )}
                     title={collapsed ? label : undefined}
                   >
-                    <item.icon className="h-4.5 w-4.5 shrink-0" />
-                    {showLabels && <span>{label}</span>}
+                    <span className={cn("grid h-8 w-8 shrink-0 place-items-center rounded-lg transition-all duration-200", isActive ? "bg-primary text-primary-foreground shadow-sm" : "bg-muted/70 text-muted-foreground group-hover:bg-background group-hover:text-foreground group-hover:shadow-sm")}><item.icon className="h-[17px] w-[17px]" /></span>
+                    {showLabels && <><span className="min-w-0 flex-1 truncate">{label}</span><ChevronRight className={cn("h-3.5 w-3.5 shrink-0 transition-all", isActive ? "translate-x-0 opacity-70" : "-translate-x-1 opacity-0 group-hover:translate-x-0 group-hover:opacity-50")} /></>}
                   </Link>
                 </li>
               )
