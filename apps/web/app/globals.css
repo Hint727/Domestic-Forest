@@ -11,18 +11,20 @@ body {
     text-wrap: balance;
   }
 
-  .animate-marquee {
-    display: inline-block;
-    animation: marquee 20s linear infinite;
+}
+
+@keyframes storefront-marquee {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(-50%, 0, 0);
   }
 }
 
-@keyframes marquee {
-  0% {
-    transform: translateX(0%);
-  }
-  100% {
-    transform: translateX(-50%);
+@media (prefers-reduced-motion: reduce) {
+  .storefront-announcement-track {
+    animation: none !important;
   }
 }
 
@@ -377,6 +379,50 @@ select:-webkit-autofill {
 /* Admin workspace — shared density, hierarchy and surface treatment. */
 @layer components {
   /* Public storefront — premium marketplace skin inspired by modern digital stores. */
+  .storefront-announcement {
+    position: relative;
+    overflow: hidden;
+    height: 2.125rem;
+    border-block: 1px solid hsl(var(--primary) / .12);
+    color: hsl(var(--primary));
+    background:
+      linear-gradient(90deg, hsl(var(--primary) / .055), hsl(var(--primary) / .12), hsl(var(--primary) / .055)),
+      hsl(var(--background));
+    mask-image: linear-gradient(90deg, transparent, #000 3rem, #000 calc(100% - 3rem), transparent);
+  }
+
+  .storefront-announcement-track {
+    display: flex;
+    width: max-content;
+    height: 100%;
+    will-change: transform;
+    animation: storefront-marquee 22s linear infinite;
+  }
+
+  .storefront-announcement:hover .storefront-announcement-track {
+    animation-play-state: paused;
+  }
+
+  .storefront-announcement-item {
+    display: flex;
+    min-width: 100vw;
+    align-items: center;
+    justify-content: center;
+    gap: .5rem;
+    padding-inline: 3rem;
+    white-space: nowrap;
+    font-size: .8125rem;
+    font-weight: 600;
+    letter-spacing: .01em;
+  }
+
+  .dark .storefront-announcement {
+    border-color: hsl(var(--primary) / .18);
+    background:
+      linear-gradient(90deg, hsl(var(--primary) / .06), hsl(var(--primary) / .13), hsl(var(--primary) / .06)),
+      hsl(var(--background));
+  }
+
   .storefront-shell {
     background:
       radial-gradient(circle at 8% 2%, hsl(var(--scheme-glow) / 0.055), transparent 24rem),

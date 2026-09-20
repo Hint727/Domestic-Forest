@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useCallback } from "react"
 import { usePathname } from "next/navigation"
-import { Wrench, Mail, X, Info } from "lucide-react"
+import { Wrench, Mail, X, Info, Megaphone } from "lucide-react"
 import ReactMarkdown from "react-markdown"
 import { StoreHeader } from "@/components/layout/store-header"
 import { StoreFooter } from "@/components/layout/store-footer"
@@ -17,10 +17,14 @@ function AnnouncementBar() {
   if (!config?.announcement_enabled || !config.announcement) return null
 
   return (
-    <div className="overflow-hidden bg-primary/10 text-primary">
-      <div className="animate-marquee whitespace-nowrap py-1.5 text-xs font-medium sm:text-sm">
-        <span className="mx-8">{config.announcement}</span>
-        <span className="mx-8">{config.announcement}</span>
+    <div className="storefront-announcement" role="status" aria-label="网站公告">
+      <div className="storefront-announcement-track">
+        {[0, 1].map(copy => (
+          <div key={copy} className="storefront-announcement-item" aria-hidden={copy === 1}>
+            <Megaphone className="h-3.5 w-3.5 shrink-0" />
+            <span>{config.announcement}</span>
+          </div>
+        ))}
       </div>
     </div>
   )
