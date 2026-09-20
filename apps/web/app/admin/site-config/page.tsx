@@ -221,7 +221,13 @@ export default function AdminSiteConfigPage() {
                       try {
                         const result = await adminProductApi.uploadImage(file)
                         setValue("logo_url", result.url)
-                        toast.success("上传成功")
+                        try {
+                          await adminConfigApi.update({ configs: [{ config_key: "logo_url", config_value: result.url }] })
+                          toast.success("Logo 已上传并保存，前台刷新后生效")
+                        } catch (saveError: unknown) {
+                          const reason = saveError instanceof Error ? saveError.message : "未知错误"
+                          throw new Error(`图片已上传，但 Logo 地址保存失败：${reason}`)
+                        }
                       } catch (err: unknown) {
                         toast.error(err instanceof Error ? err.message : "上传失败")
                       } finally {
@@ -232,6 +238,15 @@ export default function AdminSiteConfigPage() {
                   />
                 </label>
               </div>
+              {getValue("logo_url") && (
+                <div className="flex items-center gap-3 rounded-lg border border-border bg-muted/30 p-3">
+                  <img src={getValue("logo_url")} alt="网站 Logo 预览" className="h-12 w-12 rounded-lg border border-border bg-background object-contain" />
+                  <div className="min-w-0">
+                    <p className="text-xs font-medium text-foreground">当前 Logo 预览</p>
+                    <p className="truncate text-xs text-muted-foreground">{getValue("logo_url")}</p>
+                  </div>
+                </div>
+              )}
               <p className="text-xs text-muted-foreground">建议使用正方形 Logo 图片，支持 JPG/PNG/GIF/WebP，最大 5MB</p>
             </div>
             <div className="flex flex-col gap-1.5">
