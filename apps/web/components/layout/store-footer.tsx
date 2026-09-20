@@ -1,7 +1,7 @@
 "use client"
 
 import Link from "next/link"
-import { Mail, Send, ShieldCheck } from "lucide-react"
+import { Mail, Package, Send } from "lucide-react"
 import { useSiteConfig } from "@/lib/context"
 import { normalizeTelegramUrl } from "@/lib/utils"
 
@@ -21,7 +21,14 @@ export function StoreFooter() {
     <footer className="storefront-footer mt-10 border-t border-border/70 bg-card/70">
       <div className="mx-auto grid max-w-[1500px] gap-8 px-5 py-10 sm:grid-cols-2 lg:grid-cols-[1.5fr_1fr_1fr] lg:px-8">
         <div className="max-w-md">
-          <div className="mb-3 flex items-center gap-2.5 text-lg font-extrabold"><span className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary/10 text-primary"><ShieldCheck className="h-5 w-5" /></span>{config?.site_name || "Forest"}</div>
+          <Link href="/" className="group mb-4 inline-flex items-center gap-3 text-2xl font-black tracking-tight text-primary">
+            {config?.logo_url ? (
+              <span className="grid h-12 w-12 shrink-0 place-items-center overflow-hidden rounded-xl bg-background shadow-sm ring-1 ring-border"><img src={config.logo_url} alt={config?.site_name || "Forest"} className="h-full w-full object-contain" /></span>
+            ) : (
+              <span className="grid h-12 w-12 place-items-center rounded-xl bg-primary/10 ring-1 ring-primary/15"><Package className="h-6 w-6" /></span>
+            )}
+            <span>{config?.site_name || "Forest"}</span>
+          </Link>
           <p className="text-sm leading-6 text-muted-foreground">{config?.site_description || "安全、便捷的数字商品自助购买平台。"}</p>
         </div>
         <div>

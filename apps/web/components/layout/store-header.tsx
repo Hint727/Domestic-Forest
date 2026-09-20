@@ -144,13 +144,13 @@ export function StoreHeader({ siteName }: StoreHeaderProps) {
       <div className="mx-auto flex h-16 max-w-[1500px] items-center px-4 lg:px-8">
         {/* Logo -- fixed width to balance right actions */}
         <div className="flex min-w-0 flex-1 items-center">
-          <Link href="/" className="group flex shrink-0 items-center gap-2.5 rounded-full text-foreground">
+          <Link href="/" className="group flex h-10 shrink-0 items-center gap-2 rounded-full border border-border bg-card/85 px-2.5 pr-3.5 text-foreground shadow-sm transition-all hover:border-primary/35 hover:shadow-md">
             {siteConfig?.logo_url ? (
-              <img src={siteConfig.logo_url} alt={siteName || siteConfig?.site_name || ""} className="h-6 w-6 rounded object-contain" />
+              <span className="grid h-7 w-7 shrink-0 place-items-center overflow-hidden rounded-lg bg-background ring-1 ring-border/70"><img src={siteConfig.logo_url} alt={siteName || siteConfig?.site_name || ""} className="h-full w-full object-contain" /></span>
             ) : (
-              <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary/10 ring-1 ring-primary/15 transition-transform group-hover:scale-105"><Package className="h-5 w-5 text-primary" /></span>
+              <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-primary/10 ring-1 ring-primary/15 transition-transform group-hover:scale-105"><Package className="h-4 w-4 text-primary" /></span>
             )}
-            <span className="hidden text-lg font-extrabold tracking-tight sm:inline">{siteName || siteConfig?.site_name}</span>
+            <span className="hidden text-base font-black tracking-tight text-primary sm:inline">{siteName || siteConfig?.site_name}</span>
           </Link>
         </div>
 
