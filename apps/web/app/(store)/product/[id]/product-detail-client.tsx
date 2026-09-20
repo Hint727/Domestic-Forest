@@ -1,7 +1,8 @@
 "use client"
 
 import { useEffect, useState } from "react"
-import { Package } from "lucide-react"
+import Link from "next/link"
+import { ArrowLeft, Package } from "lucide-react"
 import { getApiErrorMessage, productApi } from "@/services/api"
 import { useLocale } from "@/lib/context"
 import { ProductActions } from "./product-actions"
@@ -64,6 +65,12 @@ export function ProductDetailClient({ productId }: { productId: string }) {
         <div><ProductActions product={product} /></div>
       </div>
       <ProductDescription product={product} />
+      <div className="flex justify-center py-5 sm:py-8">
+        <Link href="/#product-catalog" className="inline-flex items-center gap-2 border-b border-foreground pb-1 text-sm font-medium text-foreground transition-colors hover:border-primary hover:text-primary">
+          <ArrowLeft className="h-4 w-4" />
+          返回商品列表
+        </Link>
+      </div>
       <ScrollToTop />
     </div>
   )
