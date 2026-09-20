@@ -76,37 +76,38 @@ body {
     --scheme-glow: 12 85% 55%;
   }
   .dark {
-    --background: 20 15% 4%;
-    --foreground: 30 15% 95%;
-    --card: 20 12% 10%;
-    --card-foreground: 30 15% 95%;
-    --popover: 20 12% 10%;
-    --popover-foreground: 30 15% 95%;
+    /* Neutral OLED palette: black canvas, graphite surfaces, cool white type. */
+    --background: 0 0% 0%;
+    --foreground: 240 11% 96%;
+    --card: 240 4% 11%;
+    --card-foreground: 240 11% 96%;
+    --popover: 240 4% 11%;
+    --popover-foreground: 240 11% 96%;
     --primary: 12 85% 58%;
     --primary-foreground: 0 0% 100%;
-    --secondary: 20 10% 14%;
-    --secondary-foreground: 30 15% 95%;
-    --muted: 20 10% 15%;
-    --muted-foreground: 30 10% 65%;
-    --accent: 20 10% 17%;
-    --accent-foreground: 30 15% 95%;
+    --secondary: 240 4% 14%;
+    --secondary-foreground: 240 11% 96%;
+    --muted: 240 4% 15%;
+    --muted-foreground: 240 4% 58%;
+    --accent: 240 4% 17%;
+    --accent-foreground: 240 11% 96%;
     --destructive: 0 62% 30%;
     --destructive-foreground: 0 0% 98%;
-    --border: 20 10% 17%;
-    --input: 20 10% 17%;
+    --border: 240 3% 23%;
+    --input: 240 3% 23%;
     --ring: 12 85% 58%;
     --chart-1: 12 85% 58%;
     --chart-2: 160 60% 45%;
     --chart-3: 30 80% 55%;
     --chart-4: 280 65% 60%;
     --chart-5: 340 75% 55%;
-    --sidebar-background: 20 12% 8%;
-    --sidebar-foreground: 30 15% 95%;
+    --sidebar-background: 240 4% 8%;
+    --sidebar-foreground: 240 11% 96%;
     --sidebar-primary: 12 85% 58%;
     --sidebar-primary-foreground: 0 0% 100%;
-    --sidebar-accent: 20 10% 14%;
-    --sidebar-accent-foreground: 30 15% 95%;
-    --sidebar-border: 20 10% 16%;
+    --sidebar-accent: 240 4% 15%;
+    --sidebar-accent-foreground: 240 11% 96%;
+    --sidebar-border: 240 3% 22%;
     --sidebar-ring: 12 85% 58%;
     --scheme-gradient-from: 0 80% 58%;
     --scheme-gradient-via: 12 85% 58%;
@@ -408,6 +409,22 @@ select:-webkit-autofill {
 
   .storefront-product-card {
     box-shadow: 0 1px 2px rgba(15, 23, 42, .025), 0 10px 30px rgba(15, 23, 42, .035);
+  }
+
+  .dark .storefront-shell {
+    background:
+      radial-gradient(circle at 8% 2%, hsl(var(--scheme-glow) / 0.035), transparent 25rem),
+      #000;
+  }
+
+  .dark .storefront-product-card,
+  .dark .storefront-main [class*="rounded-xl"][class*="border"][class*="bg-card"] {
+    box-shadow: 0 1px 0 rgba(255,255,255,.025), 0 12px 30px rgba(0,0,0,.32);
+  }
+
+  .dark .storefront-product-card:hover {
+    border-color: hsl(var(--primary) / .42);
+    box-shadow: 0 0 0 1px hsl(var(--primary) / .08), 0 16px 38px rgba(0,0,0,.45);
   }
 
   /* Compact cart confirmation: deliberately lighter than global status toasts. */
