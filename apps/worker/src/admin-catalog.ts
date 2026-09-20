@@ -112,19 +112,28 @@ export async function uploadImage(ctx: Context) {
   const contentType=String(file.type||"").toLowerCase(),extension=uploadMimeExtensions[contentType];
   if(!extension)return fail(10001,"仅支持 JPG、PNG、GIF、WebP 图片",400);
   if(file.size<=0||file.size>5*1024*1024)return fail(10001,"图片大小必须在 5MB 以内",400);
-  const signature=new Uint8Array(await file.slice(0,16).arrayBuffer());
-  if(!matchesImageSignature(contentType,signature))return fail(10001,"图片内容与文件格式不匹配",400);
+  const fileBytes=new Uint8Array(await file.arrayBuffer());
+  if(!matchesImageSignature(contentType,fileBytes.subarray(0,16)))return fail(10001,"图片内容与文件格式不匹配",400);
   const filename=`${crypto.randomUUID()}.${extension}`,forward=new FormData();
-  forward.set("file",file,filename);
+  // Own the bytes before creating the outbound multipart body. Reusing an
+  // inbound request-backed File can fail on some storage/CDN combinations.
+  forward.set("file",new Blob([fileBytes],{type:contentType}),filename);
   if(apiVersion==="v3")forward.set("params",JSON.stringify({album_id:0,dedup:false}));
   else { forward.set("uid",uid!);forward.set("token",token); }
   let response: Response;
   const headers: Record<string,string>={Accept:"application/json"};
   if(apiVersion==="v3")headers.Authorization=`Bearer ${token}`;
-  try { response=await fetch(apiUrl.toString(),{method:"POST",body:forward,headers}); }
-  catch { return fail(10006,"图片存储服务暂时无法连接",502); }
+  try { response=await fetch(apiUrl.toString(),{method:"POST",body:forward,headers,signal:AbortSignal.timeout(30000)}); }
+  catch { return fail(10006,"图片存储服务暂时无法连接，请稍后重试",502); }
   const result=await response.json().catch(()=>null) as Row|null,url=String(result?.data?.url||"").trim();
-  if(!response.ok||!url)return fail(10006,String(result?.msg||result?.message||"图片存储服务上传失败"),502);
+  if(!response.ok||Number(result?.code)!==200||!url){
+    const providerMessage=String(result?.msg||result?.message||"").trim();
+    console.error("ImgURL upload failed",{status:response.status,code:result?.code??null,message:providerMessage||null,api_version:apiVersion});
+    const message=/failed to fetch/i.test(providerMessage)
+      ? "ImgURL 存储节点处理失败，请稍后重试；若持续出现，请在 ImgURL 后台检查存储状态"
+      : providerMessage||"图片存储服务上传失败";
+    return fail(10006,message,502);
+  }
   let publicUrl: URL;
   try { publicUrl=new URL(url); } catch { return fail(10006,"图片存储服务返回了无效地址",502); }
   if(publicUrl.protocol!=="https:")return fail(10006,"图片存储服务未返回 HTTPS 地址",502);
