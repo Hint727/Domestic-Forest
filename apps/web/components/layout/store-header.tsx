@@ -419,8 +419,8 @@ export function StoreHeader({ siteName }: StoreHeaderProps) {
       {/* Mobile and tablet drawer navigation */}
       {mobileMenuOpen && (
         <div className="absolute inset-x-0 top-full z-50 h-[calc(100vh-3.5rem)] bg-foreground/20 backdrop-blur-[2px] lg:hidden" onClick={() => setMobileMenuOpen(false)}>
-        <nav className="ml-auto h-full w-full max-w-sm overflow-y-auto border-l border-border bg-background px-4 py-5 shadow-2xl" aria-label={locale === "zh" ? "移动导航" : "Mobile navigation"} onClick={(event) => event.stopPropagation()}>
-          <div className="flex flex-col gap-1.5">
+        <nav className="ml-auto h-full w-full max-w-sm overflow-y-auto border-l border-border bg-background px-4 py-3 shadow-2xl" aria-label={locale === "zh" ? "移动导航" : "Mobile navigation"} onClick={(event) => event.stopPropagation()}>
+          <div className="flex flex-col gap-0.5">
             {[...primaryLinks, ...transactionLinks].map((link) => {
               const isCart = link.href === "/cart"
               const Icon = link.icon
@@ -430,7 +430,7 @@ export function StoreHeader({ siteName }: StoreHeaderProps) {
                   href={link.href}
                   onClick={() => setMobileMenuOpen(false)}
                   className={cn(
-                    "flex min-h-11 items-center gap-2 rounded-lg px-3 text-sm font-medium transition-colors",
+                    "flex min-h-10 items-center gap-2 rounded-lg px-3 text-sm font-medium transition-colors",
                     (primaryLinks.includes(link) ? isPrimaryActive(link.href) : pathname === link.href)
                       ? "bg-primary text-primary-foreground"
                       : "text-muted-foreground hover:bg-muted hover:text-foreground"
@@ -446,27 +446,27 @@ export function StoreHeader({ siteName }: StoreHeaderProps) {
                 </Link>
               )
             })}
-            <hr className="my-3 border-border" />
-            <p className="px-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{locale === "zh" ? "显示设置" : "Display settings"}</p>
-            <button onClick={toggleTheme} className="flex min-h-11 items-center gap-3 rounded-lg px-3 text-sm text-muted-foreground hover:bg-accent hover:text-accent-foreground">
+            <hr className="my-2 border-border" />
+            <p className="mb-0.5 px-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{locale === "zh" ? "显示设置" : "Display settings"}</p>
+            <button onClick={toggleTheme} className="flex min-h-10 items-center gap-3 rounded-lg px-3 text-sm text-muted-foreground hover:bg-accent hover:text-accent-foreground">
               {resolvedTheme === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
               {resolvedTheme === "dark" ? (locale === "zh" ? "浅色模式" : "Light mode") : (locale === "zh" ? "深色模式" : "Dark mode")}
             </button>
-            <button onClick={toggleLocale} className="flex min-h-11 items-center gap-3 rounded-lg px-3 text-sm text-muted-foreground hover:bg-accent hover:text-accent-foreground">
+            <button onClick={toggleLocale} className="flex min-h-10 items-center gap-3 rounded-lg px-3 text-sm text-muted-foreground hover:bg-accent hover:text-accent-foreground">
               <Globe className="h-4 w-4" />{locale === "zh" ? "English" : "简体中文"}
             </button>
 
             {/* Mobile auth lives in the drawer; tablets keep the account control in the header. */}
             <div className="sm:hidden">
-              <hr className="my-3 border-border" />
+              <hr className="my-2 border-border" />
               {!authLoaded ? (
                 <div className="h-11 animate-pulse rounded-lg bg-muted" />
               ) : isLoggedIn ? (
-                <div className="flex flex-col gap-1">
-                  <Link href="/profile" onClick={() => setMobileMenuOpen(false)} className="flex min-h-11 items-center gap-3 rounded-lg px-3 text-sm text-muted-foreground hover:bg-accent"><User className="h-4 w-4" />{t("nav.profile")}</Link>
-                  <Link href="/my/orders" onClick={() => setMobileMenuOpen(false)} className="flex min-h-11 items-center gap-3 rounded-lg px-3 text-sm text-muted-foreground hover:bg-accent"><Search className="h-4 w-4" />{t("nav.myOrders")}</Link>
-                  {user?.role === "ADMIN" && <Link href="/admin/dashboard" onClick={() => setMobileMenuOpen(false)} className="flex min-h-11 items-center gap-3 rounded-lg px-3 text-sm text-muted-foreground hover:bg-accent"><Settings className="h-4 w-4" />{t("nav.admin")}</Link>}
-                  <button onClick={() => { logout(); setMobileMenuOpen(false) }} className="flex min-h-11 items-center gap-3 rounded-lg px-3 text-sm text-destructive hover:bg-accent"><LogOut className="h-4 w-4" />{t("nav.logout")}</button>
+                <div className="flex flex-col gap-0.5">
+                  <Link href="/profile" onClick={() => setMobileMenuOpen(false)} className="flex min-h-10 items-center gap-3 rounded-lg px-3 text-sm text-muted-foreground hover:bg-accent"><User className="h-4 w-4" />{t("nav.profile")}</Link>
+                  <Link href="/my/orders" onClick={() => setMobileMenuOpen(false)} className="flex min-h-10 items-center gap-3 rounded-lg px-3 text-sm text-muted-foreground hover:bg-accent"><Search className="h-4 w-4" />{t("nav.myOrders")}</Link>
+                  {user?.role === "ADMIN" && <Link href="/admin/dashboard" onClick={() => setMobileMenuOpen(false)} className="flex min-h-10 items-center gap-3 rounded-lg px-3 text-sm text-muted-foreground hover:bg-accent"><Settings className="h-4 w-4" />{t("nav.admin")}</Link>}
+                  <button onClick={() => { logout(); setMobileMenuOpen(false) }} className="flex min-h-10 items-center gap-3 rounded-lg px-3 text-sm text-destructive hover:bg-accent"><LogOut className="h-4 w-4" />{t("nav.logout")}</button>
                 </div>
               ) : (
                 <Link href="/login" onClick={() => setMobileMenuOpen(false)} className="flex min-h-11 items-center justify-center gap-2 rounded-lg bg-primary px-3 text-sm font-semibold text-primary-foreground"><LogIn className="h-4 w-4" />{t("nav.login")}</Link>
