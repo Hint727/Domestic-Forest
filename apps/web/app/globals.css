@@ -421,7 +421,8 @@ select:-webkit-autofill {
     background: rgb(236 253 245 / .96) !important;
     color: rgb(5 150 105) !important;
     box-shadow: 0 10px 30px rgb(15 23 42 / .08) !important;
-    margin-inline: auto !important;
+    left: 50% !important;
+    translate: -50% 0 !important;
   }
 
   .dark [data-sonner-toast].forest-cart-success-toast {

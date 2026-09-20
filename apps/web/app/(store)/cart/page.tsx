@@ -20,7 +20,14 @@ export default function CartPage() {
     try { await updateItem(itemId, quantity) } catch (error) { toast.error(getApiErrorMessage(error, t)) }
   }
   const remove = async (itemId: string) => {
-    try { await removeItem(itemId); toast.success(locale === "zh" ? "商品已移除" : "Item removed") } catch (error) { toast.error(getApiErrorMessage(error, t)) }
+    try {
+      await removeItem(itemId)
+      toast.success(locale === "zh" ? "商品已移除" : "Item removed", {
+        className: "forest-cart-success-toast",
+        closeButton: false,
+        duration: 2200,
+      })
+    } catch (error) { toast.error(getApiErrorMessage(error, t)) }
   }
 
   if (isLoading) return <div className="flex min-h-64 items-center justify-center"><span className="h-6 w-6 animate-spin rounded-full border-2 border-primary border-t-transparent" /></div>
