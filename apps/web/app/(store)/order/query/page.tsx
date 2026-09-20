@@ -248,16 +248,16 @@ export default function OrderQueryPage() {
   }, [txidInput, t, doSearch, queryValue])
 
   return (
-    <div className="mx-auto flex max-w-2xl flex-col gap-6">
+    <div className="mx-auto flex w-full max-w-5xl flex-col gap-6 pb-10">
       {/* Header */}
-      <div>
-        <h1 className="text-xl font-bold text-foreground">{t("order.query")}</h1>
+      <div className="mb-1">
+        <h1 className="text-3xl font-black tracking-tight text-foreground">{t("order.query")}</h1>
         <p className="mt-1 text-sm text-muted-foreground">{t("order.queryDesc")}</p>
       </div>
 
       {/* Search Form */}
-      <div className="rounded-lg border border-border bg-card p-4">
-        <div className="flex flex-col gap-2 sm:flex-row">
+      <div className="rounded-2xl border border-border bg-card p-5 shadow-sm sm:p-6">
+        <div className="grid gap-3 md:grid-cols-[1fr_1fr_auto]">
           <div className="relative flex-1">
             <input
               type="text"
@@ -265,7 +265,7 @@ export default function OrderQueryPage() {
               value={queryValue}
               onChange={(e) => setQueryValue(e.target.value)}
               onKeyDown={(e) => e.key === "Enter" && handleSearch()}
-              className="h-10 w-full rounded-lg border border-input bg-background px-3 pr-8 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+              className="h-12 w-full rounded-xl border border-input bg-background px-4 pr-10 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
             />
             {queryValue && (
               <button
@@ -282,17 +282,17 @@ export default function OrderQueryPage() {
               </button>
             )}
           </div>
-          <input type="email" placeholder={isLoggedIn ? "下单邮箱（可查询本人订单）" : "使用查询名称时必须填写邮箱"} value={emailValue} onChange={event=>setEmailValue(event.target.value)} onKeyDown={event=>event.key==="Enter"&&handleSearch()} className="h-10 flex-1 rounded-lg border border-input bg-background px-3 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring" />
+          <input type="email" placeholder={isLoggedIn ? "下单邮箱（可查询本人订单）" : "使用查询名称时必须填写邮箱"} value={emailValue} onChange={event=>setEmailValue(event.target.value)} onKeyDown={event=>event.key==="Enter"&&handleSearch()} className="h-12 w-full rounded-xl border border-input bg-background px-4 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring" />
           <button
             onClick={() => handleSearch()}
             disabled={isSearching}
-            className="inline-flex h-10 items-center gap-2 rounded-lg bg-primary px-5 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90 disabled:pointer-events-none disabled:opacity-50"
+            className="inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-primary px-6 text-sm font-bold text-primary-foreground transition-all hover:brightness-110 disabled:pointer-events-none disabled:opacity-50"
           >
             <Search className="h-4 w-4" />
             {t("order.search")}
           </button>
         </div>
-        <p className="mt-2 text-xs text-muted-foreground">本机最近订单可直接打开；跨设备查询请同时填写查询名称和下单邮箱。</p>
+        <p className="mt-3 rounded-xl bg-muted/50 px-4 py-3 text-xs leading-5 text-muted-foreground">本机最近订单可直接打开；跨设备查询请同时填写查询名称和下单邮箱。查询成功后会自动读取已发货卡密。</p>
       </div>
 
       {/* Results — 有查询结果时优先展示在最近订单上方 */}
@@ -312,7 +312,7 @@ export default function OrderQueryPage() {
       {orders.map((order) => {
         const deliver = getDeliverForOrder(order.id)
         return (
-          <div key={order.id} className="flex flex-col gap-4 rounded-lg border border-border bg-card p-5">
+          <div key={order.id} className="flex flex-col gap-4 rounded-2xl border border-border bg-card p-5 shadow-sm sm:p-6">
             {/* Order Header */}
             <div className="flex items-center justify-between">
               <div>
@@ -565,7 +565,7 @@ export default function OrderQueryPage() {
 
       {/* Recent Queries — 无查询结果时显示，有结果时自动隐藏 */}
       {recentQueries.length > 0 && orders.length === 0 && !isSearching && (
-        <div className="rounded-lg border border-border bg-card p-4">
+        <div className="rounded-2xl border border-border bg-card p-5 shadow-sm sm:p-6">
           <div className="mb-3 flex items-center justify-between">
             <h2 className="text-sm font-semibold text-foreground">{t("order.recentOrders")}</h2>
           </div>

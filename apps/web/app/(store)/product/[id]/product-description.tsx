@@ -118,8 +118,8 @@ export function ProductDescription({ product }: { product: ProductDetail }) {
   }
 
   return (
-    <div className="mt-12">
-      <div className="mb-6 flex items-center gap-2 border-b border-border pb-3">
+    <section className="mt-4 rounded-2xl border border-border bg-card p-5 shadow-sm sm:p-7">
+      <div className="mb-6 flex items-center gap-2 border-b border-border pb-4">
         <svg className="h-5 w-5 text-primary" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
         </svg>
@@ -167,6 +167,6 @@ export function ProductDescription({ product }: { product: ProductDetail }) {
       ) : (
         <p className="text-sm text-muted-foreground">{product.description}</p>
       )}
-    </div>
+    </section>
   )
 }

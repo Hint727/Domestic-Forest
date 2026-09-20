@@ -2,18 +2,17 @@
 
 import { useEffect, useState } from "react"
 import { Package } from "lucide-react"
-import { getApiErrorMessage, paymentApi, productApi } from "@/services/api"
+import { getApiErrorMessage, productApi } from "@/services/api"
 import { useLocale } from "@/lib/context"
 import { ProductActions } from "./product-actions"
 import { ProductBreadcrumb } from "./product-breadcrumb"
 import { ProductDescription } from "./product-description"
 import { ScrollToTop } from "./scroll-to-top"
-import type { PaymentChannelItem, ProductDetail } from "@/types"
+import type { ProductDetail } from "@/types"
 
 export function ProductDetailClient({ productId }: { productId: string }) {
   const { t } = useLocale()
   const [product, setProduct] = useState<ProductDetail | null>(null)
-  const [channels, setChannels] = useState<PaymentChannelItem[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState("")
 
@@ -23,13 +22,9 @@ export function ProductDetailClient({ productId }: { productId: string }) {
       setLoading(true)
       setError("")
       try {
-        const [productData, channelData] = await Promise.all([
-          productApi.getDetail(productId),
-          paymentApi.getChannels().catch(() => [] as PaymentChannelItem[]),
-        ])
+        const productData = await productApi.getDetail(productId)
         if (!active) return
         setProduct(productData)
-        setChannels(channelData)
       } catch (loadError) {
         if (active) setError(getApiErrorMessage(loadError, t))
       } finally {
@@ -52,11 +47,11 @@ export function ProductDetailClient({ productId }: { productId: string }) {
   }
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="mx-auto flex w-full max-w-[1400px] flex-col gap-6 pb-10">
       <ProductBreadcrumb title={product.title} />
-      <div className="grid gap-6 lg:grid-cols-5">
-        <div className="lg:col-span-2">
-          <div className="relative aspect-square overflow-hidden rounded-lg border border-border bg-muted">
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,0.92fr)_minmax(0,1.08fr)]">
+        <div className="rounded-2xl border border-border bg-card p-3 shadow-sm lg:sticky lg:top-24">
+          <div className="relative aspect-square overflow-hidden rounded-xl bg-muted">
             {product.cover_url ? (
               <img src={product.cover_url} alt={product.title} className="h-full w-full object-cover" />
             ) : (
@@ -66,7 +61,7 @@ export function ProductDetailClient({ productId }: { productId: string }) {
             )}
           </div>
         </div>
-        <div className="lg:col-span-3"><ProductActions product={product} channels={channels} /></div>
+        <div><ProductActions product={product} /></div>
       </div>
       <ProductDescription product={product} />
       <ScrollToTop />
