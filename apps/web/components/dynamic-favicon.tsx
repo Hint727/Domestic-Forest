@@ -5,7 +5,9 @@ import { useSiteConfig } from "@/lib/context"
 
 export function DynamicFavicon() {
   const { config } = useSiteConfig()
-  const faviconUrl = config?.favicon_url
+  // Forest keeps the browser tab icon aligned with the current site logo.
+  // favicon_url remains as a compatibility fallback for older installations.
+  const faviconUrl = config?.logo_url || config?.favicon_url
 
   useEffect(() => {
     if (!faviconUrl) return

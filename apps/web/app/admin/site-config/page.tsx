@@ -221,9 +221,13 @@ export default function AdminSiteConfigPage() {
                       try {
                         const result = await adminProductApi.uploadImage(file)
                         setValue("logo_url", result.url)
+                        setValue("favicon_url", result.url)
                         try {
-                          await adminConfigApi.update({ configs: [{ config_key: "logo_url", config_value: result.url }] })
-                          toast.success("Logo 已上传并保存，前台刷新后生效")
+                          await adminConfigApi.update({ configs: [
+                            { config_key: "logo_url", config_value: result.url },
+                            { config_key: "favicon_url", config_value: result.url },
+                          ] })
+                          toast.success("Logo 和浏览器标签图标已更新，前台刷新后生效")
                         } catch (saveError: unknown) {
                           const reason = saveError instanceof Error ? saveError.message : "未知错误"
                           throw new Error(`图片已上传，但 Logo 地址保存失败：${reason}`)
