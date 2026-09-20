@@ -267,13 +267,14 @@ export function AppProviders({ children }: { children: ReactNode }) {
   const [colorScheme, setColorSchemeState] = useState<ColorScheme>("coral")
 
   useEffect(() => {
-    const saved = (localStorage.getItem("color-scheme") || localStorage.getItem("site-default-color-scheme") || "coral") as ColorScheme
+    // Accent color is controlled by the site configuration, not by visitors.
+    localStorage.removeItem("color-scheme")
+    const saved = (localStorage.getItem("site-default-color-scheme") || "coral") as ColorScheme
     setColorSchemeState(saved)
   }, [])
 
   const setColorScheme = useCallback((c: ColorScheme) => {
     setColorSchemeState(c)
-    localStorage.setItem("color-scheme", c)
     document.documentElement.setAttribute("data-color", c)
   }, [])
 
@@ -429,13 +430,13 @@ export function AppProviders({ children }: { children: ReactNode }) {
     return () => { cancelled = true }
   }, [])
 
-  // 管理员配置只作为默认值；用户主动选择后，本地偏好始终优先。
+  // 前台始终采用管理员配置，清理历史版本遗留的用户主题色偏好。
   useEffect(() => {
     if (!siteConfig) return
     const configured = siteConfig.default_color_scheme
     if (!configured || !COLOR_SCHEMES.some(item => item.key === configured)) return
     localStorage.setItem("site-default-color-scheme", configured)
-    if (localStorage.getItem("color-scheme")) return
+    localStorage.removeItem("color-scheme")
     setColorSchemeState(configured)
     document.documentElement.setAttribute("data-color", configured)
   }, [siteConfig])

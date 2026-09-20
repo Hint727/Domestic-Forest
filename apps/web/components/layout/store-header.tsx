@@ -3,8 +3,8 @@
 import { useCallback, useRef, useState, useEffect } from "react"
 import { usePathname } from "next/navigation"
 import Link from "next/link"
-import { ShoppingCart, User, LogIn, Menu, X, Globe, Moon, Sun, Package, Search, Settings, ChevronDown, SlidersHorizontal, LogOut, Palette, House, LayoutGrid, ClipboardList } from "lucide-react"
-import { useAuth, useLocale, useTheme, useColorScheme, useSearch, useCart, useSiteConfig, COLOR_SCHEMES, type SortKey } from "@/lib/context"
+import { ShoppingCart, User, LogIn, Menu, X, Globe, Moon, Sun, Package, Search, Settings, ChevronDown, SlidersHorizontal, LogOut, House, LayoutGrid, ClipboardList } from "lucide-react"
+import { useAuth, useLocale, useTheme, useSearch, useCart, useSiteConfig, type SortKey } from "@/lib/context"
 import { cn } from "@/lib/utils"
 
 interface StoreHeaderProps {
@@ -15,7 +15,6 @@ export function StoreHeader({ siteName }: StoreHeaderProps) {
   const { t, locale, setLocale } = useLocale()
   const { setTheme, resolvedTheme } = useTheme()
   const { isLoggedIn, user, logout, authLoaded } = useAuth()
-  const { colorScheme, setColorScheme } = useColorScheme()
   const { itemCount: cartItemCount } = useCart()
   const { config: siteConfig } = useSiteConfig()
   const {
@@ -227,7 +226,7 @@ export function StoreHeader({ siteName }: StoreHeaderProps) {
             })}
           </div>
 
-          {/* Desktop display settings groups color, theme and language. */}
+          {/* Users may switch display mode and language; the accent color is site-managed. */}
           <div ref={displaySettingsRef} className="relative hidden lg:block">
             <button
               onClick={() => setDisplaySettingsOpen(!displaySettingsOpen)}
@@ -235,30 +234,10 @@ export function StoreHeader({ siteName }: StoreHeaderProps) {
               aria-label={locale === "zh" ? "显示设置" : "Display settings"}
               aria-expanded={displaySettingsOpen}
             >
-              <Palette className="h-[18px] w-[18px]" />
+              <Settings className="h-[18px] w-[18px]" />
             </button>
             {displaySettingsOpen && (
                 <div className="absolute right-0 z-50 mt-1 w-64 rounded-xl border border-border bg-popover p-3 shadow-xl">
-                  <p className="mb-2 text-xs font-semibold text-muted-foreground">{locale === "zh" ? "主题色" : "Accent color"}</p>
-                  <div className="mb-3 flex gap-2">
-                    {COLOR_SCHEMES.map((scheme) => (
-                    <button
-                      key={scheme.key}
-                      onClick={() => {
-                        setColorScheme(scheme.key)
-                      }}
-                      style={{ backgroundColor: scheme.color }}
-                      className={cn(
-                        "h-7 w-7 rounded-full transition-all",
-                        colorScheme === scheme.key
-                          ? "scale-110 ring-2 ring-foreground ring-offset-2 ring-offset-background"
-                          : "hover:scale-110"
-                      )}
-                      aria-label={scheme.label}
-                      title={scheme.label}
-                    />
-                    ))}
-                  </div>
                   <button onClick={toggleTheme} className="flex min-h-10 w-full items-center gap-3 rounded-lg px-2.5 text-sm text-popover-foreground hover:bg-accent">
                     {resolvedTheme === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
                     {resolvedTheme === "dark" ? (locale === "zh" ? "切换到浅色" : "Use light theme") : (locale === "zh" ? "切换到深色" : "Use dark theme")}
@@ -469,25 +448,6 @@ export function StoreHeader({ siteName }: StoreHeaderProps) {
             })}
             <hr className="my-3 border-border" />
             <p className="px-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{locale === "zh" ? "显示设置" : "Display settings"}</p>
-            <div className="px-3 py-2">
-              <span className="mb-2 block text-sm text-muted-foreground">{locale === "zh" ? "主题色" : "Accent color"}</span>
-              <div className="flex gap-2">
-                {COLOR_SCHEMES.map((scheme) => (
-                  <button
-                    key={scheme.key}
-                    onClick={() => setColorScheme(scheme.key)}
-                    style={{ backgroundColor: scheme.color }}
-                    className={cn(
-                      "h-7 w-7 rounded-full transition-all",
-                      colorScheme === scheme.key
-                        ? "ring-2 ring-foreground ring-offset-1 ring-offset-background"
-                        : ""
-                    )}
-                    aria-label={scheme.label}
-                  />
-                ))}
-              </div>
-            </div>
             <button onClick={toggleTheme} className="flex min-h-11 items-center gap-3 rounded-lg px-3 text-sm text-muted-foreground hover:bg-accent hover:text-accent-foreground">
               {resolvedTheme === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
               {resolvedTheme === "dark" ? (locale === "zh" ? "浅色模式" : "Light mode") : (locale === "zh" ? "深色模式" : "Dark mode")}
