@@ -307,6 +307,7 @@ export interface SiteConfig {
   site_description?: string
   logo_url?: string
   favicon_url?: string
+  hero_background_url?: string
   announcement_enabled: boolean
   announcement?: string
   popup_enabled: boolean

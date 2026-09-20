@@ -31,6 +31,7 @@ export default function AdminSiteConfigPage() {
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [logoUploading, setLogoUploading] = useState(false)
+  const [heroUploading, setHeroUploading] = useState(false)
   const [popupUploading, setPopupUploading] = useState(false)
   const popupTextareaRef = useRef<HTMLTextAreaElement>(null)
 
@@ -252,6 +253,55 @@ export default function AdminSiteConfigPage() {
                 </div>
               )}
               <p className="text-xs text-muted-foreground">建议使用正方形 Logo 图片，支持 JPG/PNG/GIF/WebP，最大 5MB</p>
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <label className="text-sm font-medium text-foreground">首页横幅背景图</label>
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  className="h-10 flex-1 rounded-lg border border-input bg-background px-3 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+                  placeholder="https://..."
+                  value={getValue("hero_background_url")}
+                  onChange={(e) => setValue("hero_background_url", e.target.value)}
+                />
+                <label className={cn("flex h-10 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-input bg-background px-3 text-sm font-medium text-foreground transition-colors hover:bg-accent", heroUploading && "pointer-events-none opacity-50")}>
+                  {heroUploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
+                  上传背景
+                  <input
+                    type="file"
+                    accept={ALLOWED_IMAGE_ACCEPT}
+                    className="hidden"
+                    onChange={async (e) => {
+                      const file = e.target.files?.[0]
+                      if (!file) return
+                      const err = validateImageFile(file)
+                      if (err) { toast.error(err); e.target.value = ""; return }
+                      setHeroUploading(true)
+                      try {
+                        const result = await adminProductApi.uploadImage(file)
+                        setValue("hero_background_url", result.url)
+                        await adminConfigApi.update({ configs: [{ config_key: "hero_background_url", config_value: result.url }] })
+                        toast.success("首页横幅背景已上传并保存，前台刷新后生效")
+                      } catch (uploadError: unknown) {
+                        toast.error(uploadError instanceof Error ? uploadError.message : "背景图上传失败")
+                      } finally {
+                        setHeroUploading(false)
+                        e.target.value = ""
+                      }
+                    }}
+                  />
+                </label>
+              </div>
+              {getValue("hero_background_url") && (
+                <div className="overflow-hidden rounded-xl border border-border bg-muted/30">
+                  <img src={getValue("hero_background_url")} alt="首页横幅背景预览" className="aspect-[16/5] w-full object-cover" />
+                  <div className="flex items-center justify-between gap-3 px-3 py-2">
+                    <p className="truncate text-xs text-muted-foreground">当前背景图</p>
+                    <button type="button" className="shrink-0 text-xs font-medium text-destructive hover:underline" onClick={async()=>{setValue("hero_background_url","");try{await adminConfigApi.update({configs:[{config_key:"hero_background_url",config_value:""}]});toast.success("已恢复默认渐变背景")}catch(error:unknown){toast.error(error instanceof Error?error.message:"移除失败")}}}>移除背景</button>
+                  </div>
+                </div>
+              )}
+              <p className="text-xs text-muted-foreground">建议使用宽幅图片（推荐 1920×640），图片上会自动叠加深色遮罩以保证文字清晰。</p>
             </div>
             <div className="flex flex-col gap-1.5">
               <label className="text-sm font-medium text-foreground">{t("admin.footerText")}</label>
