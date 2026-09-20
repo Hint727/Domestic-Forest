@@ -50,7 +50,11 @@ export function QuickBuyModal({ product, open, onClose }: QuickBuyModalProps) {
     setAdding(true)
     try {
       await addItem({ product_id: product.id, spec_id: selectedSpec?.id ?? null, quantity })
-      toast.success(t("product.addToCart"))
+      toast.success(locale === "zh" ? "已加入购物车" : "Added to cart", {
+        className: "forest-cart-success-toast",
+        closeButton: false,
+        duration: 2200,
+      })
       onClose()
     } catch (error) {
       toast.error(getApiErrorMessage(error, t))

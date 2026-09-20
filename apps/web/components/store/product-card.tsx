@@ -65,12 +65,12 @@ export function ProductCard({ product }: ProductCardProps) {
 
   return <>
     <article aria-label={product.title} className={cn("group/card flex min-h-full flex-col overflow-hidden rounded-2xl border border-border/70 bg-card shadow-sm transition-[transform,border-color,box-shadow] duration-300", inStock && "hover:-translate-y-1 hover:border-primary/35 hover:shadow-xl hover:shadow-black/[0.07]") }>
-      <Link href={productUrl} className="relative block aspect-[4/3.15] overflow-hidden bg-muted">
+      <Link href={productUrl} className="relative block aspect-video overflow-hidden bg-muted">
         {product.cover_url ? <img src={product.cover_url} alt={product.title} className="h-full w-full object-cover transition-transform duration-500 group-hover/card:scale-[1.035]" /> : <div className="flex h-full items-center justify-center"><Package className="h-8 w-8 text-muted-foreground/20" /></div>}
         {!inStock && <div className="absolute inset-0 grid place-items-center bg-background/55 backdrop-blur-[2px]"><span className="rounded-full bg-foreground/85 px-4 py-2 text-sm font-bold text-background">{t("home.soldOut")}</span></div>}
       </Link>
 
-      <div className="flex flex-1 flex-col px-4 pb-4 pt-3.5">
+      <div className="flex min-h-[230px] flex-1 flex-col px-4 pb-4 pt-3.5 sm:min-h-[240px]">
         {product.category_path && <p className="truncate text-[11px] font-medium text-muted-foreground">{product.category_path}</p>}
         <Link href={productUrl} className="mt-1"><h3 className="line-clamp-2 min-h-10 text-[15px] font-bold leading-5 tracking-[-0.01em] transition-colors group-hover/card:text-primary">{product.title}</h3></Link>
         <div className="mt-2 flex min-h-5 flex-wrap gap-1.5">

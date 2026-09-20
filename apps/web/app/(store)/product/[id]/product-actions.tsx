@@ -150,7 +150,11 @@ export function ProductActions({ product, channels }: ProductActionsProps) {
         spec_id: selectedSpec?.id ?? null,
         quantity,
       })
-      toast.success(t("product.addToCart"))
+      toast.success(t("product.addToCart"), {
+        className: "forest-cart-success-toast",
+        closeButton: false,
+        duration: 2200,
+      })
     } catch (err: unknown) {
       toast.error(getApiErrorMessage(err, t))
     }
