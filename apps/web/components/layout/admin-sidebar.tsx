@@ -100,22 +100,22 @@ export function AdminSidebar({ collapsed, onCollapsedChange }: AdminSidebarProps
       <aside
         className={cn(
           "fixed inset-y-0 left-0 z-50 flex flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground shadow-[4px_0_24px_rgba(0,0,0,0.03)] transition-all duration-200",
-          collapsed ? "md:w-20" : "md:w-[264px]",
-          "w-[280px] max-md:-translate-x-full md:translate-x-0",
+          collapsed ? "md:w-[76px]" : "md:w-[248px]",
+          "w-[272px] max-md:-translate-x-full md:translate-x-0",
           mobileOpen && "max-md:translate-x-0 max-md:shadow-2xl"
         )}
       >
         {/* Logo area */}
-        <div className="flex h-[72px] items-center justify-between border-b border-sidebar-border px-4">
+        <div className="flex h-[68px] items-center justify-between border-b border-sidebar-border px-3.5">
           {showLabels && (
-            <a href="/" className="flex items-center gap-2" title={t("admin.backToSite")}>
+            <a href="/" className="flex min-w-0 items-center gap-2 rounded-xl border border-border bg-background/70 px-2 py-1.5 shadow-sm" title={t("admin.backToSite")}>
               {siteConfig?.logo_url ? (
-                <img src={siteConfig.logo_url} alt={siteConfig?.site_name || ""} className="h-6 w-6 rounded object-contain" />
+                <img src={siteConfig.logo_url} alt={siteConfig?.site_name || ""} className="h-7 w-7 shrink-0 rounded-lg object-contain" />
               ) : (
                 <Package className="h-6 w-6 text-primary" />
               )}
-              <span className="text-base font-bold tracking-tight text-foreground">{siteConfig?.site_name}</span>
-              <span className="rounded-md bg-primary/10 px-1.5 py-0.5 text-[10px] font-semibold text-primary">ADMIN</span>
+              <span className="truncate text-sm font-black tracking-tight text-foreground">{siteConfig?.site_name}</span>
+              <span className="rounded-md bg-primary/10 px-1.5 py-0.5 text-[9px] font-bold text-primary">ADMIN</span>
             </a>
           )}
           <button
@@ -136,7 +136,7 @@ export function AdminSidebar({ collapsed, onCollapsedChange }: AdminSidebarProps
 
         {/* Nav items */}
         <nav className="flex-1 overflow-y-auto px-3 py-4">
-          <div className="space-y-5">
+          <div className="space-y-4">
           {navGroups.map((group) => <section key={group.titleEn}>
             {showLabels ? <p className="mb-2 px-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground/75">{locale === "zh" ? group.titleZh : group.titleEn}</p> : <div className="mx-2 mb-2 border-t border-sidebar-border" />}
           <ul className="flex flex-col gap-1">
@@ -148,9 +148,9 @@ export function AdminSidebar({ collapsed, onCollapsedChange }: AdminSidebarProps
                   <Link
                     href={item.href}
                     className={cn(
-                      "group relative flex min-h-10 items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-all",
+                      "group relative flex min-h-10 items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium transition-all",
                       isActive
-                        ? "bg-primary text-primary-foreground shadow-sm"
+                        ? "bg-primary/10 text-primary shadow-sm ring-1 ring-primary/15"
                         : "text-muted-foreground hover:bg-sidebar-accent hover:text-foreground",
                       !showLabels && "justify-center px-2"
                     )}

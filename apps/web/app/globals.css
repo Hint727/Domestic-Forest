@@ -38,6 +38,7 @@ body {
 @layer base {
   /* ---------- Coral (default) ---------- */
   :root {
+    --announcement-speed: 22s;
     --background: 30 20% 98%;
     --foreground: 20 20% 10%;
     --card: 0 0% 100%;
@@ -396,7 +397,7 @@ select:-webkit-autofill {
     width: max-content;
     height: 100%;
     will-change: transform;
-    animation: storefront-marquee 22s linear infinite;
+    animation: storefront-marquee var(--announcement-speed) linear infinite;
   }
 
   .storefront-announcement:hover .storefront-announcement-track {
@@ -517,20 +518,33 @@ select:-webkit-autofill {
     }
   }
 
+  .admin-shell {
+    background: radial-gradient(circle at 72% -8%, hsl(var(--primary) / .06), transparent 28rem), hsl(var(--muted) / .28);
+  }
+
+  .dark .admin-shell {
+    background: radial-gradient(circle at 72% -8%, hsl(var(--primary) / .055), transparent 30rem), hsl(var(--background));
+  }
+
   .admin-content > div {
     @apply min-w-0;
   }
 
   .admin-content h1 {
-    @apply text-[1.65rem] font-bold tracking-tight text-foreground;
+    @apply text-[1.75rem] font-black tracking-[-0.025em] text-foreground;
   }
 
   .admin-content h1 + p {
     @apply mt-1 leading-5;
   }
 
-  .admin-content [class*="rounded-xl"][class*="bg-card"] {
-    @apply shadow-[0_1px_2px_rgba(0,0,0,0.025),0_8px_24px_rgba(0,0,0,0.025)];
+  .admin-content [class*="border"][class*="bg-card"] {
+    border-color: hsl(var(--border) / .82);
+    box-shadow: 0 1px 2px rgba(15,23,42,.025), 0 12px 32px rgba(15,23,42,.04);
+  }
+
+  .dark .admin-content [class*="border"][class*="bg-card"] {
+    box-shadow: 0 1px 0 rgba(255,255,255,.025), 0 14px 34px rgba(0,0,0,.3);
   }
 
   .admin-content table {
@@ -538,7 +552,7 @@ select:-webkit-autofill {
   }
 
   .admin-content table thead th {
-    @apply h-11 whitespace-nowrap bg-muted/50 text-xs font-semibold text-muted-foreground;
+    @apply h-11 whitespace-nowrap bg-muted/55 text-xs font-semibold text-muted-foreground;
   }
 
   .admin-content table tbody td {
@@ -546,17 +560,28 @@ select:-webkit-autofill {
   }
 
   .admin-content table tbody tr {
-    @apply transition-colors hover:bg-primary/[0.035];
+    @apply transition-colors hover:bg-primary/[0.045];
   }
 
   .admin-content input:not([type="checkbox"]):not([type="radio"]),
   .admin-content select,
   .admin-content textarea {
-    @apply transition-[border-color,box-shadow] focus:border-primary/60 focus:outline-none focus:ring-2 focus:ring-primary/15;
+    @apply rounded-xl bg-background transition-[border-color,box-shadow] focus:border-primary/60 focus:outline-none focus:ring-2 focus:ring-primary/15;
   }
 
   .admin-content button,
   .admin-content a {
     @apply focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background;
+  }
+
+  .admin-content button[class*="bg-primary"],
+  .admin-content a[class*="bg-primary"] {
+    @apply shadow-sm transition-[filter,box-shadow,transform] hover:brightness-105 active:translate-y-px;
+  }
+
+  @media (max-width: 767px) {
+    .admin-content h1 {
+      @apply text-2xl;
+    }
   }
 }
