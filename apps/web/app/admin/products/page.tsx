@@ -1,7 +1,7 @@
 "use client"
 
 import { useState, useEffect, useCallback, useRef, type RefObject } from "react"
-import { Plus, Search, Edit, Trash2, Upload, X, AlertCircle, ChevronDown, EyeOff, Eye, KeyRound, Loader2, ImagePlus, BadgePercent } from "lucide-react"
+import { Plus, Search, Edit, Trash2, Upload, X, AlertCircle, ChevronDown, EyeOff, Eye, KeyRound, Loader2, ImagePlus, BadgePercent, Boxes, CircleCheckBig, PackageOpen, RotateCcw, ShoppingBag } from "lucide-react"
 import { toast } from "sonner"
 import Link from "next/link"
 import { cn, getCurrencySymbol } from "@/lib/utils"
@@ -468,16 +468,17 @@ export default function AdminProductsPage() {
   }
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-7">
       {/* Header */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
+          <div className="mb-2 inline-flex items-center gap-2 rounded-full bg-primary/10 px-3 py-1 text-xs font-semibold text-primary"><ShoppingBag className="h-3.5 w-3.5" />商品工作区</div>
           <h1 className="text-2xl font-bold text-foreground">{t("admin.products")}</h1>
-          <p className="text-sm text-muted-foreground">{t("admin.manageProducts")}</p>
+          <p className="mt-1 text-sm text-muted-foreground">统一管理商品信息、库存、交付方式与上下架状态</p>
         </div>
         <button
           type="button"
-          className="flex items-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-medium text-primary-foreground shadow-sm hover:bg-primary/90 transition-colors"
+          className="scheme-glow flex h-11 items-center justify-center gap-2 rounded-xl bg-primary px-5 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90"
           onClick={() => setShowModal(true)}
         >
           <Plus className="h-4 w-4" />
@@ -485,21 +486,37 @@ export default function AdminProductsPage() {
         </button>
       </div>
 
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        {[
+          { label: "商品总数", value: total, note: "当前商品目录", icon: Boxes, tone: "bg-blue-500/10 text-blue-600 dark:text-blue-400" },
+          { label: "已上架", value: products.filter(item => item.is_enabled !== false).length, note: "本页正常销售", icon: CircleCheckBig, tone: "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400" },
+          { label: "库存预警", value: products.filter(item => item.stock_available <= (item.low_stock_threshold ?? 10)).length, note: "缺货或低于阈值", icon: AlertCircle, tone: "bg-amber-500/10 text-amber-600 dark:text-amber-400" },
+          { label: "累计已售", value: products.reduce((sum, item) => sum + (item.sales_count ?? 0), 0), note: "本页商品销量", icon: ShoppingBag, tone: "bg-violet-500/10 text-violet-600 dark:text-violet-400" },
+        ].map(({ label, value, note, icon: Icon, tone }) => (
+          <div key={label} className="group rounded-2xl border border-border/70 bg-card p-5 shadow-sm transition hover:-translate-y-0.5 hover:border-primary/20 hover:shadow-md">
+            <div className="flex items-start justify-between gap-4"><div><p className="text-sm font-medium text-muted-foreground">{label}</p><p className="mt-2 text-3xl font-bold tracking-tight">{value.toLocaleString()}</p></div><span className={cn("flex h-11 w-11 items-center justify-center rounded-xl", tone)}><Icon className="h-5 w-5" /></span></div>
+            <p className="mt-4 border-t border-border/60 pt-3 text-xs text-muted-foreground">{note}</p>
+          </div>
+        ))}
+      </div>
+
       {/* Filters */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-        <div className="relative flex-1 max-w-sm">
+      <section className="rounded-2xl border border-border/70 bg-card p-4 shadow-sm sm:p-5">
+        <div className="mb-4 flex items-center justify-between gap-3"><div><h2 className="font-semibold">筛选与搜索</h2><p className="mt-0.5 text-xs text-muted-foreground">快速定位需要维护的商品</p></div>{(search || categoryFilter || statusFilter) && <button type="button" onClick={() => { setSearch(""); setCategoryFilter(""); setStatusFilter(""); setPage(1) }} className="inline-flex h-9 items-center gap-1.5 rounded-lg px-3 text-xs font-medium text-muted-foreground transition hover:bg-accent hover:text-foreground"><RotateCcw className="h-3.5 w-3.5" />重置筛选</button>}</div>
+        <div className="grid gap-3 md:grid-cols-[minmax(260px,1.5fr)_minmax(200px,1fr)_180px]">
+        <div className="relative min-w-0">
           <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <input
             type="text"
             placeholder={t("admin.searchProduct")}
-            className="h-10 w-full rounded-lg border border-input bg-background pl-9 pr-4 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+            className="h-11 w-full rounded-xl border border-input bg-background pl-10 pr-4 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
             value={search}
             onChange={(e) => { setSearch(e.target.value); setPage(1) }}
           />
         </div>
-        <div className="relative">
+        <div className="relative min-w-0">
           <select
-            className="h-10 appearance-none rounded-lg border border-input bg-background pl-3 pr-8 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+            className="h-11 w-full appearance-none rounded-xl border border-input bg-background pl-3 pr-9 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
             value={categoryFilter}
             onChange={(e) => { setCategoryFilter(e.target.value); setPage(1) }}
           >
@@ -510,7 +527,7 @@ export default function AdminProductsPage() {
         </div>
         <div className="relative">
           <select
-            className="h-10 appearance-none rounded-lg border border-input bg-background pl-3 pr-8 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+            className="h-11 w-full appearance-none rounded-xl border border-input bg-background pl-3 pr-9 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
             value={statusFilter}
             onChange={(e) => { setStatusFilter(e.target.value); setPage(1) }}
           >
@@ -519,8 +536,8 @@ export default function AdminProductsPage() {
             <option value="disabled">{t("admin.inactive")}</option>
           </select>
           <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-        </div>
-      </div>
+        </div></div>
+      </section>
 
       {/* Table */}
       {loading ? (
@@ -528,9 +545,10 @@ export default function AdminProductsPage() {
           <div className="h-6 w-6 animate-spin rounded-full border-2 border-primary border-t-transparent" />
         </div>
       ) : (
-        <div className="overflow-hidden rounded-xl border border-border bg-card shadow-sm">
+        <div className="overflow-hidden rounded-2xl border border-border/70 bg-card shadow-sm">
+          <div className="flex items-center justify-between gap-4 border-b border-border/60 px-5 py-4"><div><h2 className="font-semibold">商品列表</h2><p className="mt-0.5 text-xs text-muted-foreground">共 {total} 件商品，当前显示 {products.length} 件</p></div><span className="rounded-full bg-primary/10 px-2.5 py-1 text-xs font-semibold text-primary">第 {page} 页</span></div>
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
+            <table className="min-w-[980px] w-full text-sm">
               <thead>
                 <tr className="border-b border-border bg-muted/30">
                   <th className="px-4 py-3 text-left font-medium text-muted-foreground">{t("admin.product")}</th>
@@ -544,18 +562,18 @@ export default function AdminProductsPage() {
               </thead>
               <tbody>
                 {products.map((product) => (
-                  <tr key={product.id} className="border-b border-border/50 last:border-0 hover:bg-muted/20 transition-colors">
-                    <td className="px-4 py-3">
+                  <tr key={product.id} className="border-b border-border/50 last:border-0 hover:bg-primary/[0.035] transition-colors">
+                    <td className="px-4 py-4">
                       <div className="flex items-center gap-3">
-                        <Link href={`/product/${product.id}`} className="h-10 w-10 shrink-0 overflow-hidden rounded-lg bg-muted hover:opacity-80 transition-opacity">
+                        <Link href={`/product/${product.id}`} className="h-12 w-12 shrink-0 overflow-hidden rounded-xl border border-border/60 bg-muted hover:opacity-80 transition-opacity">
                           {product.cover_url ? (
                             <img src={product.cover_url} alt={product.title} className="h-full w-full object-cover" />
                           ) : (
                             <div className="flex h-full w-full items-center justify-center text-xs text-muted-foreground">N/A</div>
                           )}
                         </Link>
-                        <div className="flex flex-col">
-                          <Link href={`/product/${product.id}`} className="font-medium text-foreground hover:text-primary hover:underline transition-colors">
+                        <div className="flex min-w-0 flex-col">
+                          <Link href={`/product/${product.id}`} className="max-w-xl truncate font-semibold text-foreground hover:text-primary hover:underline transition-colors" title={product.title}>
                             {product.title}
                           </Link>
                           {product.stock_available <= (product.low_stock_threshold ?? 10) && product.stock_available > 0 && (
@@ -568,35 +586,35 @@ export default function AdminProductsPage() {
                         </div>
                       </div>
                     </td>
-                    <td className="px-4 py-3">
+                    <td className="px-4 py-4">
                       <span className="rounded-full bg-muted px-2.5 py-0.5 text-xs font-medium text-muted-foreground">
                         {getCategoryName(product.category_id)}
                       </span>
                     </td>
-                    <td className="px-4 py-3 font-medium text-foreground">{getCurrencySymbol(product.currency)}{product.base_price}</td>
-                    <td className="px-4 py-3">
+                    <td className="px-4 py-4 font-semibold text-foreground">{getCurrencySymbol(product.currency)}{product.base_price}</td>
+                    <td className="px-4 py-4">
                       <span className={cn("font-medium", product.stock_available === 0 ? "text-red-500" : product.stock_available <= (product.low_stock_threshold ?? 10) ? "text-amber-500" : "text-foreground")}>
                         {product.stock_available}
                       </span>
                     </td>
-                    <td className="px-4 py-3 text-foreground">{product.sales_count ?? 0}</td>
-                    <td className="px-4 py-3">
+                    <td className="px-4 py-4 text-foreground">{product.sales_count ?? 0}</td>
+                    <td className="px-4 py-4">
                       <span className={cn("rounded-full px-2.5 py-0.5 text-xs font-medium", product.is_enabled !== false ? "bg-emerald-500/10 text-emerald-600" : "bg-muted text-muted-foreground")}>
                         {product.is_enabled !== false ? t("admin.active") : t("admin.inactive")}
                       </span>
                     </td>
-                    <td className="px-4 py-3">
-                      <div className="flex items-center justify-end gap-1">
-                        <button type="button" className="rounded-md p-1.5 text-muted-foreground hover:bg-accent hover:text-foreground transition-colors" title="编辑" onClick={() => handleEdit(product)}>
+                    <td className="px-4 py-4">
+                      <div className="flex items-center justify-end gap-1.5">
+                        <button type="button" className="grid h-9 w-9 place-items-center rounded-xl border border-border/70 text-muted-foreground transition-colors hover:border-primary/30 hover:bg-primary/10 hover:text-primary" title="编辑" aria-label={`编辑 ${product.title}`} onClick={() => handleEdit(product)}>
                           <Edit className="h-4 w-4" />
                         </button>
-                        <button type="button" className="rounded-md p-1.5 text-muted-foreground hover:bg-accent hover:text-foreground transition-colors" title="导入卡密" onClick={() => { setShowImportModal(product); setImportSpecId("") }}>
+                        <button type="button" className="grid h-9 w-9 place-items-center rounded-xl border border-border/70 text-muted-foreground transition-colors hover:border-violet-500/30 hover:bg-violet-500/10 hover:text-violet-600" title="导入卡密" aria-label={`为 ${product.title} 导入卡密`} onClick={() => { setShowImportModal(product); setImportSpecId("") }}>
                           <KeyRound className="h-4 w-4" />
                         </button>
-                        <button type="button" className="rounded-md p-1.5 text-muted-foreground hover:bg-accent hover:text-foreground transition-colors" title={product.is_enabled !== false ? "下架" : "上架"} onClick={() => handleToggleStatus(product)}>
+                        <button type="button" className="grid h-9 w-9 place-items-center rounded-xl border border-border/70 text-muted-foreground transition-colors hover:border-amber-500/30 hover:bg-amber-500/10 hover:text-amber-600" title={product.is_enabled !== false ? "下架" : "上架"} aria-label={`${product.is_enabled !== false ? "下架" : "上架"} ${product.title}`} onClick={() => handleToggleStatus(product)}>
                           {product.is_enabled !== false ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                         </button>
-                        <button type="button" className="rounded-md p-1.5 text-muted-foreground hover:bg-destructive/10 hover:text-destructive transition-colors" title="删除" onClick={() => setShowDeleteConfirm(product.id)}>
+                        <button type="button" className="grid h-9 w-9 place-items-center rounded-xl border border-border/70 text-muted-foreground transition-colors hover:border-destructive/30 hover:bg-destructive/10 hover:text-destructive" title="删除" aria-label={`删除 ${product.title}`} onClick={() => setShowDeleteConfirm(product.id)}>
                           <Trash2 className="h-4 w-4" />
                         </button>
                       </div>
@@ -605,7 +623,7 @@ export default function AdminProductsPage() {
                 ))}
                 {products.length === 0 && (
                   <tr>
-                    <td colSpan={7} className="py-12 text-center text-sm text-muted-foreground">{t("admin.noProductData")}</td>
+                    <td colSpan={7} className="py-16 text-center text-sm text-muted-foreground"><PackageOpen className="mx-auto mb-3 h-9 w-9 text-muted-foreground/40" /><p className="font-medium text-foreground">暂无匹配商品</p><p className="mt-1">{t("admin.noProductData")}</p></td>
                   </tr>
                 )}
               </tbody>
