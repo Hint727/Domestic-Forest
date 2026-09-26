@@ -1,7 +1,7 @@
 "use client"
 
 import { useState, useEffect, useCallback, useRef, type RefObject } from "react"
-import { Plus, Search, Edit, Trash2, Upload, X, AlertCircle, ChevronDown, EyeOff, Eye, KeyRound, Loader2, ImagePlus, BadgePercent, Boxes, CircleCheckBig, PackageOpen, RotateCcw, ShoppingBag } from "lucide-react"
+import { Plus, Search, Edit, Trash2, Upload, X, AlertCircle, ChevronDown, EyeOff, Eye, KeyRound, Loader2, ImagePlus, BadgePercent, Boxes, CircleCheckBig, PackageOpen, RotateCcw, ShoppingBag, FileText, PackagePlus, Save, Settings2, Tags, Truck } from "lucide-react"
 import { toast } from "sonner"
 import Link from "next/link"
 import { cn, getCurrencySymbol } from "@/lib/utils"
@@ -643,16 +643,19 @@ export default function AdminProductsPage() {
       )}
 
       {/* Add/Edit Product Modal */}
-      <Modal open={showModal} onClose={handleCloseModal} className="max-w-3xl max-h-[90vh] overflow-y-auto">
-            <div className="border-b border-border px-6 py-4 flex items-center justify-between">
-              <h2 className="text-lg font-semibold text-foreground">
+      <Modal open={showModal} onClose={handleCloseModal} className="flex max-h-[92vh] w-[min(1040px,calc(100vw-24px))] max-w-5xl flex-col overflow-hidden">
+            <div className="flex shrink-0 items-center justify-between border-b border-border/70 bg-card px-5 py-4 sm:px-6">
+              <div className="flex items-center gap-3"><span className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/10 text-primary"><PackagePlus className="h-5 w-5" /></span><div><h2 className="text-lg font-semibold text-foreground">
                 {editingProduct ? t("admin.editProduct") : t("admin.addProduct")}
-              </h2>
-              <button type="button" onClick={handleCloseModal} className="rounded-md p-1 text-muted-foreground hover:bg-accent hover:text-foreground transition-colors">
+              </h2><p className="text-xs text-muted-foreground">{editingProduct ? "更新商品资料、销售规则与交付配置" : "创建商品并设置价格、库存与交付方式"}</p></div></div>
+              <button type="button" aria-label="关闭商品表单" onClick={handleCloseModal} className="grid h-9 w-9 place-items-center rounded-xl text-muted-foreground hover:bg-accent hover:text-foreground transition-colors">
                 <X className="h-5 w-5" />
               </button>
             </div>
-            <div className="flex flex-col gap-5 p-6">
+            <div className="flex flex-1 flex-col gap-5 overflow-y-auto bg-muted/20 p-4 sm:p-6">
+              <section className="rounded-2xl border border-border/70 bg-card p-4 shadow-sm sm:p-5">
+                <div className="mb-4 flex items-center gap-3"><span className="flex h-9 w-9 items-center justify-center rounded-xl bg-blue-500/10 text-blue-600"><FileText className="h-4 w-4" /></span><div><h3 className="font-semibold">基础信息</h3><p className="text-xs text-muted-foreground">设置商品名称、简介和所属分类</p></div></div>
+                <div className="grid gap-4 lg:grid-cols-2">
               {/* 商品名称 */}
               <div className="flex flex-col gap-1.5">
                 <label className="text-sm font-medium text-foreground">{t("admin.productNameReq")}</label>
@@ -663,8 +666,9 @@ export default function AdminProductsPage() {
                 <label className="text-sm font-medium text-foreground">{t("admin.productBrief")}</label>
                 <input type="text" className="h-10 rounded-lg border border-input bg-background px-3 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring" placeholder="简短描述商品特点" value={formData.description} onChange={(e) => setFormData({ ...formData, description: e.target.value })} />
               </div>
+                </div>
               {/* 分类 + 货币类型 */}
-              <div className="grid grid-cols-2 gap-4">
+              <div className="mt-4 grid gap-4 sm:grid-cols-2">
                 <div className="flex flex-col gap-1.5">
                   <label className="text-sm font-medium text-foreground">{t("admin.categoryReq")}</label>
                   <select ref={categoryRef} className={cn("h-10 rounded-lg border bg-background px-3 text-sm text-foreground focus:outline-none focus:ring-2", formErrors.category_id ? "border-destructive ring-destructive/20" : "border-input focus:ring-ring")} value={formData.category_id} onChange={(e) => { setFormData({ ...formData, category_id: e.target.value }); setFormErrors(prev => ({ ...prev, category_id: false })) }}>
@@ -686,14 +690,16 @@ export default function AdminProductsPage() {
                   </select>
                 </div>
               </div>
+              </section>
               {/* 商品属性：用于前台筛选，不影响价格和库存 */}
-              <div className="rounded-lg border border-border p-4">
+              <section className="rounded-2xl border border-border/70 bg-card p-4 shadow-sm sm:p-5">
                 <div className="mb-3 flex items-center justify-between">
-                  <div>
-                    <p className="text-sm font-medium text-foreground">商品属性</p>
+                  <div className="flex items-center gap-3">
+                    <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-violet-500/10 text-violet-600"><Tags className="h-4 w-4" /></span><div>
+                    <p className="font-semibold text-foreground">商品属性</p>
                     <p className="text-xs text-muted-foreground">地区、年份、粉丝数、验证方式等用于筛选；会改变价格的选项请使用商品规格。</p>
-                  </div>
-                  <button type="button" className="rounded-md border border-input px-3 py-1.5 text-xs text-foreground hover:bg-accent" onClick={() => setFormAttributes(items => items.length >= 14 ? items : [...items,{ key: "region", value: "" }])}>添加属性</button>
+                  </div></div>
+                  <button type="button" className="rounded-xl border border-input px-3 py-2 text-xs font-medium text-foreground hover:bg-accent" onClick={() => setFormAttributes(items => items.length >= 14 ? items : [...items,{ key: "region", value: "" }])}><Plus className="mr-1 inline h-3.5 w-3.5" />添加属性</button>
                 </div>
                 <div className="space-y-2">
                   {formAttributes.map((attribute,index) => (
@@ -707,9 +713,11 @@ export default function AdminProductsPage() {
                   ))}
                   {formAttributes.length === 0 && <p className="py-2 text-center text-xs text-muted-foreground">暂未设置属性</p>}
                 </div>
-              </div>
+              </section>
               {/* 基础售价 + 封面图片 */}
-              <div className="grid grid-cols-2 gap-4">
+              <section className="rounded-2xl border border-border/70 bg-card p-4 shadow-sm sm:p-5">
+                <div className="mb-4 flex items-center gap-3"><span className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-500/10 text-emerald-600"><Settings2 className="h-4 w-4" /></span><div><h3 className="font-semibold">价格与展示</h3><p className="text-xs text-muted-foreground">配置售价、封面、排序及前台展示数据</p></div></div>
+              <div className="grid gap-4 sm:grid-cols-2">
                 <div className="flex flex-col gap-1.5">
                   <label className="text-sm font-medium text-foreground">{t("admin.basePriceReq")}</label>
                   <input ref={basePriceRef} type="number" step="0.000001" className={cn("h-10 rounded-lg border bg-background px-3 text-sm text-foreground focus:outline-none focus:ring-2", formErrors.base_price ? "border-destructive ring-destructive/20" : "border-input focus:ring-ring")} placeholder="0.000000" value={formData.base_price} onChange={(e) => { setFormData({ ...formData, base_price: e.target.value }); setFormErrors(prev => ({ ...prev, base_price: false })) }} />
@@ -749,7 +757,7 @@ export default function AdminProductsPage() {
                 </div>
               </div>
               {/* 排序权重 + 低库存预警 */}
-              <div className="grid grid-cols-2 gap-4">
+              <div className="mt-4 grid gap-4 sm:grid-cols-2">
                 <div className="flex flex-col gap-1.5">
                   <label className="text-sm font-medium text-foreground">排序权重</label>
                   <input type="number" className="h-10 rounded-lg border border-input bg-background px-3 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring" placeholder="0" value={formData.sort_order} onChange={(e) => setFormData({ ...formData, sort_order: e.target.value })} />
@@ -761,7 +769,7 @@ export default function AdminProductsPage() {
                 </div>
               </div>
               {/* 上架状态 + 初始销量 */}
-              <div className="grid grid-cols-2 gap-4">
+              <div className="mt-4 grid gap-4 sm:grid-cols-2">
                 <div className="flex flex-col gap-1.5">
                   <label className="text-sm font-medium text-foreground">{t("admin.listingStatus")}</label>
                   <div className="flex h-10 items-center gap-2">
@@ -777,14 +785,15 @@ export default function AdminProductsPage() {
                   <p className="text-xs text-muted-foreground">前台显示销量 = 真实销量 + 初始销量</p>
                 </div>
               </div>
+              </section>
               {/* 发货方式 */}
-              <div className="flex flex-col gap-1.5">
-                <label className="text-sm font-medium text-foreground">发货方式</label>
-                <div className="flex gap-3">
+              <section className="flex flex-col gap-3 rounded-2xl border border-border/70 bg-card p-4 shadow-sm sm:p-5">
+                <div className="flex items-center gap-3"><span className="flex h-9 w-9 items-center justify-center rounded-xl bg-cyan-500/10 text-cyan-600"><Truck className="h-4 w-4" /></span><div><h3 className="font-semibold">发货方式</h3><p className="text-xs text-muted-foreground">选择本地卡密自动发货或外部 API 自动采购</p></div></div>
+                <div className="grid gap-3 sm:grid-cols-2">
                   <button
                     type="button"
                     className={cn(
-                      "flex-1 rounded-lg border px-3 py-2 text-sm font-medium transition-colors",
+                      "rounded-xl border px-3 py-3 text-sm font-medium transition-colors",
                       formData.delivery_type === "LOCAL"
                         ? "border-primary bg-primary/10 text-primary"
                         : "border-input text-foreground hover:border-primary/30"
@@ -796,7 +805,7 @@ export default function AdminProductsPage() {
                   <button
                     type="button"
                     className={cn(
-                      "flex-1 rounded-lg border px-3 py-2 text-sm font-medium transition-colors",
+                      "rounded-xl border px-3 py-3 text-sm font-medium transition-colors",
                       formData.delivery_type === "API"
                         ? "border-primary bg-primary/10 text-primary"
                         : "border-input text-foreground hover:border-primary/30"
@@ -807,7 +816,7 @@ export default function AdminProductsPage() {
                   </button>
                 </div>
                 {formData.delivery_type === "API" && (
-                  <div className="mt-3 grid grid-cols-2 gap-3 rounded-lg border border-border bg-muted/20 p-3">
+                  <div className="mt-1 grid gap-3 rounded-xl border border-border bg-muted/20 p-4 sm:grid-cols-2">
                     <div className="flex flex-col gap-1.5">
                       <label className="text-xs font-medium text-foreground">供应平台</label>
                       <select className="h-9 rounded-lg border border-input bg-background px-3 text-sm" value={formData.supplier_code} onChange={(e) => { setFormData({ ...formData, supplier_code: e.target.value, external_product_id: "" }); setHstoraProduct(null) }}>
@@ -870,11 +879,11 @@ export default function AdminProductsPage() {
                     <p className="col-span-2 text-xs text-muted-foreground">API 密钥只通过服务器环境变量配置，不会保存到商品或发送到浏览器。</p>
                   </div>
                 )}
-              </div>
+              </section>
               {/* 商品规格 */}
-              <div className="flex flex-col gap-3">
+              <section className="flex flex-col gap-3 rounded-2xl border border-border/70 bg-card p-4 shadow-sm sm:p-5">
                 <div className="flex items-center justify-between">
-                  <label className="text-sm font-medium text-foreground">商品规格</label>
+                  <div><h3 className="font-semibold text-foreground">商品规格</h3><p className="text-xs text-muted-foreground">为不同周期或版本设置独立价格和库存</p></div>
                   <div className="flex items-center gap-2">
                     <span className="text-xs text-muted-foreground">启用多规格</span>
                     <button type="button" className={cn("relative h-6 w-11 rounded-full transition-colors", specsEnabled ? "bg-primary" : "bg-muted")} onClick={() => {
@@ -950,9 +959,9 @@ export default function AdminProductsPage() {
                     ))}
                   </div>
                 )}
-              </div>
+              </section>
               {/* 量大优惠 */}
-              <div className="flex flex-col gap-3 rounded-xl border border-border bg-muted/20 p-4">
+              <section className="flex flex-col gap-3 rounded-2xl border border-border/70 bg-card p-4 shadow-sm sm:p-5">
                 <div className="flex items-start justify-between gap-4">
                   <div className="flex gap-2.5">
                     <div className="mt-0.5 rounded-lg bg-primary/10 p-2 text-primary"><BadgePercent className="h-4 w-4" /></div>
@@ -1022,11 +1031,11 @@ export default function AdminProductsPage() {
                     </div>
                   </div>
                 )}
-              </div>
+              </section>
               {/* 详细说明（放在最底部） */}
-              <div className="flex flex-col gap-1.5">
+              <section className="flex flex-col gap-2 rounded-2xl border border-border/70 bg-card p-4 shadow-sm sm:p-5">
                 <div className="flex items-center justify-between">
-                  <label className="text-sm font-medium text-foreground">{t("admin.detailMd")}</label>
+                  <div><h3 className="font-semibold text-foreground">{t("admin.detailMd")}</h3><p className="text-xs text-muted-foreground">支持 Markdown，可插入图片完善商品详情</p></div>
                   <label className={cn("flex cursor-pointer items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-muted-foreground hover:bg-accent hover:text-foreground transition-colors", detailUploading && "pointer-events-none opacity-50")}>
                     {detailUploading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <ImagePlus className="h-3.5 w-3.5" />}
                     插入图片
@@ -1073,16 +1082,17 @@ export default function AdminProductsPage() {
                 </div>
                 <textarea
                   ref={detailTextareaRef}
-                  className="min-h-32 rounded-lg border border-input bg-background px-3 py-2 text-sm text-foreground font-mono focus:outline-none focus:ring-2 focus:ring-ring"
+                  className="min-h-48 rounded-xl border border-input bg-background px-4 py-3 text-sm text-foreground font-mono focus:outline-none focus:ring-2 focus:ring-ring"
                   placeholder={"支持 Markdown 格式编辑\n# 标题  ## 二级标题  ### 三级标题\n**粗体**  *斜体*  空一行为段落换行\n![图片描述](图片URL) — 可点击上方「插入图片」自动生成"}
                   value={formData.detail_md}
                   onChange={(e) => setFormData({ ...formData, detail_md: e.target.value })}
                 />
-              </div>
+              </section>
             </div>
-            <div className="flex justify-end gap-3 border-t border-border px-6 py-4">
-              <button type="button" className="rounded-lg border border-input bg-transparent px-4 py-2 text-sm font-medium text-foreground hover:bg-accent transition-colors" onClick={handleCloseModal}>{t("admin.cancel")}</button>
-              <button type="button" className="rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 transition-colors disabled:opacity-50" onClick={handleSave} disabled={saving}>{saving ? t("admin.saving") : t("admin.save")}</button>
+            <div className="flex shrink-0 items-center justify-between gap-3 border-t border-border/70 bg-card px-5 py-4 sm:px-6"><p className="hidden text-xs text-muted-foreground sm:block">带 * 的项目为必填项，请确认信息后保存</p><div className="ml-auto flex gap-3">
+              <button type="button" className="h-10 rounded-xl border border-input bg-transparent px-4 text-sm font-medium text-foreground hover:bg-accent transition-colors" onClick={handleCloseModal}>{t("admin.cancel")}</button>
+              <button type="button" className="inline-flex h-10 items-center gap-2 rounded-xl bg-primary px-5 text-sm font-semibold text-primary-foreground hover:bg-primary/90 transition-colors disabled:opacity-50" onClick={handleSave} disabled={saving}>{saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}{saving ? t("admin.saving") : t("admin.save")}</button>
+            </div>
             </div>
       </Modal>
 
