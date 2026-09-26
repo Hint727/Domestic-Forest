@@ -8,7 +8,7 @@ import { toast } from "sonner"
 import { adminPaymentApi, withMockFallback } from "@/services/api"
 import { mockPaymentChannels } from "@/lib/mock-data"
 import { Modal } from "@/components/ui/modal"
-import type { PaymentChannelItem, PaymentChannelConfig, ProviderType } from "@/types"
+import type { PaymentChannelItem, ProviderType } from "@/types"
 
 // ============================================================
 // Provider & Channel definitions
@@ -483,7 +483,7 @@ export default function AdminPaymentChannelsPage() {
                   formErrors.provider ? "border-destructive ring-2 ring-destructive/20" : providerDropdownOpen ? "border-ring ring-2 ring-ring" : "border-input",
                   editId ? "opacity-50 cursor-not-allowed" : "cursor-pointer hover:border-muted-foreground/50"
                 )}
-                onClick={() => { !editId && setProviderDropdownOpen(!providerDropdownOpen); setFormErrors(prev => ({ ...prev, provider: false })) }}
+                onClick={() => { if (!editId) setProviderDropdownOpen(!providerDropdownOpen); setFormErrors(prev => ({ ...prev, provider: false })) }}
                 disabled={!!editId}
               >
                 <span className={formData.provider_type ? "text-foreground" : "text-muted-foreground"}>

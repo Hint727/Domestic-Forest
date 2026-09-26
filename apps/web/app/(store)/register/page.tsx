@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { Eye, EyeOff, UserPlus, RefreshCw } from "lucide-react"
+import { Eye, EyeOff, UserPlus, RefreshCw, Sparkles } from "lucide-react"
 import { toast } from "sonner"
 import { useLocale } from "@/lib/context"
 import { authApi, withMockFallback, getApiErrorMessage, setTurnstileHeaders } from "@/services/api"
@@ -87,12 +87,13 @@ export default function RegisterPage() {
   }
 
   return (
-    <div className="flex min-h-[60vh] items-center justify-center">
-      <div className="w-full max-w-sm">
-        <div className="rounded-lg border border-border bg-card p-6 shadow-sm">
-          <h1 className="mb-6 text-center text-xl font-bold text-card-foreground">
-            {t("auth.register")}
-          </h1>
+    <div className="storefront-auth-shell">
+      <div className="storefront-auth-card">
+          <div className="mb-7 text-center">
+            <span className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-primary/10 text-primary"><Sparkles className="h-6 w-6" /></span>
+            <h1 className="text-2xl font-bold tracking-tight text-card-foreground">{t("auth.register")}</h1>
+            <p className="mt-2 text-sm text-muted-foreground">创建账户，获得更完整的购买与订单管理体验</p>
+          </div>
 
           <form onSubmit={handleRegister} className="flex flex-col gap-4">
             {/* Username */}
@@ -106,7 +107,7 @@ export default function RegisterPage() {
                 value={form.username}
                 onChange={(e) => update("username", e.target.value)}
                 autoComplete="username"
-                className="h-10 w-full rounded-lg border border-input bg-background px-3 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+                className="h-12 w-full rounded-xl border border-input bg-background px-4 text-sm text-foreground focus:border-primary/50 focus:outline-none focus:ring-2 focus:ring-primary/15"
                 required
               />
             </div>
@@ -122,7 +123,7 @@ export default function RegisterPage() {
                 value={form.email}
                 onChange={(e) => update("email", e.target.value)}
                 autoComplete="email"
-                className="h-10 w-full rounded-lg border border-input bg-background px-3 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+                className="h-12 w-full rounded-xl border border-input bg-background px-4 text-sm text-foreground focus:border-primary/50 focus:outline-none focus:ring-2 focus:ring-primary/15"
                 required
               />
             </div>
@@ -139,7 +140,7 @@ export default function RegisterPage() {
                   value={form.password}
                   onChange={(e) => update("password", e.target.value)}
                   autoComplete="new-password"
-                  className="h-10 w-full rounded-lg border border-input bg-background px-3 pr-10 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+                  className="h-12 w-full rounded-xl border border-input bg-background px-4 pr-11 text-sm text-foreground focus:border-primary/50 focus:outline-none focus:ring-2 focus:ring-primary/15"
                   required
                 />
                 <button
@@ -165,11 +166,11 @@ export default function RegisterPage() {
                   onChange={(e) => update("captcha", e.target.value.toUpperCase())}
                   maxLength={6}
                   placeholder="请输入验证码"
-                  className="h-10 flex-1 rounded-lg border border-input bg-background px-3 text-sm uppercase text-foreground tracking-wider focus:outline-none focus:ring-2 focus:ring-ring"
+                  className="h-12 flex-1 rounded-xl border border-input bg-background px-4 text-sm uppercase tracking-wider text-foreground focus:border-primary/50 focus:outline-none focus:ring-2 focus:ring-primary/15"
                   required
                 />
                 <div
-                  className="relative flex h-10 w-24 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-border bg-muted overflow-hidden"
+                  className="relative flex h-12 w-28 shrink-0 cursor-pointer items-center justify-center overflow-hidden rounded-xl border border-border bg-muted"
                   onClick={() => { if (!captchaLoading) void fetchCaptcha() }}
                   title={t("auth.clickToRefresh")}
                 >
@@ -196,7 +197,7 @@ export default function RegisterPage() {
             <button
               type="submit"
               disabled={isLoading}
-              className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-primary text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90 disabled:pointer-events-none disabled:opacity-50"
+              className="scheme-glow inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-primary text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90 disabled:pointer-events-none disabled:opacity-50"
             >
               {isLoading ? (
                 <div className="h-4 w-4 animate-spin rounded-full border-2 border-primary-foreground border-t-transparent" />
@@ -207,13 +208,12 @@ export default function RegisterPage() {
             </button>
           </form>
 
-          <p className="mt-4 text-center text-sm text-muted-foreground">
+          <p className="mt-5 border-t border-border/60 pt-5 text-center text-sm text-muted-foreground">
             {t("auth.hasAccount")}{" "}
             <Link href="/login" className="font-medium text-primary hover:underline">
               {t("auth.goLogin")}
             </Link>
           </p>
-        </div>
       </div>
     </div>
   )

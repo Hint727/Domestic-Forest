@@ -3,7 +3,7 @@
 import { useState } from "react"
 import Link from "next/link"
 import { useRouter, useSearchParams } from "next/navigation"
-import { Eye, EyeOff, LogIn } from "lucide-react"
+import { Eye, EyeOff, LogIn, ShieldCheck } from "lucide-react"
 import { toast } from "sonner"
 import { useLocale, useAuth, useCart } from "@/lib/context"
 import { ApiError, setToken, authApi, withMockFallback, getApiErrorMessage, setTurnstileHeaders } from "@/services/api"
@@ -67,12 +67,13 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="flex min-h-[60vh] items-center justify-center">
-      <div className="w-full max-w-sm">
-        <div className="rounded-lg border border-border bg-card p-6 shadow-sm">
-          <h1 className="mb-6 text-center text-xl font-bold text-card-foreground">
-            {t("auth.login")}
-          </h1>
+    <div className="storefront-auth-shell">
+      <div className="storefront-auth-card">
+          <div className="mb-7 text-center">
+            <span className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-primary/10 text-primary"><ShieldCheck className="h-6 w-6" /></span>
+            <h1 className="text-2xl font-bold tracking-tight text-card-foreground">{t("auth.login")}</h1>
+            <p className="mt-2 text-sm text-muted-foreground">登录后管理订单、查看购买记录和账户信息</p>
+          </div>
 
           <form onSubmit={handleLogin} className="flex flex-col gap-4">
             {/* Username or Email */}
@@ -89,7 +90,7 @@ export default function LoginPage() {
                 value={account}
                 onChange={(e) => setAccount(e.target.value)}
                 autoComplete="username email"
-                className="h-10 w-full rounded-lg border border-input bg-background px-3 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+                className="h-12 w-full rounded-xl border border-input bg-background px-4 text-sm text-foreground placeholder:text-muted-foreground focus:border-primary/50 focus:outline-none focus:ring-2 focus:ring-primary/15"
                 required
               />
             </div>
@@ -97,7 +98,7 @@ export default function LoginPage() {
             {mfaRequired && (
               <div>
                 <label htmlFor="mfaCode" className="mb-1.5 block text-sm font-medium text-foreground">两步验证码</label>
-                <input id="mfaCode" value={mfaCode} onChange={(e) => setMfaCode(e.target.value)} autoComplete="one-time-code" inputMode="numeric" className="h-10 w-full rounded-lg border border-input bg-background px-3 font-mono text-sm tracking-widest text-foreground focus:outline-none focus:ring-2 focus:ring-ring" required />
+                <input id="mfaCode" value={mfaCode} onChange={(e) => setMfaCode(e.target.value)} autoComplete="one-time-code" inputMode="numeric" className="h-12 w-full rounded-xl border border-input bg-background px-4 font-mono text-sm tracking-widest text-foreground focus:border-primary/50 focus:outline-none focus:ring-2 focus:ring-primary/15" required />
                 <p className="mt-1 text-xs text-muted-foreground">可输入 6 位动态验证码或一次性恢复码</p>
               </div>
             )}
@@ -117,7 +118,7 @@ export default function LoginPage() {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   autoComplete="current-password"
-                  className="h-10 w-full rounded-lg border border-input bg-background px-3 pr-10 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+                  className="h-12 w-full rounded-xl border border-input bg-background px-4 pr-11 text-sm text-foreground focus:border-primary/50 focus:outline-none focus:ring-2 focus:ring-primary/15"
                   required
                 />
                 <button
@@ -158,7 +159,7 @@ export default function LoginPage() {
             <button
               type="submit"
               disabled={isLoading}
-              className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-primary text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90 disabled:pointer-events-none disabled:opacity-50"
+              className="scheme-glow inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-primary text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90 disabled:pointer-events-none disabled:opacity-50"
             >
               {isLoading ? (
                 <div className="h-4 w-4 animate-spin rounded-full border-2 border-primary-foreground border-t-transparent" />
@@ -169,13 +170,12 @@ export default function LoginPage() {
             </button>
           </form>
 
-          <p className="mt-4 text-center text-sm text-muted-foreground">
+          <p className="mt-5 border-t border-border/60 pt-5 text-center text-sm text-muted-foreground">
             {t("auth.noAccount")}{" "}
             <Link href="/register" className="font-medium text-primary hover:underline">
               {t("auth.goRegister")}
             </Link>
           </p>
-        </div>
       </div>
     </div>
   )

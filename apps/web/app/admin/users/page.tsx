@@ -1,7 +1,7 @@
 "use client"
 
 import { useState, useEffect } from "react"
-import { Search, UserCheck, UserX, ChevronDown, ChevronLeft, ChevronRight } from "lucide-react"
+import { Search, UserCheck, UserX, ChevronLeft, ChevronRight } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { useLocale } from "@/lib/context"
 import { toast } from "sonner"

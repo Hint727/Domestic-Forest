@@ -9,7 +9,7 @@ import { Modal } from "@/components/ui/modal"
 import { useLocale } from "@/lib/context"
 import { adminProductApi, adminCategoryApi, adminCardKeyApi, currencyApi, withMockFallback } from "@/services/api"
 import { mockCategories } from "@/lib/mock-data"
-import type { ProductDetail, Category, ProductSpec, CurrencyItem, SupplierSource } from "@/types"
+import type { ProductDetail, Category, CurrencyItem, SupplierSource } from "@/types"
 
 const ATTRIBUTE_OPTIONS = [
   ["region","国家/地区"],["account_age","注册年份/号龄"],["followers","粉丝区间"],["email_type","邮箱类型"],

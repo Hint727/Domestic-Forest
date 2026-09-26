@@ -13,9 +13,7 @@ import {
   ExternalLink,
   HelpCircle,
   Loader2,
-  Info,
   ArrowRight,
-  AlertTriangle,
   Smartphone,
 } from "lucide-react"
 import { QRCodeSVG } from "qrcode.react"
