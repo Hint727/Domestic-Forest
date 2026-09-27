@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from "react"
 import { useSearchParams } from "next/navigation"
-import { Search, ChevronDown, Eye, Download, ChevronLeft, ChevronRight, X, CheckCircle } from "lucide-react"
+import { Search, ChevronDown, Eye, Download, ChevronLeft, ChevronRight, X, CheckCircle, Copy, KeyRound } from "lucide-react"
 import { cn, formatAmount, getCurrencySymbol, stripInvisible } from "@/lib/utils"
 import { useLocale } from "@/lib/context"
 import { toast } from "sonner"
@@ -131,6 +131,22 @@ export default function AdminOrdersPage() {
       toast.error(err instanceof Error ? err.message : "操作失败")
     }
   }
+
+  const renderDeliveredKey = (cardKey: OrderCardKey, index: number) => (
+    <div key={cardKey.card_key_id} className="group flex min-w-0 items-start gap-3 rounded-xl border border-border/70 bg-muted/35 p-3 transition-colors hover:border-primary/25 hover:bg-primary/[0.035]">
+      <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-background text-[11px] font-semibold text-muted-foreground shadow-sm">{index + 1}</span>
+      <code className="min-w-0 flex-1 whitespace-pre-wrap break-all pt-1 text-xs leading-5 text-foreground sm:text-sm">{cardKey.content}</code>
+      <button
+        type="button"
+        aria-label="复制卡密"
+        title="复制卡密"
+        onClick={() => copyToClipboard(stripInvisible(cardKey.content))}
+        className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-muted-foreground opacity-70 transition hover:bg-background hover:text-primary group-hover:opacity-100"
+      >
+        <Copy className="h-3.5 w-3.5" />
+      </button>
+    </div>
+  )
 
   return (
     <div className="flex flex-col gap-6">
@@ -378,7 +394,7 @@ export default function AdminOrdersPage() {
       )}
 
       {/* Detail Modal */}
-      <Modal open={showDetail !== null} onClose={() => setShowDetail(null)} className="max-w-lg">
+      <Modal open={showDetail !== null} onClose={() => setShowDetail(null)} className="flex max-h-[88vh] w-[min(680px,calc(100vw-24px))] max-w-2xl flex-col overflow-hidden">
         {showDetail && (
           <>
             <div className="border-b border-border px-6 py-4 flex items-center justify-between">
@@ -394,7 +410,7 @@ export default function AdminOrdersPage() {
                 <X className="h-5 w-5" />
               </button>
             </div>
-            <div className="flex flex-col gap-5 p-6">
+            <div className="flex min-w-0 flex-1 flex-col gap-5 overflow-y-auto p-5 sm:p-6">
               {/* 商品明细 */}
               <div>
                 <p className="text-xs text-muted-foreground mb-2">商品明细</p>
@@ -442,8 +458,8 @@ export default function AdminOrdersPage() {
 
               {/* 已发卡密 */}
               {showDetail.status === "DELIVERED" && detailCardKeys.length > 0 && (
-                <div onCopy={(e) => { const t = window.getSelection()?.toString(); if (t) { e.clipboardData.setData("text/plain", stripInvisible(t)); e.preventDefault() } }}>
-                  <p className="text-xs text-muted-foreground mb-2">已发卡密</p>
+                <section className="min-w-0 rounded-2xl border border-border/70 bg-card p-4" onCopy={(e) => { const t = window.getSelection()?.toString(); if (t) { e.clipboardData.setData("text/plain", stripInvisible(t)); e.preventDefault() } }}>
+                  <div className="mb-3 flex items-center justify-between gap-3"><div className="flex items-center gap-2"><span className="grid h-8 w-8 place-items-center rounded-lg bg-emerald-500/10 text-emerald-600"><KeyRound className="h-4 w-4" /></span><div><p className="text-sm font-semibold text-foreground">已发卡密</p><p className="text-xs text-muted-foreground">共 {detailCardKeys.length} 条交付内容</p></div></div><button type="button" onClick={() => copyToClipboard(detailCardKeys.map(item => stripInvisible(item.content)).join("\n"))} className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-border px-2.5 text-xs font-medium text-muted-foreground transition hover:bg-accent hover:text-foreground"><Copy className="h-3.5 w-3.5" />全部复制</button></div>
                   {(() => {
                     // 判断是否多商品：按 product_title + spec_name 去重
                     const groups = new Map<string, typeof detailCardKeys>()
@@ -457,12 +473,8 @@ export default function AdminOrdersPage() {
                     if (!isMultiGroup) {
                       // 单商品：直接平铺卡密
                       return (
-                        <div className="flex flex-col gap-1.5">
-                          {detailCardKeys.map((ck) => (
-                            <div key={ck.card_key_id} className="rounded-lg border border-border bg-muted/30 px-3 py-2">
-                              <code className="text-sm text-foreground">{ck.content}</code>
-                            </div>
-                          ))}
+                        <div className="flex min-w-0 flex-col gap-2">
+                          {detailCardKeys.map((ck, index) => renderDeliveredKey(ck, index))}
                         </div>
                       )
                     }
@@ -470,21 +482,17 @@ export default function AdminOrdersPage() {
                     return (
                       <div className="flex flex-col gap-3">
                         {Array.from(groups.entries()).map(([groupName, keys]) => (
-                          <div key={groupName}>
-                            <p className="mb-1.5 text-xs font-medium text-muted-foreground">{groupName}</p>
-                            <div className="flex flex-col gap-1.5">
-                              {keys.map((ck) => (
-                                <div key={ck.card_key_id} className="rounded-lg border border-border bg-muted/30 px-3 py-2">
-                                  <code className="text-sm text-foreground">{ck.content}</code>
-                                </div>
-                              ))}
+                          <div key={groupName} className="min-w-0">
+                            <p className="mb-2 truncate text-xs font-medium text-muted-foreground" title={groupName}>{groupName}</p>
+                            <div className="flex min-w-0 flex-col gap-2">
+                              {keys.map((ck, index) => renderDeliveredKey(ck, index))}
                             </div>
                           </div>
                         ))}
                       </div>
                     )
                   })()}
-                </div>
+                </section>
               )}
             </div>
             <div className="flex justify-end gap-3 border-t border-border px-6 py-4">
