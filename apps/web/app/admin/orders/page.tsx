@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from "react"
 import { useSearchParams } from "next/navigation"
-import { Search, ChevronDown, Eye, Download, ChevronLeft, ChevronRight, X, CheckCircle, Copy, KeyRound } from "lucide-react"
+import { Search, ChevronDown, Eye, Download, ChevronLeft, ChevronRight, X, CheckCircle, Copy, KeyRound, ShoppingCart } from "lucide-react"
 import { cn, formatAmount, getCurrencySymbol, stripInvisible } from "@/lib/utils"
 import { useLocale } from "@/lib/context"
 import { toast } from "sonner"
@@ -11,6 +11,7 @@ import { mockAdminOrderList, mockOrderCardKeys } from "@/lib/mock-data"
 import { OrderStatusBadge } from "@/components/shared/order-status-badge"
 import { PaymentIcon, getPaymentLabel } from "@/components/shared/payment-icon"
 import { Modal } from "@/components/ui/modal"
+import { AdminPageHeader } from "@/components/admin/admin-page-header"
 import type { AdminOrderItem, OrderCardKey } from "@/types"
 
 const ITEMS_PER_PAGE = 10
@@ -150,24 +151,19 @@ export default function AdminOrdersPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      {/* Header */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-2xl font-bold text-foreground">{t("admin.orders")}</h1>
-          <p className="text-sm text-muted-foreground">{t("admin.ordersDesc")}</p>
-        </div>
+      <AdminPageHeader icon={ShoppingCart} eyebrow="ORDER OPERATIONS" title={t("admin.orders")} description={t("admin.ordersDesc")} actions={
         <button
           type="button"
-          className="flex items-center gap-2 rounded-lg border border-input bg-transparent px-4 py-2.5 text-sm font-medium text-foreground hover:bg-accent transition-colors"
+          className="flex items-center gap-2 rounded-xl border border-input bg-background px-4 py-2.5 text-sm font-medium text-foreground shadow-sm transition-colors hover:bg-accent"
           onClick={() => toast.info("导出功能开发中")}
         >
           <Download className="h-4 w-4" />
           导出
         </button>
-      </div>
+      } />
 
       {/* Filters */}
-      <div className="flex flex-wrap gap-3">
+      <div className="admin-toolbar">
         <div className="relative flex-1 min-w-[200px] max-w-sm">
           <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <input

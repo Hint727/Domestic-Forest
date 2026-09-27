@@ -1,13 +1,14 @@
 "use client"
 
 import { useState, useEffect, useCallback, useRef } from "react"
-import { Save, AlertTriangle, Upload, Loader2, ImagePlus } from "lucide-react"
+import { Save, AlertTriangle, Upload, Loader2, ImagePlus, Settings2 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { toast } from "sonner"
 import { adminConfigApi, adminProductApi, withMockFallback } from "@/services/api"
 import { mockSiteConfigKVs } from "@/lib/mock-data"
 import { useLocale, COLOR_SCHEMES } from "@/lib/context"
 import type { SiteConfigKV } from "@/types"
+import { AdminPageHeader } from "@/components/admin/admin-page-header"
 
 const ALLOWED_IMAGE_TYPES = ["image/jpeg", "image/png", "image/gif", "image/webp"]
 const ALLOWED_IMAGE_ACCEPT = ".jpg,.jpeg,.png,.gif,.webp"
@@ -112,14 +113,10 @@ export default function AdminSiteConfigPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      {/* Header */}
-      <div>
-        <h1 className="text-2xl font-bold text-foreground">{t("admin.siteConfig")}</h1>
-        <p className="text-sm text-muted-foreground">{t("admin.siteConfigDesc")}</p>
-      </div>
+      <AdminPageHeader icon={Settings2} eyebrow="STORE SETTINGS" title={t("admin.siteConfig")} description={t("admin.siteConfigDesc")} />
 
       {/* Tabs */}
-      <div className="flex gap-1 overflow-x-auto border-b border-border">
+      <div className="admin-tabs overflow-x-auto">
         {([
           { key: "basic" as const, label: t("admin.basicInfo") },
           { key: "announcement" as const, label: t("admin.announcementTab") },
@@ -133,7 +130,7 @@ export default function AdminSiteConfigPage() {
             className={cn(
               "whitespace-nowrap px-4 py-2.5 text-sm font-medium border-b-2 transition-colors",
               tab === tabItem.key
-                ? "border-primary text-primary"
+                ? "admin-tab-active border-primary text-primary"
                 : "border-transparent text-muted-foreground hover:text-foreground"
             )}
             onClick={() => setTab(tabItem.key)}

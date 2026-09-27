@@ -25,6 +25,7 @@ import {
 } from "@/lib/mock-data"
 import { Modal } from "@/components/ui/modal"
 import type { CardKeyStockSummary, CardKeyListItem, CardImportBatch, ProductCard, ProductSpec } from "@/types"
+import { AdminPageHeader } from "@/components/admin/admin-page-header"
 
 export default function AdminCardKeysPage() {
   const { t } = useLocale()
@@ -285,12 +286,7 @@ export default function AdminCardKeysPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      {/* Header */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-2xl font-bold text-foreground">{t("admin.cardKeys")}</h1>
-          <p className="text-sm text-muted-foreground">{t("admin.cardKeysDesc")}</p>
-        </div>
+      <AdminPageHeader icon={KeyRound} eyebrow="INVENTORY VAULT" title={t("admin.cardKeys")} description={t("admin.cardKeysDesc")} actions={
         <button
           type="button"
           className="flex items-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-medium text-primary-foreground shadow-sm hover:bg-primary/90 transition-colors"
@@ -299,7 +295,7 @@ export default function AdminCardKeysPage() {
           <Upload className="h-4 w-4" />
           {t("admin.batchImport")}
         </button>
-      </div>
+      } />
 
       {/* Stats */}
       <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
@@ -309,7 +305,7 @@ export default function AdminCardKeysPage() {
           { label: t("admin.soldOut"), value: String(totalSold), icon: FileText, color: "text-muted-foreground" },
           { label: t("admin.invalidKeys"), value: String(totalInvalid), icon: AlertCircle, color: "text-red-500" },
         ].map((stat) => (
-          <div key={stat.label} className="rounded-xl border border-border bg-card p-4 shadow-sm">
+          <div key={stat.label} className="admin-stat-card">
             <div className="flex items-center gap-2">
               <stat.icon className={cn("h-4 w-4", stat.color)} />
               <span className="text-sm text-muted-foreground">{stat.label}</span>

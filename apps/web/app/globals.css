@@ -623,9 +623,76 @@ select:-webkit-autofill {
     @apply shadow-sm transition-[filter,box-shadow,transform] hover:brightness-105 active:translate-y-px;
   }
 
+  .admin-page-header {
+    @apply flex flex-col gap-4 rounded-2xl border border-border/70 bg-card/85 p-5 shadow-sm backdrop-blur sm:flex-row sm:items-center sm:justify-between;
+    background-image: linear-gradient(135deg, hsl(var(--primary) / .07), transparent 42%);
+  }
+
+  .admin-page-header-icon {
+    @apply flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary ring-1 ring-primary/15;
+  }
+
+  .admin-page-kicker {
+    @apply mb-1 text-[11px] font-bold uppercase tracking-[0.18em] text-primary;
+  }
+
+  .admin-page-header .admin-page-description {
+    @apply mt-1 max-w-2xl text-sm leading-5 text-muted-foreground;
+  }
+
+  .admin-page-actions {
+    @apply flex shrink-0 flex-wrap items-center gap-2;
+  }
+
+  .admin-toolbar {
+    @apply flex flex-wrap items-center gap-3 rounded-2xl border border-border/70 bg-card p-3 shadow-sm;
+  }
+
+  .admin-toolbar > .relative.flex-1 {
+    @apply max-w-none sm:max-w-md;
+  }
+
+  .admin-tabs {
+    @apply flex gap-1 overflow-hidden rounded-xl border border-border/70 bg-muted/45 p-1;
+  }
+
+  .admin-tabs > button {
+    @apply rounded-lg border-0 px-4 py-2.5;
+  }
+
+  .admin-tabs > .admin-tab-active {
+    @apply bg-background shadow-sm ring-1 ring-border/60;
+  }
+
+  .admin-stat-card {
+    @apply rounded-2xl border border-border/70 bg-card p-4 shadow-sm transition-[transform,box-shadow] hover:-translate-y-0.5 hover:shadow-md;
+  }
+
   @media (max-width: 767px) {
     .admin-content h1 {
       @apply text-2xl;
+    }
+
+    .admin-page-header {
+      @apply p-4;
+    }
+
+    .admin-page-header-icon {
+      @apply h-10 w-10;
+    }
+
+    .admin-page-actions,
+    .admin-page-actions > button,
+    .admin-page-actions > a {
+      @apply w-full justify-center;
+    }
+
+    .admin-toolbar > * {
+      @apply min-w-0;
+    }
+
+    .admin-toolbar > .relative.flex-1 {
+      @apply w-full flex-none;
     }
   }
 }

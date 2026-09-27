@@ -1,12 +1,13 @@
 "use client"
 
 import { useState, useEffect } from "react"
-import { ChevronDown, ChevronLeft, ChevronRight } from "lucide-react"
+import { ChevronDown, ChevronLeft, ChevronRight, ScrollText } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { useLocale } from "@/lib/context"
 import { adminLogApi, withMockFallback } from "@/services/api"
 import { mockOperationLogList } from "@/lib/mock-data"
 import type { OperationLog } from "@/types"
+import { AdminPageHeader } from "@/components/admin/admin-page-header"
 
 const actionLabels: Record<string, { label: string; color: string }> = {
   "product.create": { label: "创建商品", color: "bg-emerald-500/10 text-emerald-600" },
@@ -71,14 +72,10 @@ export default function AdminOperationLogsPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      {/* Header */}
-      <div>
-        <h1 className="text-2xl font-bold text-foreground">{t("admin.logs")}</h1>
-        <p className="text-sm text-muted-foreground">{t("admin.logsDesc")}</p>
-      </div>
+      <AdminPageHeader icon={ScrollText} eyebrow="AUDIT TRAIL" title={t("admin.logs")} description={t("admin.logsDesc")} />
 
       {/* Filters */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card p-3 shadow-sm">
+      <div className="admin-toolbar justify-between">
         <div>
           <p className="text-sm font-semibold text-foreground">日志筛选</p>
           <p className="text-xs text-muted-foreground">按业务类型快速定位管理员操作</p>

@@ -1,7 +1,7 @@
 "use client"
 
 import { useState, useEffect } from "react"
-import { ChevronDown, ChevronLeft, ChevronRight, Eye, CheckCircle, XCircle, X, ExternalLink } from "lucide-react"
+import { ChevronDown, ChevronLeft, ChevronRight, Eye, CheckCircle, XCircle, X, ExternalLink, ScanSearch } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { useLocale } from "@/lib/context"
 import { toast } from "sonner"
@@ -9,6 +9,7 @@ import { adminTxidReviewApi, withMockFallback } from "@/services/api"
 import { Modal } from "@/components/ui/modal"
 import type { UnmatchedTransaction, TxidReviewStatus } from "@/types"
 import type { TranslationKey } from "@/lib/i18n"
+import { AdminPageHeader } from "@/components/admin/admin-page-header"
 
 const ITEMS_PER_PAGE = 10
 
@@ -173,14 +174,10 @@ export default function AdminTxidReviewsPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      {/* Header */}
-      <div>
-        <h1 className="text-2xl font-bold text-foreground">{t("admin.txidReview")}</h1>
-        <p className="text-sm text-muted-foreground">{t("admin.txidReviewDesc")}</p>
-      </div>
+      <AdminPageHeader icon={ScanSearch} eyebrow="PAYMENT REVIEW" title={t("admin.txidReview")} description={t("admin.txidReviewDesc")} />
 
       {/* Filters */}
-      <div className="flex flex-wrap gap-3">
+      <div className="admin-toolbar">
         <div className="relative">
           <select
             className="h-10 appearance-none rounded-lg border border-input bg-background pl-3 pr-8 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring"

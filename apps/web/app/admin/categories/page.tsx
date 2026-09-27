@@ -21,6 +21,7 @@ import { mockCategories } from "@/lib/mock-data"
 import { useLocale } from "@/lib/context"
 import { Modal } from "@/components/ui/modal"
 import type { Category } from "@/types"
+import { AdminPageHeader } from "@/components/admin/admin-page-header"
 
 type EditorMode = "create" | "edit" | null
 
@@ -268,17 +269,13 @@ export default function AdminCategoriesPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-2xl font-bold text-foreground">{t("admin.categories")}</h1>
-          <p className="text-sm text-muted-foreground">按业务分类、平台和商品类型管理三级目录</p>
-        </div>
+      <AdminPageHeader icon={FolderOpen} eyebrow="CATALOG STRUCTURE" title={t("admin.categories")} description="按业务分类、平台和商品类型管理三级目录" actions={
         <button type="button" className="flex items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-medium text-primary-foreground shadow-sm transition-colors hover:bg-primary/90" onClick={() => openCreate(null)}>
           <Plus className="h-4 w-4" />添加一级分类
         </button>
-      </div>
+      } />
 
-      <div className="grid min-h-[620px] grid-cols-1 overflow-hidden rounded-xl border border-border bg-card shadow-sm lg:grid-cols-[minmax(420px,3fr)_minmax(320px,2fr)]">
+      <div className="grid min-h-[620px] grid-cols-1 overflow-hidden rounded-2xl border border-border/70 bg-card shadow-sm lg:grid-cols-[minmax(420px,3fr)_minmax(320px,2fr)]">
         <section className="border-b border-border lg:border-b-0 lg:border-r" aria-label="分类树">
           <div className="flex flex-col gap-3 border-b border-border p-4">
             <div className="relative">

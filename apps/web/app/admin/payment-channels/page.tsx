@@ -1,7 +1,7 @@
 "use client"
 
 import { useState, useEffect, useMemo, useRef } from "react"
-import { Plus, Edit, Trash2, ToggleLeft, ToggleRight, X, AlertCircle, ChevronDown, Shield, Key } from "lucide-react"
+import { Plus, Edit, Trash2, ToggleLeft, ToggleRight, X, AlertCircle, ChevronDown, Shield, Key, CreditCard } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { useLocale } from "@/lib/context"
 import { toast } from "sonner"
@@ -9,6 +9,7 @@ import { adminPaymentApi, withMockFallback } from "@/services/api"
 import { mockPaymentChannels } from "@/lib/mock-data"
 import { Modal } from "@/components/ui/modal"
 import type { PaymentChannelItem, ProviderType } from "@/types"
+import { AdminPageHeader } from "@/components/admin/admin-page-header"
 
 // ============================================================
 // Provider & Channel definitions
@@ -350,12 +351,7 @@ export default function AdminPaymentChannelsPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      {/* Header */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-2xl font-bold text-foreground">{t("admin.payment")}</h1>
-          <p className="text-sm text-muted-foreground">{t("admin.paymentDesc")}</p>
-        </div>
+      <AdminPageHeader icon={CreditCard} eyebrow="PAYMENT INFRASTRUCTURE" title={t("admin.payment")} description={t("admin.paymentDesc")} actions={
         <button
           type="button"
           className="flex items-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-medium text-primary-foreground shadow-sm hover:bg-primary/90 transition-colors"
@@ -364,7 +360,7 @@ export default function AdminPaymentChannelsPage() {
           <Plus className="h-4 w-4" />
           {t("admin.addChannel")}
         </button>
-      </div>
+      } />
 
       {/* Channel Cards */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
@@ -374,7 +370,7 @@ export default function AdminPaymentChannelsPage() {
             <div
               key={channel.id}
               className={cn(
-                "rounded-xl border bg-card p-5 shadow-sm transition-colors",
+                "rounded-2xl border bg-card p-5 shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-md",
                 channel.is_enabled ? "border-border" : "border-border opacity-60"
               )}
             >

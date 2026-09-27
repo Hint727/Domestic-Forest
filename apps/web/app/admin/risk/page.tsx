@@ -9,6 +9,7 @@ import { adminRiskApi, withMockFallback } from "@/services/api"
 import { mockAdminOrderList } from "@/lib/mock-data"
 import { OrderStatusBadge } from "@/components/shared/order-status-badge"
 import type { RiskConfig, AdminOrderItem } from "@/types"
+import { AdminPageHeader } from "@/components/admin/admin-page-header"
 
 export default function AdminRiskPage() {
   const { t } = useLocale()
@@ -105,14 +106,10 @@ export default function AdminRiskPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      {/* Header */}
-      <div>
-        <h1 className="text-2xl font-bold text-foreground">{t("admin.risk")}</h1>
-        <p className="text-sm text-muted-foreground">{t("admin.riskDesc")}</p>
-      </div>
+      <AdminPageHeader icon={ShieldCheck} eyebrow="RISK CONTROL" title={t("admin.risk")} description={t("admin.riskDesc")} />
 
       {/* Tabs */}
-      <div className="flex gap-1 border-b border-border">
+      <div className="admin-tabs">
         {[
           { key: "config" as const, label: t("admin.riskConfig"), icon: ShieldCheck },
           { key: "flagged" as const, label: t("admin.flaggedOrders"), icon: ShieldAlert },
@@ -123,7 +120,7 @@ export default function AdminRiskPage() {
             className={cn(
               "flex items-center gap-2 px-4 py-2.5 text-sm font-medium border-b-2 transition-colors",
               tab === item.key
-                ? "border-primary text-primary"
+                ? "admin-tab-active border-primary text-primary"
                 : "border-transparent text-muted-foreground hover:text-foreground"
             )}
             onClick={() => setTab(item.key)}

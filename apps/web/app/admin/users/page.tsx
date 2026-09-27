@@ -1,13 +1,14 @@
 "use client"
 
 import { useState, useEffect } from "react"
-import { Search, UserCheck, UserX, ChevronLeft, ChevronRight } from "lucide-react"
+import { Search, UserCheck, UserX, ChevronLeft, ChevronRight, Users } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { useLocale } from "@/lib/context"
 import { toast } from "sonner"
 import { adminUserApi, withMockFallback } from "@/services/api"
 import { mockAdminUserList } from "@/lib/mock-data"
 import type { AdminUserItem } from "@/types"
+import { AdminPageHeader } from "@/components/admin/admin-page-header"
 
 const ITEMS_PER_PAGE = 20
 
@@ -77,14 +78,10 @@ export default function AdminUsersPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      {/* Header */}
-      <div>
-        <h1 className="text-2xl font-bold text-foreground">{t("admin.users")}</h1>
-        <p className="text-sm text-muted-foreground">{t("admin.usersDesc")}</p>
-      </div>
+      <AdminPageHeader icon={Users} eyebrow="CUSTOMER DIRECTORY" title={t("admin.users")} description={t("admin.usersDesc")} />
 
       {/* Filters */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+      <div className="admin-toolbar">
         <div className="relative flex-1 max-w-sm">
           <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <input
