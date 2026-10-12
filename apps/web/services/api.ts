@@ -166,6 +166,43 @@ function consumeTurnstileToken(): string | null {
 // Core request
 // ============================================================
 
+const GET_TIMEOUT_MS = 12_000
+const GET_RETRY_DELAY_MS = 350
+
+function wait(ms: number) {
+  return new Promise(resolve => setTimeout(resolve, ms))
+}
+
+async function fetchWithGetRetry(url: string, options: RequestInit): Promise<Response> {
+  const method = (options.method || "GET").toUpperCase()
+  const maxAttempts = method === "GET" ? 2 : 1
+
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    const controller = new AbortController()
+    const timeout = setTimeout(() => controller.abort(), GET_TIMEOUT_MS)
+    const externalSignal = options.signal
+    const abortFromExternal = () => controller.abort(externalSignal?.reason)
+    externalSignal?.addEventListener("abort", abortFromExternal, { once: true })
+
+    try {
+      const response = await fetch(url, { ...options, signal: controller.signal })
+      if (attempt < maxAttempts && [502, 503, 504].includes(response.status)) {
+        await wait(GET_RETRY_DELAY_MS)
+        continue
+      }
+      return response
+    } catch (error) {
+      if (externalSignal?.aborted || attempt >= maxAttempts) throw error
+      await wait(GET_RETRY_DELAY_MS)
+    } finally {
+      clearTimeout(timeout)
+      externalSignal?.removeEventListener("abort", abortFromExternal)
+    }
+  }
+
+  throw new TypeError("API request failed")
+}
+
 async function request<T>(
   path: string,
   options: RequestInit = {}
@@ -193,7 +230,7 @@ async function request<T>(
     headers["X-Turnstile-Token"] = turnstileToken
   }
 
-  const res = await fetch(`${API_BASE}${path}`, {
+  const res = await fetchWithGetRetry(`${API_BASE}${path}`, {
     ...options,
     headers,
   })

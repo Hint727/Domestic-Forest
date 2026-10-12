@@ -7,6 +7,16 @@ export const dynamic = "force-dynamic"
 const BACKEND_URL = process.env.BACKEND_URL || "http://localhost:8083"
 const TOKEN_COOKIE = "forest_auth"
 const SESSION_COOKIE = "forest_session"
+const PUBLIC_CACHE_CONTROL = "public, max-age=0, s-maxage=60, stale-while-revalidate=300"
+
+function isPublicCacheable(method: string, pathname: string) {
+  if (method !== "GET") return false
+  return pathname === "products"
+    || pathname.startsWith("products/")
+    || pathname === "categories"
+    || pathname === "site/config"
+    || pathname === "currencies"
+}
 
 type ApiService = { fetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> }
 
@@ -30,16 +40,19 @@ async function proxy(request: NextRequest, context: { params: Promise<{ path: st
 
   const { path } = await context.params
   const pathname = path.join("/")
+  const cacheable = isPublicCacheable(method, pathname)
   const target = new URL(`/api/${pathname}${request.nextUrl.search}`, BACKEND_URL)
   const headers = new Headers()
   for (const name of ["content-type", "x-device-id", "x-turnstile-token", "user-agent", "cf-connecting-ip"]) {
     const value = request.headers.get(name)
     if (value) headers.set(name, value)
   }
-  const token = request.cookies.get(TOKEN_COOKIE)?.value
-  if (token) headers.set("authorization", `Bearer ${token}`)
-  const guestSession = request.cookies.get(SESSION_COOKIE)?.value
-  if (guestSession) headers.set("x-session-token", guestSession)
+  if (!cacheable) {
+    const token = request.cookies.get(TOKEN_COOKIE)?.value
+    if (token) headers.set("authorization", `Bearer ${token}`)
+    const guestSession = request.cookies.get(SESSION_COOKIE)?.value
+    if (guestSession) headers.set("x-session-token", guestSession)
+  }
 
   const upstreamInit: RequestInit = {
     method,
@@ -65,7 +78,8 @@ async function proxy(request: NextRequest, context: { params: Promise<{ path: st
 
   const response = new NextResponse(outgoingBody, { status: upstream.status })
   response.headers.set("content-type", upstream.headers.get("content-type") || "application/json; charset=utf-8")
-  response.headers.set("cache-control", "no-store")
+  response.headers.set("cache-control", cacheable && upstream.ok ? PUBLIC_CACHE_CONTROL : "no-store")
+  response.headers.set("x-forest-cache", cacheable ? "EDGE" : "BYPASS")
   const sessionToken = upstream.headers.get("x-session-token")
   const secureCookie = request.nextUrl.protocol === "https:"
   if (sessionToken) response.cookies.set(SESSION_COOKIE, sessionToken, { httpOnly: true, secure: secureCookie, sameSite: "lax", path: "/", maxAge: 2592000 })

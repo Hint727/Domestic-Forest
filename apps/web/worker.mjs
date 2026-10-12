@@ -3,6 +3,16 @@ export { BucketCachePurge, DOQueueHandler, DOShardedTagCache } from "./.open-nex
 
 const AUTH_COOKIE = "forest_auth"
 const SESSION_COOKIE = "forest_session"
+const PUBLIC_CACHE_CONTROL = "public, max-age=0, s-maxage=60, stale-while-revalidate=300"
+
+function isPublicCacheable(method, pathname) {
+  if (method !== "GET") return false
+  return pathname === "/api/products"
+    || pathname.startsWith("/api/products/")
+    || pathname === "/api/categories"
+    || pathname === "/api/site/config"
+    || pathname === "/api/currencies"
+}
 
 function cookie(request, name) {
   const match = request.headers.get("cookie")?.match(new RegExp(`(?:^|;\\s*)${name}=([^;]*)`))
@@ -13,13 +23,25 @@ function setCookie(headers, name, value, maxAge) {
   headers.append("set-cookie", `${name}=${encodeURIComponent(value)}; Path=/; Max-Age=${maxAge}; HttpOnly; Secure; SameSite=Lax`)
 }
 
-async function proxyApi(request, env) {
+async function proxyApi(request, env, ctx) {
+  const url = new URL(request.url)
+  const method = request.method.toUpperCase()
+  const cacheable = isPublicCacheable(method, url.pathname)
+  const cacheKey = cacheable ? new Request(url.toString(), { method: "GET" }) : null
+
+  if (cacheKey) {
+    const cached = await caches.default.match(cacheKey)
+    if (cached) {
+      const headers = new Headers(cached.headers)
+      headers.set("x-forest-cache", "HIT")
+      return new Response(cached.body, { status: cached.status, headers })
+    }
+  }
+
   if (!env.FOREST_API?.fetch) {
     return Response.json({ code: 10010, message: "API 内部绑定未配置" }, { status: 503 })
   }
 
-  const url = new URL(request.url)
-  const method = request.method.toUpperCase()
   const origin = request.headers.get("origin")
   const fetchSite = request.headers.get("sec-fetch-site")
   if (!["GET", "HEAD", "OPTIONS"].includes(method) && ((origin && origin !== url.origin) || fetchSite === "cross-site")) {
@@ -31,10 +53,14 @@ async function proxyApi(request, env) {
     const value = request.headers.get(name)
     if (value) upstreamHeaders.set(name, value)
   }
-  const authToken = cookie(request, AUTH_COOKIE)
-  if (authToken) upstreamHeaders.set("authorization", `Bearer ${authToken}`)
-  const guestSession = cookie(request, SESSION_COOKIE)
-  if (guestSession) upstreamHeaders.set("x-session-token", guestSession)
+  // Public catalog responses are identical for every visitor. Do not forward
+  // identity headers into the shared cache path.
+  if (!cacheable) {
+    const authToken = cookie(request, AUTH_COOKIE)
+    if (authToken) upstreamHeaders.set("authorization", `Bearer ${authToken}`)
+    const guestSession = cookie(request, SESSION_COOKIE)
+    if (guestSession) upstreamHeaders.set("x-session-token", guestSession)
+  }
 
   const target = new URL(`${url.pathname}${url.search}`, "https://forest-api.internal")
   const upstream = await env.FOREST_API.fetch(target, {
@@ -58,15 +84,20 @@ async function proxyApi(request, env) {
 
   const headers = new Headers({
     "content-type": upstream.headers.get("content-type") || "application/json; charset=utf-8",
-    "cache-control": "no-store",
+    "cache-control": cacheable && upstream.ok ? PUBLIC_CACHE_CONTROL : "no-store",
     "x-content-type-options": "nosniff",
     "referrer-policy": "no-referrer",
+    "x-forest-cache": cacheable ? "MISS" : "BYPASS",
   })
   const sessionToken = upstream.headers.get("x-session-token")
   if (sessionToken) setCookie(headers, SESSION_COOKIE, sessionToken, 2592000)
   if (loginToken) setCookie(headers, AUTH_COOKIE, loginToken, 86400)
   if (url.pathname === "/api/auth/logout" || upstream.status === 401) setCookie(headers, AUTH_COOKIE, "", 0)
-  return new Response(outgoingBody, { status: upstream.status, headers })
+  const response = new Response(outgoingBody, { status: upstream.status, headers })
+  if (cacheKey && upstream.ok && !sessionToken) {
+    ctx.waitUntil(caches.default.put(cacheKey, response.clone()))
+  }
+  return response
 }
 
 export default {
@@ -74,7 +105,7 @@ export default {
     const url = new URL(request.url)
     if (url.pathname === "/api" || url.pathname.startsWith("/api/")) {
       try {
-        return await proxyApi(request, env)
+        return await proxyApi(request, env, ctx)
       } catch (error) {
         console.error("Forest API proxy error", error)
         return Response.json({ code: 10006, message: "API 服务暂时不可用" }, { status: 503 })
