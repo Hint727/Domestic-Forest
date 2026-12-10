@@ -1,7 +1,7 @@
 import React from "react"
 import type { Metadata } from "next"
 import { Inter } from "next/font/google"
-import { Toaster } from "sonner"
+import { Toaster } from "@/components/ui/sonner"
 import { AppProviders } from "@/lib/context"
 import { getSiteConfig } from "@/services/api-server"
 import { ThemeScript } from "./theme-script"
@@ -48,7 +48,7 @@ export default function RootLayout({
         <AppProviders>
           <DynamicFavicon />
           {children}
-          <Toaster position="top-center" richColors closeButton />
+          <Toaster position="top-center" richColors />
         </AppProviders>
       </body>
     </html>

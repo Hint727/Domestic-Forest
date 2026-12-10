@@ -705,3 +705,24 @@ select:-webkit-autofill {
 @media (prefers-reduced-motion: reduce) {
   .storefront-main > * { animation: none; }
 }
+
+/* Compact operation feedback shared by all admin pages. */
+[data-sonner-toast].forest-admin-toast {
+  width: max-content !important;
+  min-width: 0 !important;
+  max-width: min(90vw, 360px) !important;
+  padding: .7rem 1rem !important;
+  border-radius: .8rem !important;
+  box-shadow: 0 10px 30px rgb(15 23 42 / .08) !important;
+  left: 50% !important;
+  translate: -50% 0 !important;
+}
+[data-sonner-toast].forest-admin-toast[data-type="success"] {
+  border: 1px solid rgb(16 185 129 / .42) !important;
+  background: rgb(236 253 245 / .96) !important;
+  color: rgb(5 150 105) !important;
+}
+.dark [data-sonner-toast].forest-admin-toast[data-type="success"] {
+  background: rgb(6 78 59 / .94) !important;
+  color: rgb(167 243 208) !important;
+}

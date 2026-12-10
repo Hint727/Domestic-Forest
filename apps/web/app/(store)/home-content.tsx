@@ -67,7 +67,7 @@ export function HomeContent() {
 
   const resetFilters=()=>{setSelectedAttributes({});setSearchQuery("");setInStockOnly(false);setPriceMin("");setPriceMax("")}
   const hasFilters=Boolean(selectedCategory||Object.keys(selectedAttributes).length>0||searchQuery||inStockOnly)
-  const sortOptions:{key:SortKey;label:string}[]=[{key:"default",label:t("home.sortDefault")},{key:"hot",label:t("home.sortHot")},{key:"price_low",label:t("home.sortPriceLow")},{key:"price_high",label:t("home.sortPriceHigh")},{key:"new",label:t("home.sortNew")}]
+
   const directTelegram=normalizeTelegramUrl(config?.contact_telegram),groupTelegram=normalizeTelegramUrl(config?.contact_telegram_group),homepageTelegram=directTelegram||groupTelegram
   const selectCategory = (id:string|null) => {
     setSelectedCategory(id)
@@ -122,10 +122,19 @@ export function HomeContent() {
     }
     return isEmail?"other-email":null
   }
+  const sectionIconUrl = (sectionId:string) => {
+    const definition = sectionDefinitions.find(section=>section.id===sectionId)
+    const category = byId.get(sectionId) || categories.find(category=>
+      definition?.aliases.some(alias=>category.name.toLowerCase().includes(alias))
+    )
+    return category?.icon_url?.trim() || ""
+  }
   const sections = sectionDefinitions.map(category=>({
     category,
     products:filteredProducts.filter(product=>productSection(product)===category.id)
-  }))
+  })).filter(section=>sectionIconUrl(section.category.id) ||
+    products.some(product=>productSection(product)===section.category.id))
+
   useEffect(() => {
     let frame = 0
     const updateActiveSection = () => {
@@ -149,7 +158,7 @@ export function HomeContent() {
   }, [loading, searchQuery, inStockOnly, products])
 
   const renderSectionIcon = (sectionId:string) => {
-    const cover = byId.get(sectionId)?.icon_url || products.find(product=>productSection(product)===sectionId && product.cover_url)?.cover_url
+    const cover = sectionIconUrl(sectionId) || products.find(product=>productSection(product)===sectionId && product.cover_url)?.cover_url
     return <span className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-border/60 bg-background">
       {cover ? <img src={cover} alt="" className="h-full w-full object-contain p-1" onError={event=>{event.currentTarget.style.display="none"}}/> : <Package aria-hidden="true" className="h-4 w-4 text-muted-foreground"/>}
     </span>
@@ -195,7 +204,7 @@ export function HomeContent() {
       <div className="min-w-0 space-y-4">
       <div className="flex flex-wrap gap-2 empty:hidden" aria-label="已选属性">{Object.entries(selectedAttributes).map(([key,value])=><button key={key} type="button" aria-label={`移除${ATTRIBUTE_LABELS[key]}筛选`} className="inline-flex items-center gap-2 rounded-full bg-primary/10 px-3 py-1.5 text-sm text-primary" onClick={()=>setSelectedAttributes(previous=>{const next={...previous};delete next[key];return next})}>{ATTRIBUTE_LABELS[key]} · {value}<X className="h-3.5 w-3.5"/></button>)}</div>
     <section id="product-catalog" aria-label={t("home.title")} className="min-w-0 scroll-mt-20">
-        <div className="mb-5 flex flex-wrap items-end justify-between gap-3"><div><h2 className="text-2xl font-black tracking-tight">{locale==="zh"?"商品目录":"Catalog"}</h2><p className="mt-1 text-xs text-muted-foreground">{t("home.productCount").replace("{total}",String(filteredProducts.length)).replace("{stock}",String(filteredProducts.filter(product=>product.stock_available>0).length))}</p></div><div className="flex items-center gap-2"><button type="button" aria-expanded={mobileFiltersOpen} onClick={()=>setMobileFiltersOpen(true)} className="inline-flex h-10 items-center gap-2 rounded-xl border border-input bg-card px-3 text-sm font-medium shadow-sm lg:hidden"><SlidersHorizontal className="h-4 w-4"/>{t("home.filterTitle")}</button><select aria-label={locale==="zh"?"商品排序":"Sort products"} value={sortBy} onChange={event=>setSortBy(event.target.value as SortKey)} className="h-10 rounded-xl border border-input bg-card px-3 text-sm shadow-sm">{sortOptions.map(option=><option key={option.key} value={option.key}>{option.label}</option>)}</select></div></div>
+        <div className="mb-5 flex flex-wrap items-end justify-between gap-3"><div><h2 className="text-2xl font-black tracking-tight">{locale==="zh"?"商品目录":"Catalog"}</h2><p className="mt-1 text-xs text-muted-foreground">{t("home.productCount").replace("{total}",String(filteredProducts.length)).replace("{stock}",String(filteredProducts.filter(product=>product.stock_available>0).length))}</p></div><div className="flex items-center gap-2"><button type="button" aria-expanded={mobileFiltersOpen} onClick={()=>setMobileFiltersOpen(true)} className="inline-flex h-10 items-center gap-2 rounded-xl border border-input bg-card px-3 text-sm font-medium shadow-sm lg:hidden"><SlidersHorizontal className="h-4 w-4"/>{t("home.filterTitle")}</button></div></div>
         {loading?<div className="flex justify-center py-24 text-sm text-muted-foreground">正在加载商品…</div>:loadError?<div className="flex flex-col items-center gap-3 py-24 text-center"><p className="text-sm text-destructive">商品加载失败：{loadError}</p><button className="rounded-lg bg-primary px-4 py-2 text-sm text-primary-foreground" onClick={()=>window.location.reload()}>重新加载</button></div>:sections.length?<div className="space-y-10">{sections.map(({category,products:items})=>
           <section key={category.id} id={`catalog-section-${category.id}`} className="scroll-mt-28">
             <div className="mb-4 flex items-center gap-3 border-b border-border pb-3">
