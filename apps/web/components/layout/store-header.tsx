@@ -97,10 +97,14 @@ export function StoreHeader({ siteName }: StoreHeaderProps) {
     syncActiveSection()
     window.addEventListener("scroll", syncActiveSection, { passive: true })
     window.addEventListener("hashchange", syncActiveSection)
+    window.addEventListener("resize", syncActiveSection)
+    window.addEventListener("popstate", syncActiveSection)
     return () => {
       cancelAnimationFrame(frame)
       window.removeEventListener("scroll", syncActiveSection)
       window.removeEventListener("hashchange", syncActiveSection)
+      window.removeEventListener("resize", syncActiveSection)
+      window.removeEventListener("popstate", syncActiveSection)
     }
   }, [pathname])
 
@@ -113,6 +117,20 @@ export function StoreHeader({ siteName }: StoreHeaderProps) {
     { href: "/cart", label: t("nav.cart"), icon: ShoppingCart },
     { href: "/order/query", label: t("nav.orders"), icon: ClipboardList },
   ]
+
+  const navigateHomeSection = (event:React.MouseEvent<HTMLAnchorElement>, href:string) => {
+    setMobileMenuOpen(false)
+    if (pathname !== "/" || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button !== 0) return
+    event.preventDefault()
+    const products = href.includes("#product-catalog")
+    window.history.pushState(null,"",products?"/#product-catalog":"/")
+    setActiveHomeSection(products?"products":"home")
+    if (products) {
+      document.getElementById("product-catalog")?.scrollIntoView({behavior:"smooth",block:"start"})
+    } else {
+      window.scrollTo({top:0,behavior:"smooth"})
+    }
+  }
 
   const isPrimaryActive = (href: string) => pathname === "/" && (
     href === "/" ? activeHomeSection === "home" : activeHomeSection === "products"
@@ -162,6 +180,7 @@ export function StoreHeader({ siteName }: StoreHeaderProps) {
               <Link
                 key={link.href}
                 href={link.href}
+                onClick={event=>navigateHomeSection(event,link.href)}
                 className={cn(
                   "relative rounded-xl px-3.5 py-2.5 text-sm font-semibold transition-all duration-200",
                   isActive
@@ -428,7 +447,7 @@ export function StoreHeader({ siteName }: StoreHeaderProps) {
                 <Link
                   key={link.href}
                   href={link.href}
-                  onClick={() => setMobileMenuOpen(false)}
+                  onClick={event=>{if(primaryLinks.includes(link)) navigateHomeSection(event,link.href);else setMobileMenuOpen(false)}}
                   className={cn(
                     "flex min-h-10 items-center gap-2 rounded-lg px-3 text-sm font-medium transition-colors",
                     (primaryLinks.includes(link) ? isPrimaryActive(link.href) : pathname === link.href)

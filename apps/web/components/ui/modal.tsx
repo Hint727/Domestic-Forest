@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect, useRef, type ReactNode } from "react"
+import { createPortal } from "react-dom"
 import { cn } from "@/lib/utils"
 
 interface ModalProps {
@@ -29,7 +30,7 @@ export function Modal({ open, onClose, children, className }: ModalProps) {
 
   if (!open) return null
 
-  return (
+  return createPortal(
     <div
       className="fixed inset-0 z-50 overflow-y-auto bg-black/50"
       onMouseDown={(e) => {
@@ -54,6 +55,7 @@ export function Modal({ open, onClose, children, className }: ModalProps) {
           {children}
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   )
 }

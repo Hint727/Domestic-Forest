@@ -75,7 +75,7 @@ export async function changePassword(ctx: Context) {
 
 export async function categories(ctx: Context, admin = false) {
   if (admin && ctx.user?.role !== "ADMIN") return fail(10003, "无权访问", 403);
-  const rows = await ctx.env.DB.prepare("SELECT id,COALESCE(display_name,name) name,slug,parent_id,sort_order FROM categories WHERE is_deleted=0 ORDER BY sort_order,name").all<Row>();
+  const rows = await ctx.env.DB.prepare("SELECT id,COALESCE(display_name,name) name,slug,parent_id,sort_order,icon_url FROM categories WHERE is_deleted=0 ORDER BY sort_order,name").all<Row>();
   const items=rows.results||[],byId=new Map(items.map(item=>[item.id,item]));
   return json(items.map(item=>{let level=1,path=[item.name],parent=byId.get(item.parent_id);while(parent&&level<3){level++;path.unshift(parent.name);parent=byId.get(parent.parent_id);}return{...item,level,path};}));
 }

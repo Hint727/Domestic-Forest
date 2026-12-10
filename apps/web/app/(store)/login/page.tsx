@@ -11,7 +11,7 @@ import { mockLogin } from "@/lib/mock-data"
 import { Turnstile, useTurnstile } from "@/components/shared/turnstile"
 
 export default function LoginPage() {
-  const { t } = useLocale()
+  const { t, locale } = useLocale()
   const { setUser } = useAuth()
   const { refreshCart } = useCart()
   const router = useRouter()
@@ -51,7 +51,7 @@ export default function LoginPage() {
       // Refresh cart after login (merges session cart)
       await refreshCart()
 
-      toast.success(t("auth.loginSuccess"))
+      toast.success(t("auth.loginSuccess"), { className: "forest-cart-success-toast", closeButton: false, duration: 2200 })
       router.push(redirectTo || "/")
     } catch (err: unknown) {
       if (err instanceof ApiError && err.code === 20006) {
@@ -169,6 +169,9 @@ export default function LoginPage() {
               {t("auth.login")}
             </button>
           </form>
+          <Link href="/" className="mx-auto mt-4 flex min-h-10 w-fit items-center justify-center rounded-md px-4 text-sm font-medium text-muted-foreground underline-offset-4 transition-colors hover:text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+            {locale === "zh" ? "游客浏览" : "Browse as guest"}
+          </Link>
 
           <p className="mt-5 border-t border-border/60 pt-5 text-center text-sm text-muted-foreground">
             {t("auth.noAccount")}{" "}

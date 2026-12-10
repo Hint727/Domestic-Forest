@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect, useMemo, useState } from "react"
+import { createPortal } from "react-dom"
 import { Minus, Package, Plus, ShoppingCart, X, Zap } from "lucide-react"
 import { useRouter } from "next/navigation"
 import { toast } from "sonner"
@@ -69,8 +70,8 @@ export function QuickBuyModal({ product, open, onClose }: QuickBuyModalProps) {
     router.push("/checkout?mode=buy-now")
   }
 
-  return <div className="fixed inset-0 z-[80] flex items-center justify-center bg-slate-950/55 p-4 backdrop-blur-[3px]" onMouseDown={event => event.target === event.currentTarget && onClose()}>
-    <section role="dialog" aria-modal="true" aria-label={locale === "zh" ? "快速购买" : "Quick purchase"} className="w-full max-w-[470px] overflow-hidden rounded-2xl border border-white/30 bg-background shadow-2xl">
+  return createPortal(<div className="fixed inset-0 z-[80] flex items-center justify-center bg-slate-950/55 p-4 backdrop-blur-[3px]" onMouseDown={event => event.target === event.currentTarget && onClose()}>
+    <section role="dialog" aria-modal="true" aria-label={locale === "zh" ? "快速购买" : "Quick purchase"} className="max-h-[calc(100dvh-2rem)] w-full max-w-[470px] overflow-y-auto overscroll-contain rounded-2xl border border-white/30 bg-background shadow-2xl">
       <div className="flex items-center justify-between px-5 pb-3 pt-5">
         <h2 className="text-base font-bold">{locale === "zh" ? "快速购买" : "Quick purchase"}</h2>
         <button type="button" aria-label={locale === "zh" ? "关闭" : "Close"} onClick={onClose} className="rounded-lg p-2 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"><X className="h-4 w-4" /></button>
@@ -106,5 +107,5 @@ export function QuickBuyModal({ product, open, onClose }: QuickBuyModalProps) {
         <button type="button" onClick={buyNow} disabled={soldOut} className="scheme-glow inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-primary text-sm font-bold text-primary-foreground transition-all hover:brightness-110 disabled:opacity-50"><Zap className="h-4 w-4" />{t("product.buyNow")}</button>
       </div>
     </section>
-  </div>
+  </div>, document.body)
 }

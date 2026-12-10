@@ -41,7 +41,7 @@ export default function AdminCategoriesPage() {
   const [editId, setEditId] = useState<string | null>(null)
   const [showDeleteConfirm, setShowDeleteConfirm] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
-  const [formData, setFormData] = useState({ name: "", parent_id: "", sort_order: "" })
+  const [formData, setFormData] = useState({ name: "", icon_url: "", parent_id: "", sort_order: "" })
   const [formErrors, setFormErrors] = useState<Record<string, boolean>>({})
   const nameRef = useRef<HTMLInputElement>(null)
 
@@ -109,7 +109,7 @@ export default function AdminCategoriesPage() {
     setEditorMode("create")
     setEditId(null)
     setSelectedId(parent?.id || null)
-    setFormData({ name: "", parent_id: parent?.id || "", sort_order: "10" })
+    setFormData({ name: "", icon_url: "", parent_id: parent?.id || "", sort_order: "10" })
     setFormErrors({})
     if (parent) setExpanded(current => new Set(current).add(parent.id))
     requestAnimationFrame(() => nameRef.current?.focus())
@@ -119,7 +119,7 @@ export default function AdminCategoriesPage() {
     setSelectedId(category.id)
     setEditId(category.id)
     setEditorMode("edit")
-    setFormData({ name: category.name, parent_id: category.parent_id || "", sort_order: String(category.sort_order) })
+    setFormData({ name: category.name, icon_url: category.icon_url || "", parent_id: category.parent_id || "", sort_order: String(category.sort_order) })
     setFormErrors({})
   }
 
@@ -137,6 +137,7 @@ export default function AdminCategoriesPage() {
         await withMockFallback(
           () => adminCategoryApi.update(editId, {
             name: formData.name.trim(),
+            icon_url: formData.icon_url.trim(),
             parent_id: formData.parent_id || null,
             sort_order: Number.parseInt(formData.sort_order, 10) || 0,
           }),
@@ -147,6 +148,7 @@ export default function AdminCategoriesPage() {
         const result = await withMockFallback(
           () => adminCategoryApi.create({
             name: formData.name.trim(),
+            icon_url: formData.icon_url.trim(),
             parent_id: formData.parent_id || null,
             sort_order: Number.parseInt(formData.sort_order, 10) || 0,
           }),
@@ -158,7 +160,7 @@ export default function AdminCategoriesPage() {
       }
       setEditorMode(null)
       setEditId(null)
-      setFormData({ name: "", parent_id: "", sort_order: "" })
+      setFormData({ name: "", icon_url: "", parent_id: "", sort_order: "" })
       await fetchCategories()
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : "保存失败")
@@ -313,6 +315,12 @@ export default function AdminCategoriesPage() {
                   <label htmlFor="category-name" className="text-sm font-medium text-foreground">分类名称 <span className="text-destructive">*</span></label>
                   <input id="category-name" ref={nameRef} type="text" maxLength={40} className={cn("h-10 rounded-lg border bg-background px-3 text-sm text-foreground outline-none focus:ring-2", formErrors.name ? "border-destructive ring-destructive/20" : "border-input focus:ring-ring")} placeholder="例如：Twitter / X" value={formData.name} onChange={event => { setFormData({ ...formData, name: event.target.value }); setFormErrors(previous => ({ ...previous, name: false })) }} />
                   <p className="text-xs text-muted-foreground">建议只填写当前层级名称，不要重复完整路径。</p>
+                </div>
+                <div className="flex flex-col gap-1.5">
+                  <label htmlFor="category-icon" className="text-sm font-medium">分类图标</label>
+                  <input id="category-icon" type="url" value={formData.icon_url} onChange={event=>setFormData({...formData,icon_url:event.target.value})} placeholder="https://example.com/icon.png" className="h-10 rounded-lg border border-input bg-background px-3 text-sm outline-none focus:ring-2 focus:ring-ring"/>
+                  <p className="text-xs text-muted-foreground">填写 HTTPS 图片直链，建议使用 128×128 透明 PNG/WebP。清空可恢复默认图标。</p>
+                  {formData.icon_url && <img src={formData.icon_url} alt="分类图标预览" className="h-12 w-12 rounded-lg border border-border object-contain p-1"/>}
                 </div>
                 <div className="flex flex-col gap-1.5">
                   <label htmlFor="category-parent" className="text-sm font-medium text-foreground">上级分类</label>

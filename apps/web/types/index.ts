@@ -63,6 +63,7 @@ export interface UserProfile {
 // ============================================================
 
 export interface Category {
+  icon_url?: string
   id: string
   name: string
   slug?: string
