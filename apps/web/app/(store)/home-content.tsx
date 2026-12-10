@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useMemo, useState } from "react"
-import { Package, ChevronDown, ChevronRight, RotateCcw, Search, SlidersHorizontal, X } from "lucide-react"
+import { Package, ChevronDown, ChevronRight, Search, SlidersHorizontal, X } from "lucide-react"
 import { useLocale, useSearch, useSiteConfig, type SortKey } from "@/lib/context"
 import { matchesCatalogSearch } from "@/lib/catalog-search"
 import { ProductCard } from "@/components/store/product-card"
@@ -39,6 +39,20 @@ export function HomeContent() {
     if(!active)return
     setProducts(catalog)
     setCategories(categoryData)}catch(error){if(active)setLoadError(getApiErrorMessage(error,t))}finally{if(active)setLoading(false)}})();return()=>{active=false}},[t])
+
+  useEffect(() => {
+    if (!mobileFiltersOpen) return
+    const previous = document.body.style.overflow
+    document.body.style.overflow = "hidden"
+    const close = (event:KeyboardEvent) => {
+      if (event.key==="Escape") setMobileFiltersOpen(false)
+    }
+    window.addEventListener("keydown",close)
+    return () => {
+      document.body.style.overflow = previous
+      window.removeEventListener("keydown",close)
+    }
+  }, [mobileFiltersOpen])
 
   const byId=useMemo(()=>new Map(categories.map(category=>[category.id,category])),[categories])
   // Promote AI in navigation while preserving the catalog's stored hierarchy.
@@ -180,7 +194,10 @@ export function HomeContent() {
       </button>)}
     </nav></div>
     {attributeGroups.length>0&&<div><h2 className="mb-2 text-sm font-semibold">{locale==="zh"?"属性筛选":"Attributes"}</h2><div className="space-y-2">{attributeGroups.map(group=><select aria-label={ATTRIBUTE_LABELS[group.key]} key={group.key} value={selectedAttributes[group.key] || ""} onChange={event=>setSelectedAttributes(previous=>{const next={...previous};if(event.target.value)next[group.key]=event.target.value;else delete next[group.key];return next})} className="h-9 w-full rounded-lg border border-input bg-background px-3 text-sm"><option value="">{ATTRIBUTE_LABELS[group.key]}</option>{group.values.map(value=><option key={value} value={value}>{value}</option>)}</select>)}</div></div>}
-    <div className="space-y-3 border-t border-border pt-4"><label className="flex cursor-pointer items-center gap-2 text-sm"><input type="checkbox" checked={inStockOnly} onChange={event=>setInStockOnly(event.target.checked)} className="h-4 w-4 rounded border-input accent-primary"/>{t("home.filterInStock")}</label>{hasFilters&&<button type="button" onClick={resetFilters} className="inline-flex items-center gap-1.5 text-sm font-medium text-muted-foreground hover:text-foreground"><RotateCcw className="h-3.5 w-3.5"/>{t("home.filterReset")}</button>}</div>
+    <details className="border-t border-border pt-3">
+      <summary className="cursor-pointer py-2 text-sm font-medium text-muted-foreground">{locale==="zh"?"库存筛选":"Availability"}{inStockOnly && <span className="ml-2 text-xs text-primary">{locale==="zh"?"已开启":"Active"}</span>}</summary>
+      <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm"><input type="checkbox" checked={inStockOnly} onChange={event=>setInStockOnly(event.target.checked)} className="h-4 w-4 rounded border-input accent-primary"/>{t("home.filterInStock")}</label>
+    </details>
   </div>
 
   return <div className="mx-auto flex w-full max-w-[1500px] flex-col gap-7">
@@ -189,11 +206,11 @@ export function HomeContent() {
       <div className="pointer-events-none absolute -right-20 -top-28 h-80 w-80 rounded-full bg-primary/30 blur-3xl"/>
       <div className="relative flex w-full max-w-2xl flex-1 flex-col justify-between">
         <div>
-          <h1 className="text-3xl font-black tracking-[-0.035em] text-white sm:text-5xl lg:text-[3.4rem]">{locale==="zh"?"AI 订阅服务":"AI subscriptions"}</h1>
-          <p className="mt-4 max-w-xl text-sm leading-6 text-white/70 sm:text-base">{locale==="zh"?"按工具浏览订阅套餐，比较价格、有效期和库存。":"Browse plans by AI tool and compare pricing, duration and availability."}</p>
+          <h1 className="text-3xl font-black tracking-[-0.035em] text-white sm:text-5xl lg:text-[3.4rem]">{config?.site_slogan || ""}</h1>
+          <p className="mt-4 max-w-xl text-sm leading-6 text-white/70 sm:text-base">{config?.site_description || ""}</p>
         </div>
         <div className="mt-8 flex flex-wrap gap-3">
-          <a onClick={()=>{resetFilters();scrollToSection("service-chatgpt")}} href="#product-catalog" className="inline-flex h-11 items-center rounded-xl bg-white px-5 text-sm font-bold text-slate-950 shadow-lg transition-transform hover:-translate-y-0.5">{locale==="zh"?"查看 AI 订阅套餐":"Browse AI plans"}<ChevronRight className="ml-1.5 h-4 w-4"/></a>
+          <a onClick={()=>resetFilters()} href="#product-catalog" className="inline-flex h-11 items-center rounded-xl bg-white px-5 text-sm font-bold text-slate-950 shadow-lg transition-transform hover:-translate-y-0.5">{locale==="zh"?"浏览全部商品":"Browse all products"}<ChevronRight className="ml-1.5 h-4 w-4"/></a>
           <a href="/order/query" className="inline-flex h-11 items-center rounded-xl border border-white/20 bg-white/10 px-5 text-sm font-bold text-white backdrop-blur transition-colors hover:bg-white/20">{locale==="zh"?"查询订单":"Track order"}</a>
           {homepageTelegram&&<a href={homepageTelegram} target="_blank" rel="noopener noreferrer" className="inline-flex h-11 items-center gap-1.5 rounded-xl border border-white/20 bg-white/10 px-5 text-sm font-bold text-white backdrop-blur transition-colors hover:bg-white/20"><img src="/images/telegram.png" alt="" className="h-4 w-4"/><span>{directTelegram?t("order.contactTelegram"):t("home.joinTelegram")}</span></a>}
         </div>
@@ -211,11 +228,11 @@ export function HomeContent() {
               {renderSectionIcon(category.id)}<h3 className="text-xl font-bold">{category.name}</h3>
               <span className="rounded-full bg-muted px-2.5 py-1 text-xs text-muted-foreground">{items.length}</span>
             </div>
-            {items.length ? <div className="grid grid-cols-2 gap-3 md:grid-cols-3 2xl:grid-cols-4">{items.map(product=><ProductCard key={product.id} product={{...product,category_path:categoryPath(product.category_id)}}/>)}</div> : <p className="py-6 text-sm text-muted-foreground">{t("home.noProducts")}</p>}
+            {items.length ? <div className="grid grid-cols-1 gap-3 min-[400px]:grid-cols-2 md:grid-cols-3 2xl:grid-cols-4">{items.map(product=><ProductCard key={product.id} product={{...product,category_path:categoryPath(product.category_id)}}/>)}</div> : <p className="py-6 text-sm text-muted-foreground">{t("home.noProducts")}</p>}
           </section>)}</div>:<div className="flex flex-col items-center py-24 text-muted-foreground"><Search className="mb-3 h-10 w-10 opacity-20"/><p className="text-sm">{t("home.noProducts")}</p>{hasFilters&&<button type="button" className="mt-4 rounded-lg border border-border px-4 py-2 text-sm font-medium hover:bg-accent" onClick={resetFilters}>{t("home.clearFilters")}</button>}</div>}
       </section>
       </div>
     </div>
-    {mobileFiltersOpen&&<div className="fixed inset-0 z-50 bg-black/45 lg:hidden" onClick={()=>setMobileFiltersOpen(false)}><div role="dialog" aria-modal="true" aria-label={t("home.filterTitle")} className="ml-auto h-full w-[min(88vw,360px)] overflow-y-auto bg-background p-5 shadow-2xl" onClick={event=>event.stopPropagation()}><div className="mb-5 flex items-center justify-between"><h2 className="text-lg font-bold">{t("home.filterTitle")}</h2><button type="button" aria-label={locale==="zh"?"关闭筛选":"Close filters"} onClick={()=>setMobileFiltersOpen(false)} className="rounded-lg p-2 hover:bg-accent"><X className="h-5 w-5"/></button></div>{renderFilterPanel("mobile")}<button type="button" onClick={()=>setMobileFiltersOpen(false)} className="mt-6 h-11 w-full rounded-lg bg-primary text-sm font-bold text-primary-foreground">{locale==="zh"?`查看 ${filteredProducts.length} 件商品`:`View ${filteredProducts.length} products`}</button></div></div>}
+    {mobileFiltersOpen&&<div className="fixed inset-0 z-50 bg-black/45 lg:hidden" onClick={()=>setMobileFiltersOpen(false)}><div role="dialog" aria-modal="true" aria-label={t("home.filterTitle")} className="ml-auto h-[100dvh] w-[min(92vw,360px)] overflow-y-auto overscroll-contain bg-background p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-2xl" onClick={event=>event.stopPropagation()}><div className="mb-5 flex items-center justify-between"><h2 className="text-lg font-bold">{t("home.filterTitle")}</h2><button type="button" aria-label={locale==="zh"?"关闭筛选":"Close filters"} onClick={()=>setMobileFiltersOpen(false)} className="rounded-lg p-2 hover:bg-accent"><X className="h-5 w-5"/></button></div>{renderFilterPanel("mobile")}<button type="button" onClick={()=>setMobileFiltersOpen(false)} className="mt-6 h-11 w-full rounded-lg bg-primary text-sm font-bold text-primary-foreground">{locale==="zh"?`查看 ${filteredProducts.length} 件商品`:`View ${filteredProducts.length} products`}</button></div></div>}
   </div>
 }

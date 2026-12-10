@@ -726,3 +726,12 @@ select:-webkit-autofill {
   background: rgb(6 78 59 / .94) !important;
   color: rgb(167 243 208) !important;
 }
+
+@media (max-width: 767px) {
+  /* Keep Safari from zooming the viewport when a form field receives focus. */
+  .storefront-shell input,
+  .storefront-shell select,
+  .storefront-shell textarea {
+    font-size: 16px;
+  }
+}
