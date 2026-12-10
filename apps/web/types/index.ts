@@ -391,9 +391,10 @@ export interface DashboardStats {
   month_sales: number
   today_orders: number
   month_orders: number
-  conversion_rate: number
-  today_pv: number
-  today_uv: number
+  order_payment_rate?: number
+  conversion_rate?: number
+  today_pv: number | null
+  today_uv: number | null
   low_stock_products: LowStockProduct[]
   operational_todos?: { paid_pending_delivery: number; risk_orders: number; txid_pending: number; supplier_issues: number }
 }

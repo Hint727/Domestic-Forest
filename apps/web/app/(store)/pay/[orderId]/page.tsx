@@ -37,6 +37,9 @@ export default function PaymentPage({ params }: { params: Promise<{ orderId: str
   const router = useRouter()
   const { refreshCart } = useCart()
 
+  const [verifiedOrder, setVerifiedOrder] = useState("")
+  const [loadError, setLoadError] = useState("")
+  const verified = verifiedOrder === orderId
   const [status, setStatus] = useState<OrderStatus>("PENDING")
   const [timeLeft, setTimeLeft] = useState(-1) // -1 = 等待服务端返回真实倒计时，避免闪屏
   const [refreshCooldown, setRefreshCooldown] = useState(0)
@@ -67,6 +70,8 @@ export default function PaymentPage({ params }: { params: Promise<{ orderId: str
 
   // 初始化：获取订单状态 + QR code + H5 pay URL + 真实倒计时
   useEffect(() => {
+    let active = true
+    setLoadError("")
     const qrFromParam = searchParams.get("qr")
     if (qrFromParam) {
       setQrcodeUrl(qrFromParam)
@@ -86,6 +91,8 @@ export default function PaymentPage({ params }: { params: Promise<{ orderId: str
     async function fetchOrderInfo() {
       try {
         const result = await orderApi.getStatus(orderId)
+        if (!active) return
+        setVerifiedOrder(orderId)
         if (result.remaining_seconds !== undefined) {
           setTimeLeft(result.remaining_seconds)
         }
@@ -95,17 +102,18 @@ export default function PaymentPage({ params }: { params: Promise<{ orderId: str
         if (result.status !== "PENDING") {
           setStatus(result.status)
         }
-      } catch {
-        // silent — 首次下单可能刚创建，保持默认倒计时
+      } catch (error) {
+        if (active) setLoadError(error instanceof Error ? error.message : "无法读取订单状态")
       }
     }
     fetchOrderInfo()
+    return () => { active = false }
   }, [orderId, searchParams])
 
   // H5 自动跳转（移动端 + 有 payUrl + PENDING 状态 + 未跳转过 + 非微信）
   // 微信 jspay 走 JSAPI（需微信浏览器），普通浏览器不能 H5 跳转，只能扫码
   useEffect(() => {
-    if (!isMobile || !payUrlH5 || status !== "PENDING" || isUsdtPayment || isWechatMobile) return
+    if (!verified || !isMobile || !payUrlH5 || status !== "PENDING" || isUsdtPayment || isWechatMobile) return
     const storageKey = `pay_redirected_${orderId}`
     if (sessionStorage.getItem(storageKey)) {
       setHasRedirected(true)
@@ -114,7 +122,7 @@ export default function PaymentPage({ params }: { params: Promise<{ orderId: str
     sessionStorage.setItem(storageKey, "1")
     setHasRedirected(true)
     window.location.href = payUrlH5
-  }, [isMobile, payUrlH5, status, orderId, isUsdtPayment, isWechatMobile])
+  }, [verified, isMobile, payUrlH5, status, orderId, isUsdtPayment, isWechatMobile])
 
   // Countdown timer — 仅在服务端返回真实倒计时后才开始递减
   // 倒计时归零时仅停止递减，不单方面设置 EXPIRED — 等待下一次轮询从服务端获取真实状态
@@ -129,7 +137,7 @@ export default function PaymentPage({ params }: { params: Promise<{ orderId: str
   // Auto polling for payment status
   // 网络错误时静默跳过（不更新任何状态），等待下次轮询；避免 mock 数据污染倒计时
   useEffect(() => {
-    if (status !== "PENDING") return
+    if (!verified || status !== "PENDING") return
     const poll = setInterval(async () => {
       try {
         const result = await orderApi.getStatus(orderId)
@@ -148,11 +156,11 @@ export default function PaymentPage({ params }: { params: Promise<{ orderId: str
       }
     }, POLL_INTERVAL)
     return () => clearInterval(poll)
-  }, [status, orderId, refreshCart])
+  }, [verified, status, orderId, refreshCart])
 
   // USDT 直接收款没有支付平台回调时，定期让服务端主动查询链上转账。
   useEffect(() => {
-    if (status !== "PENDING" || !isUsdtPayment) return
+    if (!verified || status !== "PENDING" || !isUsdtPayment) return
     const detect = async () => {
       try {
         const result = await orderApi.refreshStatus(orderId)
@@ -171,7 +179,7 @@ export default function PaymentPage({ params }: { params: Promise<{ orderId: str
     detect()
     const timer = setInterval(detect, CHAIN_POLL_INTERVAL)
     return () => clearInterval(timer)
-  }, [status, orderId, isUsdtPayment, refreshCart])
+  }, [verified, status, orderId, isUsdtPayment, refreshCart])
 
   // Manual refresh cooldown
   useEffect(() => {
@@ -279,6 +287,9 @@ export default function PaymentPage({ params }: { params: Promise<{ orderId: str
     const timer = setTimeout(() => setRedirectCount((prev) => prev - 1), 1000)
     return () => clearTimeout(timer)
   }, [status, redirectCount, orderId, router])
+
+  if (loadError) return <section role="alert" className="mx-auto max-w-md space-y-4 p-6"><h1>无法打开支付订单</h1><p>{loadError}</p><button onClick={() => window.location.reload()}>重新加载</button> · <Link href="/order/query">查询订单</Link></section>
+  if (!verified) return <p role="status">正在核对订单状态…</p>
 
   if (status === "PAID" || status === "DELIVERED") {
     return (

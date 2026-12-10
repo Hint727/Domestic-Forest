@@ -64,6 +64,10 @@ export default function CheckoutPage() {
   const displayCurrency = directSelection?.product.currency || items[0]?.currency
   const hasOrderItems = directSelection ? directSelection.quantity > 0 : items.length > 0
 
+  const stockUnavailable = directSelection
+    ? directSelection.quantity > (directSpec?.stock_available ?? directSelection.product.stock_available)
+    : items.some(item => item.stock_available != null && item.quantity > item.stock_available)
+
   const handleConfirmOrder = async () => {
     if (!email.trim() || !validateEmail(email)) {
       toast.error(!email.trim() ? t("product.emailRequired") : t("product.emailInvalid"))
@@ -74,7 +78,7 @@ export default function CheckoutPage() {
       queryNameInputRef.current?.focus(); return
     }
     if (!selectedPayment) { toast.error(t("product.paymentMethod")); return }
-    if (!hasOrderItems) return
+    if (!hasOrderItems || stockUnavailable) return
 
     setSubmitting(true)
     try {
@@ -130,7 +134,8 @@ export default function CheckoutPage() {
       <aside className="rounded-2xl border border-border bg-card p-5 shadow-sm lg:sticky lg:top-24 sm:p-6"><h2 className="text-lg font-bold">{locale === "zh" ? "提交订单" : "Submit order"}</h2><div className="mt-4 rounded-xl bg-muted/60 px-4 py-3 text-xs text-muted-foreground">{locale === "zh" ? "订单金额以服务端最终计算为准，活动价和阶梯价会自动应用。" : "The server will calculate the final amount and discounts."}</div><dl className="mt-5 space-y-3 text-sm"><div className="flex justify-between"><dt className="text-muted-foreground">{locale === "zh" ? "商品数量" : "Quantity"}</dt><dd>{displayCount}</dd></div><div className="flex justify-between"><dt className="text-muted-foreground">{locale === "zh" ? "订单金额" : "Subtotal"}</dt><dd>{getCurrencySymbol(displayCurrency)}{formatAmount(displayTotal, displayCurrency)}</dd></div><div className="flex items-baseline justify-between border-t border-border pt-4"><dt className="font-bold">{locale === "zh" ? "应付金额（预估）" : "Estimated total"}</dt><dd className="text-xl font-black">{getCurrencySymbol(displayCurrency)}{formatAmount(displayTotal, displayCurrency)}</dd></div></dl>
         <div className="my-5 border-t border-border" /><h3 className="mb-3 text-sm font-bold">{t("product.paymentMethod")}</h3><PaymentSelector channels={channels} selected={selectedPayment} onSelect={setSelectedPayment} />
         <div className="mt-5 flex items-start gap-2 rounded-xl bg-muted/40 p-3 text-xs text-muted-foreground"><Lock className="mt-0.5 h-4 w-4 shrink-0" /><span>{t("checkout.securePaymentDesc")}</span></div>
-        <button type="button" onClick={handleConfirmOrder} disabled={submitting || !hasOrderItems || !selectedPayment} className="scheme-glow mt-5 inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-primary text-sm font-bold text-primary-foreground hover:brightness-110 disabled:opacity-50">{submitting ? <span className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" /> : <Check className="h-4 w-4" />}{submitting ? t("checkout.processingOrder") : (locale === "zh" ? "提交订单并支付" : "Submit and pay")}</button>
+        {stockUnavailable && <p role="alert"><Link href={directSelection ? `/product/${directSelection.product.id}` : "/cart"}>{locale === "zh" ? "库存不足，请返回调整商品" : "Insufficient stock. Review your selection."}</Link></p>}
+        <button type="button" onClick={handleConfirmOrder} disabled={stockUnavailable || submitting || !hasOrderItems || !selectedPayment} className="scheme-glow mt-5 inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-primary text-sm font-bold text-primary-foreground hover:brightness-110 disabled:opacity-50">{submitting ? <span className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" /> : <Check className="h-4 w-4" />}{submitting ? t("checkout.processingOrder") : (locale === "zh" ? "提交订单并支付" : "Submit and pay")}</button>
       </aside>
     </div>
   </div>

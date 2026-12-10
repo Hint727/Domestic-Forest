@@ -5,6 +5,7 @@ import { Plus, Search, Edit, Trash2, Upload, X, AlertCircle, ChevronDown, EyeOff
 import { toast } from "sonner"
 import Link from "next/link"
 import { cn, getCurrencySymbol } from "@/lib/utils"
+import { matchesCatalogSearch } from "@/lib/catalog-search"
 import { Modal } from "@/components/ui/modal"
 import { useLocale } from "@/lib/context"
 import { adminProductApi, adminCategoryApi, adminCardKeyApi, currencyApi, withMockFallback } from "@/services/api"
@@ -37,17 +38,31 @@ export default function AdminProductsPage() {
   const [currencies, setCurrencies] = useState<CurrencyItem[]>([])
   const [loading, setLoading] = useState(true)
   const [search, setSearch] = useState("")
+  const [categorySearch, setCategorySearch] = useState("")
   const [categoryFilter, setCategoryFilter] = useState("")
   const [statusFilter, setStatusFilter] = useState<string>("")
   const [page, setPage] = useState(1)
   const [total, setTotal] = useState(0)
   const pageSize = 20
 
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search)
+    const category = params.get("category")
+    if (category) {
+      setCategoryFilter(category)
+      if (params.get("create") === "1") {
+        setFormData(previous => ({ ...previous, category_id: category }))
+        setShowModal(true)
+      }
+    }
+  }, [])
+
   // Modal states
   const [showModal, setShowModal] = useState(false)
   const [editingProduct, setEditingProduct] = useState<ProductDetail | null>(null)
   const [showDeleteConfirm, setShowDeleteConfirm] = useState<string | null>(null)
   const [showImportModal, setShowImportModal] = useState<ProductDetail | null>(null)
+  const [continueCreating, setContinueCreating] = useState(false)
   const [saving, setSaving] = useState(false)
   const [uploading, setUploading] = useState(false)
   const [detailUploading, setDetailUploading] = useState(false)
@@ -229,6 +244,14 @@ export default function AdminProductsPage() {
     }
   }
 
+  const categoryPath = categories.find(category => category.id === formData.category_id)?.path?.join(" / ") || ""
+  const templateKeys = categoryPath.includes("邮箱") ? ["region","account_age","phone_verified","email_access"]
+    : categoryPath.includes("社交") ? ["region","account_age","followers","two_factor","phone_verified"]
+    : categoryPath.includes("代理") ? ["region","protocol","proxy_type","dedicated","traffic","duration"]
+    : categoryPath.includes("订阅") ? ["region","subscription_plan","duration"]
+    : ["region","duration"]
+  const visibleAttributeOptions = ATTRIBUTE_OPTIONS.filter(([key]) => templateKeys.includes(key) || formAttributes.some(attribute => attribute.key === key))
+
   const handleSave = async () => {
     const errors: Record<string, boolean> = {}
     if (!formData.title.trim()) errors.title = true
@@ -372,7 +395,15 @@ export default function AdminProductsPage() {
       }
 
       toast.success("保存成功")
+      const keepCreating = continueCreating && !editingProduct
+      const category = formData.category_id
+      const currency = formData.currency
       handleCloseModal()
+      if (keepCreating) {
+        setFormData(previous => ({ ...previous, category_id: category, currency }))
+        setFormAttributes(templateKeys.map(key => ({ key, value: "" })))
+        setShowModal(true)
+      }
       await fetchProducts()
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : "保存失败")
@@ -671,9 +702,10 @@ export default function AdminProductsPage() {
               <div className="mt-4 grid gap-4 sm:grid-cols-2">
                 <div className="flex flex-col gap-1.5">
                   <label className="text-sm font-medium text-foreground">{t("admin.categoryReq")}</label>
+                  <input aria-label="搜索商品分类" placeholder="搜索平台或完整分类路径" value={categorySearch} onChange={event => setCategorySearch(event.target.value)} className="h-10 rounded-lg border border-input bg-background px-3 text-sm" />
                   <select ref={categoryRef} className={cn("h-10 rounded-lg border bg-background px-3 text-sm text-foreground focus:outline-none focus:ring-2", formErrors.category_id ? "border-destructive ring-destructive/20" : "border-input focus:ring-ring")} value={formData.category_id} onChange={(e) => { setFormData({ ...formData, category_id: e.target.value }); setFormErrors(prev => ({ ...prev, category_id: false })) }}>
                     <option value="">请选择分类</option>
-                    {categories.map(c => <option key={c.id} value={c.id}>{c.path?.join(" / ") || c.name}</option>)}
+                    {categories.filter(c => c.id === formData.category_id || matchesCatalogSearch(c.path?.join(" / ") || c.name, categorySearch)).map(c => <option key={c.id} value={c.id}>{c.path?.join(" / ") || c.name}</option>)}
                   </select>
                 </div>
                 <div className="flex flex-col gap-1.5">
@@ -699,13 +731,14 @@ export default function AdminProductsPage() {
                     <p className="font-semibold text-foreground">商品属性</p>
                     <p className="text-xs text-muted-foreground">地区、年份、粉丝数、验证方式等用于筛选；会改变价格的选项请使用商品规格。</p>
                   </div></div>
-                  <button type="button" className="rounded-xl border border-input px-3 py-2 text-xs font-medium text-foreground hover:bg-accent" onClick={() => setFormAttributes(items => items.length >= 14 ? items : [...items,{ key: "region", value: "" }])}><Plus className="mr-1 inline h-3.5 w-3.5" />添加属性</button>
+                  <button type="button" className="rounded-xl border border-input px-3 py-2 text-xs font-medium text-foreground hover:bg-accent" onClick={() => setFormAttributes(items => { const option = visibleAttributeOptions.find(([key]) => !items.some(item => item.key === key)); return option ? [...items, { key: option[0], value: "" }] : items })}><Plus className="mr-1 inline h-3.5 w-3.5" />添加属性</button>
                 </div>
                 <div className="space-y-2">
+                  <button type="button" className="text-sm text-primary hover:underline" onClick={() => setFormAttributes(previous => [...previous, ...templateKeys.filter(key => !previous.some(attribute => attribute.key === key)).map(key => ({ key, value: "" }))])}>添加当前分类属性模板</button>
                   {formAttributes.map((attribute,index) => (
                     <div key={index} className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)_auto] gap-2">
                       <select className="h-9 rounded-md border border-input bg-background px-2 text-sm" value={attribute.key} onChange={event => setFormAttributes(items => items.map((item,i) => i===index ? {...item,key:event.target.value} : item))}>
-                        {ATTRIBUTE_OPTIONS.map(([key,label]) => <option key={key} value={key} disabled={formAttributes.some((item,i)=>i!==index&&item.key===key)}>{label}</option>)}
+                        {visibleAttributeOptions.map(([key,label]) => <option key={key} value={key} disabled={formAttributes.some((item,i)=>i!==index&&item.key===key)}>{label}</option>)}
                       </select>
                       <input className="h-9 rounded-md border border-input bg-background px-3 text-sm" value={attribute.value} onChange={event => setFormAttributes(items => items.map((item,i) => i===index ? {...item,value:event.target.value} : item))} placeholder="例如：美国、2018–2020、100–500" maxLength={100} />
                       <button type="button" className="h-9 rounded-md px-2 text-muted-foreground hover:bg-destructive/10 hover:text-destructive" onClick={() => setFormAttributes(items => items.filter((_,i)=>i!==index))}><X className="h-4 w-4" /></button>
@@ -1091,6 +1124,7 @@ export default function AdminProductsPage() {
             </div>
             <div className="flex shrink-0 items-center justify-between gap-3 border-t border-border/70 bg-card px-5 py-4 sm:px-6"><p className="hidden text-xs text-muted-foreground sm:block">带 * 的项目为必填项，请确认信息后保存</p><div className="ml-auto flex gap-3">
               <button type="button" className="h-10 rounded-xl border border-input bg-transparent px-4 text-sm font-medium text-foreground hover:bg-accent transition-colors" onClick={handleCloseModal}>{t("admin.cancel")}</button>
+              {!editingProduct && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={continueCreating} onChange={event => setContinueCreating(event.target.checked)} />保存后继续上架同类商品</label>}
               <button type="button" className="inline-flex h-10 items-center gap-2 rounded-xl bg-primary px-5 text-sm font-semibold text-primary-foreground hover:bg-primary/90 transition-colors disabled:opacity-50" onClick={handleSave} disabled={saving}>{saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}{saving ? t("admin.saving") : t("admin.save")}</button>
             </div>
             </div>

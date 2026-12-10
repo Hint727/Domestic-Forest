@@ -1,5 +1,6 @@
 "use client"
 
+import Link from "next/link"
 import { useEffect, useMemo, useRef, useState } from "react"
 import {
   AlertCircle,
@@ -327,6 +328,7 @@ export default function AdminCategoriesPage() {
                   <p className="text-xs text-muted-foreground">数字越小越靠前，建议按 10、20、30 留出调整空间。</p>
                 </div>
                 <div className="mt-auto flex flex-wrap items-center justify-between gap-3 border-t border-border pt-5">
+                  {editorMode === "edit" && selectedCategory && <Link className="rounded-lg bg-primary/10 px-3 py-2 text-sm font-medium text-primary" href={`/admin/products?category=${encodeURIComponent(selectedCategory.id)}&create=1`}>在此分类添加商品</Link>}
                   {editorMode === "edit" && selectedCategory ? (
                     <button type="button" className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-destructive hover:bg-destructive/10" onClick={() => requestDelete(selectedCategory)}><Trash2 className="h-4 w-4" />删除分类</button>
                   ) : <span />}

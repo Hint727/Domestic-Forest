@@ -160,8 +160,13 @@ export default function OrderQueryPage() {
   }, [emailValue])
 
   const handleSearch = useCallback((value?: string) => {
-    doSearch(value || queryValue,undefined,emailValue)
-  }, [queryValue, emailValue, doSearch])
+    const term = value?.trim() || queryValue.trim() || (isLoggedIn ? emailValue.trim() : "")
+    if (!term) {
+      toast.error("请输入订单号、查询名称或登录账户的邮箱")
+      return
+    }
+    doSearch(term, undefined, emailValue)
+  }, [queryValue, emailValue, isLoggedIn, doSearch])
 
   const confirmRemoveQuery = (value: string) => {
     setRecentQueries(prev => {

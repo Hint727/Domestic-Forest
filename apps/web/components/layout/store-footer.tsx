@@ -17,7 +17,7 @@ function GithubIcon({ className }: { className?: string }) {
 export function StoreFooter() {
   const { config } = useSiteConfig()
   const telegramUrl = normalizeTelegramUrl(config?.contact_telegram) || normalizeTelegramUrl(config?.contact_telegram_group)
-  const supportEmail = "3234949815@qq.com"
+  const supportEmail = config?.contact_email?.trim() || ""
 
   const copyEmail = async () => {
     try {
@@ -55,7 +55,7 @@ export function StoreFooter() {
           <h3 className="mb-3 text-sm font-bold">联系我们</h3>
           <div className="grid gap-2 text-sm text-muted-foreground">
             {telegramUrl && <a href={telegramUrl} target="_blank" rel="noopener noreferrer" className="flex w-fit items-center gap-2 hover:text-primary"><Send className="h-4 w-4" />Telegram</a>}
-            <button type="button" onClick={copyEmail} className="group flex w-fit items-center gap-2 text-left hover:text-primary" title="点击复制邮箱"><Mail className="h-4 w-4" /><span>邮箱：<strong>{supportEmail}</strong></span><Copy className="ml-1 h-3.5 w-3.5 opacity-60 transition-opacity group-hover:opacity-100" /></button>
+            {supportEmail && <button type="button" onClick={copyEmail} className="group flex w-fit items-center gap-2 text-left hover:text-primary" title="点击复制邮箱"><Mail className="h-4 w-4" /><span>邮箱：<strong>{supportEmail}</strong></span><Copy className="ml-1 h-3.5 w-3.5 opacity-60 transition-opacity group-hover:opacity-100" /></button>}
             {config?.github_url && <a href={config.github_url} target="_blank" rel="noopener noreferrer" className="flex w-fit items-center gap-2 hover:text-primary"><GithubIcon className="h-4 w-4" />GitHub</a>}
           </div>
         </div>
