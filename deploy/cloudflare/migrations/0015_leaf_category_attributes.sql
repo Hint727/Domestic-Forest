@@ -1,5 +1,5 @@
 -- Convert known account leaves to attributes, preserving category IDs for historical references.
-CREATE TEMP TABLE legacy_leaf_mapping AS
+CREATE TABLE legacy_leaf_mapping AS
 SELECT id AS category_id,parent_id,CASE display_name WHEN '新号' THEN 'account_age' WHEN '老号' THEN 'account_age' WHEN '新注册邮箱' THEN 'account_age' WHEN '老邮箱' THEN 'account_age' WHEN '2FA 账号' THEN 'two_factor' WHEN '手机验证邮箱' THEN 'phone_verified' WHEN 'Premium 账号' THEN 'subscription_plan' WHEN 'Nitro 账号' THEN 'subscription_plan' END AS attribute_key,CASE display_name WHEN '新号' THEN '新号' WHEN '老号' THEN '老号' WHEN '新注册邮箱' THEN '新注册邮箱' WHEN '老邮箱' THEN '老邮箱' WHEN '2FA 账号' THEN '是' WHEN '手机验证邮箱' THEN '是' WHEN 'Premium 账号' THEN 'Premium' WHEN 'Nitro 账号' THEN 'Nitro' END AS attribute_value
 FROM categories
 WHERE display_name IN ('新号','老号','新注册邮箱','老邮箱','2FA 账号','手机验证邮箱','Premium 账号','Nitro 账号')
