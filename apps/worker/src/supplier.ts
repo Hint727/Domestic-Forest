@@ -1,5 +1,5 @@
 import type { Env } from "./types";
-import { purchaseHstora } from "./hstora";
+import { purchaseHstora, HstoraPendingError } from "./hstora";
 import { liveSupplierOptions } from "./supplier-inventory";
 import { encrypt, id, now, sha256 } from "./utils";
 
@@ -82,6 +82,7 @@ async function fulfillSplitHstora(env: Env, item: Row, product: Row, job: Row, i
       const result=await purchaseHstora(env,partItem,{ ...product,external_product_id:source.external_product_id },part.idempotency_key,String(source.id),undefined,part.external_order_id);
       await savePartDelivery(env,item,part,result.orderId,result.items);
     } catch(error) {
+      if (error instanceof HstoraPendingError) throw error;
       const message=error instanceof Error?error.message:"供应商子订单状态不明";
       await env.DB.prepare("UPDATE supplier_purchase_parts SET status='UNCERTAIN',last_error=?,updated_at=? WHERE id=?").bind(message,now(),part.id).run();
       throw new Error(`拆单子订单状态待核对：${message}`);
@@ -112,8 +113,9 @@ export async function fulfillItem(env: Env, item: Row, product: Row) {
     if (supplier === "hstora" && Number(product.split_purchase_enabled) === 1) return await fulfillSplitHstora(env,item,product,job,idem);
     let result = null;
     if (supplier === "hstora") {
-      const options = await liveSupplierOptions(env, product, Number(item.quantity), Number(item.unit_price));
-      const selected = job.supplier_source_id ? options.find(source => String(source.id) === String(job.supplier_source_id)) : options[0];
+      const pinned = job.supplier_source_id ? await env.DB.prepare("SELECT * FROM product_supplier_sources WHERE id=? AND product_id=?").bind(job.supplier_source_id,product.id).first<Row>() : null;
+      const options = pinned ? [pinned] : await liveSupplierOptions(env, product, Number(item.quantity), Number(item.unit_price));
+      const selected = options[0];
       if (!selected) throw new Error(job.supplier_source_id ? "已选货源当前不可采购，为避免重复采购不会自动切换，请稍后重试或人工处理" : "所有已确认的 HStora 货源均库存不足、接口异常或无利润");
       if (!job.supplier_source_id) {
         job.supplier_source_id = selected.id;
@@ -125,6 +127,10 @@ export async function fulfillItem(env: Env, item: Row, product: Row) {
     await saveDelivery(env, item, String(job.id), result.orderId, result.items);
     return true;
   } catch (error) {
+    if (error instanceof HstoraPendingError) {
+      await env.DB.prepare("UPDATE fulfillment_jobs SET status='PROCESSING',supplier_order_id=?,attempts=MAX(0,attempts-1),last_error=?,updated_at=? WHERE id=?").bind(error.orderId,error.message,now(),job.id).run();
+      throw error;
+    }
     const message = error instanceof Error ? error.message : "供应商请求失败";
     await env.DB.prepare("UPDATE fulfillment_jobs SET status='FAILED',last_error=?,next_attempt_at=?,updated_at=? WHERE id=?").bind(message, now() + 300, now(), job.id).run();
     throw error;

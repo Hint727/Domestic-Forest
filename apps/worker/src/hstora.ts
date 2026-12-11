@@ -9,6 +9,10 @@ class HstoraError extends Error {
   constructor(message: string, readonly status: number) { super(message); }
 }
 
+export class HstoraPendingError extends Error {
+  constructor(readonly orderId:string) { super("供应商已接单，等待交付"); }
+}
+
 function hex(bytes: Uint8Array) {
   return [...bytes].map(value => value.toString(16).padStart(2, "0")).join("");
 }
@@ -60,9 +64,18 @@ export function productIdFromRef(value: unknown) {
   try {
     const url = new URL(ref);
     if (url.hostname !== "hstora.com" && url.hostname !== "www.hstora.com") return null;
-    const match = url.pathname.match(/\/product\/(\d+)\/?$/);
+    const match = url.pathname.match(/\/product\/(\d+)(?:-[^/]*)?\/?$/);
     return match?.[1] || null;
   } catch { return null; }
+}
+
+export function hstoraStock(product:Row):number {
+  const raw = product.stock_available;
+  // Missing/null stock is unknown. Never silently label it as out of stock.
+  if (raw === null || raw === undefined || raw === "") throw new Error("HStora API 未返回明确库存，需要核对无限库存字段与人工交付支持");
+  const stock = Number(raw);
+  if (!Number.isFinite(stock) || stock < 0) throw new Error("HStora API 返回非数量库存，需要核对无限库存语义");
+  return Math.floor(stock);
 }
 
 export async function getHstoraProduct(env: Env, productId: string) {
@@ -78,7 +91,9 @@ export async function checkHstoraProduct(ctx: Context) {
     return json({
       id: String(product.id), name: String(product.name || ""),
       short_description: String(product.short_description || ""), description: String(product.description || ""),
-      price: Number(product.price), currency: String(product.currency || "USD"), stock_available: Number(product.stock_available || 0),
+      price: Number(product.price), currency: String(product.currency || "USD"), stock_available: (()=>{try{return hstoraStock(product)}catch{return null}})(),
+      stock_raw: product.stock_available ?? null,
+      integration_warning: String(product.delivery_type || "").toLowerCase() !== "auto" ? "此商品为人工或非自动交付，当前自动采购流程不支持；网页无限库存不能作为自动发货库存" : (()=>{try{hstoraStock(product);return ""}catch(error){return error instanceof Error?error.message:"库存未知"}})(),
       delivery_type: String(product.delivery_type || ""), price_tiers: Array.isArray(product.price_tiers) ? product.price_tiers : [],
       product_url: String(product.product_url || `${ORIGIN}/en/product/${productId}`), updated_at: product.updated_at || null,
     });
@@ -101,14 +116,7 @@ function supplierPrice(product: Row, quantity: number) {
 export async function purchaseHstora(env: Env, item: Row, product: Row, idempotencyKey: string, sourceId = "primary", checkedProduct?: Row, fixedExternalOrderId?: string) {
   const productId = productIdFromRef(product.external_product_id);
   if (!productId) throw new Error("HStora 商品 ID 无效");
-  const quantity = Number(item.quantity), current = checkedProduct || await getHstoraProduct(env, productId);
-  if (String(current.delivery_type || "").toLowerCase() !== "auto") throw new Error("HStora 商品不是自动发货商品");
-  if (Number(current.stock_available || 0) < quantity) throw new Error("HStora 商品库存不足");
-  if (String(current.currency || "USD").toUpperCase() !== "USD") throw new Error("HStora 商品币种不是 USD，已停止采购");
-  const cost = supplierPrice(current, quantity), saleCurrency = String(item.currency || product.currency || "CNY").toUpperCase();
-  const rate = Number(env.CNY_PER_USDT || 7.2), sale = Number(item.unit_price) / (saleCurrency === "CNY" ? rate : 1);
-  if (!(cost > 0) || !(sale > cost)) throw new Error(`供应价 ${cost} USD 已达到或超过 Forest 售价，已停止采购`);
-
+  const quantity = Number(item.quantity);
   const sourceToken = String(sourceId).replace(/[^a-zA-Z0-9]/g, "").slice(0, 16) || "primary";
   const externalOrderId = fixedExternalOrderId || `forest-${item.order_id}-${item.id}-${sourceToken}`;
   const query = `external_order_id=${encodeURIComponent(externalOrderId)}`;
@@ -117,11 +125,20 @@ export async function purchaseHstora(env: Env, item: Row, product: Row, idempote
     order = await request(env, "GET", "/api/v1/orders/lookup", query);
   } catch (error) {
     if (!(error instanceof HstoraError) || error.status !== 404) throw error;
+  const current = checkedProduct || await getHstoraProduct(env, productId);
+  if (String(current.delivery_type || "").toLowerCase() !== "auto") throw new Error("HStora 商品不是自动发货商品");
+  if (hstoraStock(current) < quantity) throw new Error("HStora 商品库存不足");
+  if (String(current.currency || "USD").toUpperCase() !== "USD") throw new Error("HStora 商品币种不是 USD，已停止采购");
+  const cost = supplierPrice(current, quantity), saleCurrency = String(item.currency || product.currency || "CNY").toUpperCase();
+  const rate = Number(env.CNY_PER_USDT || 7.2), sale = Number(item.unit_price) / (saleCurrency === "CNY" ? rate : 1);
+  if (!(cost > 0) || !(sale > cost)) throw new Error(`供应价 ${cost} USD 已达到或超过 Forest 售价，已停止采购`);
+
     order = await request(env, "POST", "/api/v1/orders", "", { product_id: Number(productId), quantity, external_order_id: externalOrderId }, idempotencyKey);
   }
   const items = order?.delivery?.items;
   if (String(order.status).toLowerCase() !== "delivered" || !order?.delivery?.available || !Array.isArray(items)) {
-    throw new Error("HStora 订单正在处理中，系统稍后自动重试");
+    if (["processing","pending"].includes(String(order.status).toLowerCase())) throw new HstoraPendingError(String(order.id || ""));
+    throw new Error(`HStora 订单未交付，当前状态：${String(order.status)}`);
   }
   if (items.length !== quantity) throw new Error("HStora 返回的发货数量不正确");
   return { orderId: String(order.id || ""), items };

@@ -57,6 +57,23 @@ export default function RegisterPage() {
       return
     }
 
+    if (isLoading || captchaLoading) return
+    if (!/^[A-Za-z0-9_]{3,32}$/.test(form.username.trim())) {
+      toast.error("用户名需为 3–32 位英文字母、数字或下划线")
+      return
+    }
+    if (form.email.trim().length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) {
+      toast.error("请输入有效的邮箱地址")
+      return
+    }
+    if (form.password.length < 8 || form.password.length > 128) {
+      toast.error("密码长度需为 8–128 位")
+      return
+    }
+    if (!captchaId) {
+      toast.error("验证码尚未加载，请刷新后重试")
+      return
+    }
     setIsLoading(true)
     try {
       setTurnstileHeaders(turnstileToken)
@@ -103,6 +120,10 @@ export default function RegisterPage() {
               </label>
               <input
                 id="reg-username"
+                minLength={3}
+                maxLength={32}
+                pattern="[A-Za-z0-9_]{3,32}"
+                title="3–32 位英文字母、数字或下划线"
                 type="text"
                 value={form.username}
                 onChange={(e) => update("username", e.target.value)}
@@ -112,6 +133,8 @@ export default function RegisterPage() {
               />
             </div>
 
+            <p className="-mt-2 text-xs text-muted-foreground">用户名为 3–32 位英文字母、数字或下划线</p>
+
             {/* Email */}
             <div>
               <label htmlFor="reg-email" className="mb-1.5 block text-sm font-medium text-foreground">
@@ -119,6 +142,7 @@ export default function RegisterPage() {
               </label>
               <input
                 id="reg-email"
+                maxLength={254}
                 type="email"
                 value={form.email}
                 onChange={(e) => update("email", e.target.value)}
@@ -136,6 +160,8 @@ export default function RegisterPage() {
               <div className="relative">
                 <input
                   id="reg-password"
+                  minLength={8}
+                  maxLength={128}
                   type={showPassword ? "text" : "password"}
                   value={form.password}
                   onChange={(e) => update("password", e.target.value)}
@@ -153,6 +179,8 @@ export default function RegisterPage() {
               </div>
             </div>
 
+            <p className="-mt-2 text-xs text-muted-foreground">密码长度为 8–128 位</p>
+
             {/* Image Captcha */}
             <div>
               <label htmlFor="reg-captcha" className="mb-1.5 block text-sm font-medium text-foreground">
@@ -166,7 +194,7 @@ export default function RegisterPage() {
                   onChange={(e) => update("captcha", e.target.value.toUpperCase())}
                   maxLength={6}
                   placeholder="请输入验证码"
-                  className="h-12 flex-1 rounded-xl border border-input bg-background px-4 text-sm uppercase tracking-wider text-foreground focus:border-primary/50 focus:outline-none focus:ring-2 focus:ring-primary/15"
+                  className="h-12 min-w-0 flex-1 rounded-xl border border-input bg-background px-4 text-sm uppercase tracking-wider text-foreground focus:border-primary/50 focus:outline-none focus:ring-2 focus:ring-primary/15"
                   required
                 />
                 <div
@@ -196,7 +224,7 @@ export default function RegisterPage() {
             {/* Submit */}
             <button
               type="submit"
-              disabled={isLoading}
+              disabled={isLoading || captchaLoading || !captchaId}
               className="scheme-glow inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-primary text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90 disabled:pointer-events-none disabled:opacity-50"
             >
               {isLoading ? (

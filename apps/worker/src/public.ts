@@ -39,12 +39,23 @@ async function validCaptcha(ctx: Context, captchaId: string, answer: string) {
 
 export async function register(ctx: Context) {
   const data = await body<Row>(ctx.request); const username = String(data.username || "").trim(); const email = String(data.email || "").trim().toLowerCase(); const password = String(data.password || "");
-  if (!/^[A-Za-z0-9_]{3,32}$/.test(username) || !email.includes("@") || password.length < 8) return fail(10001, "用户名、邮箱或密码格式不正确");
+  if (!/^[A-Za-z0-9_]{3,32}$/.test(username)) return fail(10001, "用户名需为 3–32 位英文字母、数字或下划线", 400, { field: "username" });
+  if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return fail(10001, "请输入有效的邮箱地址", 400, { field: "email" });
+  if (password.length < 8 || password.length > 128) return fail(10001, "密码长度需为 8–128 位", 400, { field: "password" });
   if (!(await validCaptcha(ctx, String(data.captcha_id || ""), String(data.captcha || "")))) return fail(20003, "验证码错误或已过期");
   const exists = await ctx.env.DB.prepare("SELECT username,email FROM users WHERE username=? OR email=?").bind(username, email).first<Row>();
   if (exists?.username === username) return fail(20001, "用户名已存在"); if (exists) return fail(20002, "邮箱已存在");
   const uid = id(), ts = now(), hp = await hashPassword(password, ctx.env.JWT_SECRET);
+  try {
   await ctx.env.DB.prepare("INSERT INTO users(id,username,email,password_hash,password_salt,password_iterations,role,created_at,updated_at) VALUES(?,?,?,?,?,?,'USER',?,?)").bind(uid, username, email, hp.hash, hp.salt, PASSWORD_STORAGE_ITERATIONS, ts, ts).run();
+  } catch (error) {
+    // A concurrent registration can win after the initial duplicate check.
+    const duplicate = await ctx.env.DB.prepare("SELECT username,email FROM users WHERE username=? OR email=?").bind(username,email).first<Row>();
+    if (duplicate?.username === username) return fail(20001, "用户名已存在");
+    if (duplicate) return fail(20002, "邮箱已存在");
+    throw error;
+  }
+
   const user = await profile(ctx, uid); const token = await createToken(ctx.env, { id: uid, username, role: "USER" },ctx.request); return json({ token, user }, 201);
 }
 

@@ -1,5 +1,5 @@
 import type { Env } from "./types";
-import { getHstoraProduct } from "./hstora";
+import { getHstoraProduct, hstoraStock } from "./hstora";
 import { id, now } from "./utils";
 
 type Row = Record<string, any>;
@@ -22,9 +22,10 @@ export async function refreshSource(env: Env, source: Row) {
   try {
     if (String(source.supplier_code).toLowerCase() !== "hstora") throw new Error("该供应商暂不支持库存同步");
     const remote = await getHstoraProduct(env, String(source.external_product_id));
+    if (String(remote.delivery_type || "").toLowerCase() !== "auto") throw new Error("HStora 商品为非自动交付，当前自动采购不支持，请改用支持 API 自动交付的货源");
     const snapshot = {
       ...source,
-      cached_stock: Math.max(0, Math.floor(Number(remote.stock_available || 0))),
+      cached_stock: hstoraStock(remote),
       cached_price: Number(remote.price || 0), currency: String(remote.currency || "USD"),
       delivery_type: String(remote.delivery_type || ""), last_checked_at: now(), last_error: null,
       remote,
@@ -54,7 +55,7 @@ export async function liveSupplierOptions(env: Env, product: Row, quantity: numb
     const snapshot = await refreshSource(env, source);
     const remote = snapshot.remote;
     if (!remote || String(remote.delivery_type || "").toLowerCase() !== "auto" || String(remote.currency || "USD").toUpperCase() !== "USD") continue;
-    const allocatable = Math.min(quantity,Number(remote.stock_available || 0)); let cost = Number(remote.price || 0);
+    const allocatable = Math.min(quantity,hstoraStock(remote)); let cost = Number(remote.price || 0);
     const tiers = (Array.isArray(remote.price_tiers) ? remote.price_tiers : []).slice().sort((a: Row,b: Row) => Number(a.min_quantity)-Number(b.min_quantity));
     for (const tier of tiers) if (allocatable >= Number(tier.min_quantity) && Number(tier.unit_price) > 0) cost = Number(tier.unit_price);
     if (allocatable > 0 && (allowPartial || allocatable >= quantity) && cost > 0 && saleUsd > cost) checked.push({ ...snapshot, cost, allocatable });

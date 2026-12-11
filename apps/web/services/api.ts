@@ -445,7 +445,7 @@ export const adminProductApi = {
   checkHstoraProduct: (productRef: string) =>
     request<{
       id: string; name: string; short_description: string; description: string; price: number; currency: string;
-      stock_available: number; delivery_type: string; product_url: string; updated_at: string | null;
+      stock_available: number | null; stock_raw: unknown; integration_warning: string; delivery_type: string; product_url: string; updated_at: string | null;
       price_tiers: Array<{ min_quantity: number; unit_price: number }>;
     }>("/admin/suppliers/hstora/product-check", { method: "POST", body: JSON.stringify({ product_ref: productRef }) }),
   create: (data: {
@@ -711,6 +711,7 @@ const ERROR_CODE_I18N: Record<number, string> = {
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export function getApiErrorMessage(err: unknown, t: (key: any) => string): string {
   if (err instanceof ApiError) {
+    if (err.code === 10001 && ["username", "email", "password"].includes(String(err.params?.field))) return err.message
     const i18nKey = ERROR_CODE_I18N[err.code]
     if (i18nKey) {
       let msg = t(i18nKey)

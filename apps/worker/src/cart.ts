@@ -29,7 +29,7 @@ export async function addCart(ctx: Context) {
   if (otherCurrency) return fail(40009, "不同币种的商品请分开加入购物车");
   const current = await ctx.env.DB.prepare("SELECT * FROM carts WHERE owner_key=? AND product_id=? AND ((? IS NULL AND spec_id IS NULL) OR spec_id=?)").bind(owner(ctx), data.product_id, data.spec_id || null, data.spec_id || null).first<Row>();
   const ts = now();
-  if (current) await ctx.env.DB.prepare("UPDATE carts SET quantity=?,updated_at=? WHERE id=?").bind(quantity(Number(current.quantity) + quantity(data.quantity)), ts, current.id).run();
+  if (current) await ctx.env.DB.prepare("UPDATE carts SET quantity=MIN(5000,quantity+?),updated_at=? WHERE id=? AND owner_key=?").bind(quantity(data.quantity), ts, current.id, owner(ctx)).run();
   else await ctx.env.DB.prepare("INSERT INTO carts(id,owner_key,product_id,spec_id,quantity,created_at,updated_at) VALUES(?,?,?,?,?,?,?)").bind(id(), owner(ctx), data.product_id, data.spec_id || null, quantity(data.quantity), ts, ts).run();
   return json(null);
 }
@@ -74,7 +74,11 @@ export async function createCartOrder(ctx: Context) {
       if ((reserved.results || []).length < row.quantity) { await ctx.env.DB.prepare("UPDATE inventory SET status='AVAILABLE',order_id=NULL,reserved_at=NULL WHERE order_id=? AND status='RESERVED'").bind(oid).run(); return fail(30002, `${row.title} 库存不足`, 409); }
     }
   }
-  statements.push(ctx.env.DB.prepare("DELETE FROM carts WHERE owner_key=?").bind(owner(ctx)));
+  // Clean up only the rows included in this order. Keep later additions.
+  for (const row of pricedItems) {
+    statements.push(ctx.env.DB.prepare("DELETE FROM carts WHERE id=? AND owner_key=? AND quantity=?").bind(row.id,owner(ctx),row.quantity));
+    statements.push(ctx.env.DB.prepare("UPDATE carts SET quantity=quantity-?,updated_at=? WHERE id=? AND owner_key=? AND quantity>?").bind(row.quantity,ts,row.id,owner(ctx),row.quantity));
+  }
   try { await ctx.env.DB.batch(statements); } catch (error) { await ctx.env.DB.prepare("UPDATE inventory SET status='AVAILABLE',order_id=NULL,reserved_at=NULL WHERE order_id=? AND status='RESERVED'").bind(oid).run(); throw error; }
   const order = await ctx.env.DB.prepare("SELECT * FROM orders WHERE id=?").bind(oid).first<Row>();
   return json({ order: await orderDetail(ctx, order!), payment: payment(order!) }, 201);

@@ -130,7 +130,7 @@ export default {
   },
   async scheduled(_controller: unknown, env: Env): Promise<void> {
     const expired = await env.DB.prepare("SELECT id FROM orders WHERE status='PENDING' AND expires_at<=? LIMIT 100").bind(now()).all<{id:string}>();
-    for (const order of expired.results || []) await env.DB.batch([env.DB.prepare("UPDATE orders SET status='EXPIRED',updated_at=? WHERE id=? AND status='PENDING'").bind(now(), order.id), env.DB.prepare("UPDATE inventory SET status='AVAILABLE',order_id=NULL,reserved_at=NULL WHERE order_id=? AND status='RESERVED'").bind(order.id)]);
+    for (const order of expired.results || []) await env.DB.batch([env.DB.prepare("UPDATE orders SET status='EXPIRED',updated_at=? WHERE id=? AND status='PENDING'").bind(now(), order.id), env.DB.prepare("UPDATE inventory SET status='AVAILABLE',order_id=NULL,reserved_at=NULL WHERE order_id=? AND status='RESERVED' AND EXISTS(SELECT 1 FROM orders o WHERE o.id=inventory.order_id AND o.status='EXPIRED')").bind(order.id)]);
     await env.DB.prepare("UPDATE inventory SET status='AVAILABLE',order_id=NULL,reserved_at=NULL WHERE status='RESERVED' AND reserved_at<? AND NOT EXISTS(SELECT 1 FROM orders o WHERE o.id=inventory.order_id)").bind(now()-300).run();
     await env.DB.prepare("DELETE FROM request_limits WHERE updated_at<?").bind(now() - 172800).run();
     await env.DB.prepare("DELETE FROM sessions WHERE expires_at<? OR (revoked_at IS NOT NULL AND revoked_at<?)").bind(now(),now()-604800).run();

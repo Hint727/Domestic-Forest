@@ -253,6 +253,11 @@ export default function AdminProductsPage() {
   const visibleAttributeOptions = ATTRIBUTE_OPTIONS.filter(([key]) => templateKeys.includes(key) || formAttributes.some(attribute => attribute.key === key))
 
   const handleSave = async () => {
+    const manualSources = supplierSources.filter(source => source.is_enabled !== false && String(source.delivery_type).toLowerCase() === "manual")
+    if (formData.delivery_type === "API" && formData.is_enabled && manualSources.length) {
+      toast.error("人工交付商品需等待供应商处理。当前无限库存与异步交付尚未接通，请关闭上架开关保存为下架商品。")
+      return
+    }
     const errors: Record<string, boolean> = {}
     if (!formData.title.trim()) errors.title = true
     if (!formData.category_id) errors.category_id = true
@@ -436,7 +441,7 @@ export default function AdminProductsPage() {
       setHstoraProduct(product)
       setSupplierSources(current => {
         const existing = current.findIndex(source => source.external_product_id === product.id && source.supplier_code === "hstora")
-        const next: SupplierSource = { supplier_code: "hstora", external_product_id: product.id, display_name: product.name, priority: existing >= 0 ? Number(current[existing].priority) : (current.length + 1) * 10, is_enabled: true, equivalence_confirmed: existing === 0 || current.length === 0, cached_stock: product.stock_available, cached_price: product.price, currency: product.currency, delivery_type: product.delivery_type, last_checked_at: Math.floor(Date.now() / 1000), last_error: null }
+        const next: SupplierSource = { supplier_code: "hstora", external_product_id: product.id, display_name: product.name, priority: existing >= 0 ? Number(current[existing].priority) : (current.length + 1) * 10, is_enabled: true, equivalence_confirmed: existing === 0 || current.length === 0, cached_stock: product.stock_available ?? 0, cached_price: product.price, currency: product.currency, delivery_type: product.delivery_type, last_checked_at: Math.floor(Date.now() / 1000), last_error: product.integration_warning || null }
         if (existing >= 0) return current.map((source,index) => index === existing ? { ...source, ...next, equivalence_confirmed: source.equivalence_confirmed } : source)
         return [...current,next]
       })
@@ -875,8 +880,10 @@ export default function AdminProductsPage() {
                         <div className="mt-2 grid gap-1 text-muted-foreground sm:grid-cols-3">
                           <span>ID：{hstoraProduct.id}</span>
                           <span>供应价：{getCurrencySymbol(hstoraProduct.currency)}{hstoraProduct.price}</span>
-                          <span>实时库存：{hstoraProduct.stock_available}</span>
+                          <span>实时库存：{hstoraProduct.stock_available ?? "未知（API 未提供数量）"}</span>
                         </div>
+                        <p className="mt-2 text-xs text-muted-foreground">API 原始库存：{JSON.stringify(hstoraProduct.stock_raw)} · 交付方式：{hstoraProduct.delivery_type || "未知"}</p>
+                        {hstoraProduct.integration_warning && <p className="mt-2 text-sm text-destructive">{hstoraProduct.integration_warning}</p>}
                         <div className="mt-2 flex flex-wrap items-center gap-3">
                           <button type="button" onClick={handleSyncHstoraContent} className="font-medium text-primary hover:underline">重新同步标题与介绍</button>
                           <a className="text-primary hover:underline" href={hstoraProduct.product_url} target="_blank" rel="noopener noreferrer">打开 HStora 商品页面</a>
