@@ -47,7 +47,7 @@ export function ProductActions({ product }: { product: ProductDetail }) {
     <section className="rounded-2xl border border-border bg-card p-5 shadow-sm sm:p-6">
       <p className="mb-2 text-xs font-semibold uppercase tracking-[.14em] text-muted-foreground">{product.category_path || "FOREST DIGITAL PRODUCT"}</p>
       <h1 className="text-2xl font-black leading-tight tracking-tight sm:text-3xl">{product.title}</h1>
-      <div className="mt-4 flex flex-wrap gap-2"><span className="rounded-full bg-primary/10 px-2.5 py-1 text-xs font-semibold text-primary">{locale === "zh" ? "游客可购" : "Guest checkout"}</span><span className="rounded-full bg-blue-500/10 px-2.5 py-1 text-xs font-semibold text-blue-600">{product.delivery_type === "MANUAL" ? t("product.deliveryManual") : t("product.deliveryAuto")}</span><span className={cn("rounded-full px-2.5 py-1 text-xs font-semibold", soldOut ? "bg-destructive/10 text-destructive" : "bg-emerald-500/10 text-emerald-600")}>{soldOut ? t("product.outOfStock") : (locale === "zh" ? "有库存" : "In stock")}</span></div>
+      <div className="mt-4 flex flex-wrap gap-2"><span className="rounded-full bg-primary/10 px-2.5 py-1 text-xs font-semibold text-primary">{locale === "zh" ? "游客可购" : "Guest checkout"}</span><span className="rounded-full bg-blue-500/10 px-2.5 py-1 text-xs font-semibold text-blue-600">{product.supplier_delivery_type === "manual" ? t("product.deliveryManual") : t("product.deliveryAuto")}</span><span className={cn("rounded-full px-2.5 py-1 text-xs font-semibold", soldOut ? "bg-destructive/10 text-destructive" : "bg-emerald-500/10 text-emerald-600")}>{soldOut ? t("product.outOfStock") : (locale === "zh" ? "有库存" : "In stock")}</span></div>
       <div className="mt-5 flex items-baseline gap-1 text-primary"><span className="text-base font-bold">{getCurrencySymbol(product.currency)}</span><span className="text-3xl font-black">{formatAmount(unitPrice, product.currency)}</span>{activeRule && <span className="ml-2 text-sm text-muted-foreground line-through">{getCurrencySymbol(product.currency)}{formatAmount(baseUnitPrice, product.currency)}</span>}</div>
     </section>
 
@@ -66,6 +66,6 @@ export function ProductActions({ product }: { product: ProductDetail }) {
     </section>
 
     <div className="flex items-start gap-3 rounded-2xl border border-primary/20 bg-primary/5 px-4 py-3.5"><ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-primary" /><div><p className="text-sm font-semibold">{config?.after_sales_hours || 24} 小时售后保障</p><p className="mt-1 text-xs leading-5 text-muted-foreground">商品无法使用或与描述不符，请在交付后及时联系并提供订单号和问题截图。</p></div></div>
-    <div className="flex gap-4 px-1 text-xs text-muted-foreground"><span className="inline-flex items-center gap-1"><Package className="h-3.5 w-3.5" />库存 {stock}</span><span className="inline-flex items-center gap-1"><TrendingUp className="h-3.5 w-3.5" />已售 {(product.sales_count||0)+(product.initial_sales||0)}</span></div>
+    <div className="flex gap-4 px-1 text-xs text-muted-foreground"><span className="inline-flex items-center gap-1"><Package className="h-3.5 w-3.5" />库存 {product.supplier_delivery_type==="manual"?"可订购，付款后等待人工交付":stock}</span><span className="inline-flex items-center gap-1"><TrendingUp className="h-3.5 w-3.5" />已售 {(product.sales_count||0)+(product.initial_sales||0)}</span></div>
   </div>
 }

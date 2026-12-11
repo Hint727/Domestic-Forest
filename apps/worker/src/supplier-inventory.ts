@@ -22,7 +22,7 @@ export async function refreshSource(env: Env, source: Row) {
   try {
     if (String(source.supplier_code).toLowerCase() !== "hstora") throw new Error("该供应商暂不支持库存同步");
     const remote = await getHstoraProduct(env, String(source.external_product_id));
-    if (String(remote.delivery_type || "").toLowerCase() !== "auto") throw new Error("HStora 商品为非自动交付，当前自动采购不支持，请改用支持 API 自动交付的货源");
+
     const snapshot = {
       ...source,
       cached_stock: hstoraStock(remote),
@@ -41,7 +41,7 @@ export async function refreshSource(env: Env, source: Row) {
 
 export async function cachedSupplierStock(env: Env, product: Row) {
   const sources = await supplierSources(env, product);
-  const fresh = sources.filter(source => enabled(source) && !source.last_error && Number(source.last_checked_at || 0) >= now() - SUPPLIER_STOCK_MAX_AGE);
+  const fresh = sources.filter(source => (String(source.delivery_type).toLowerCase()!=="manual" || Number(product.manual_delivery_confirmed)===1) && enabled(source) && !source.last_error && Number(source.last_checked_at || 0) >= now() - SUPPLIER_STOCK_MAX_AGE);
   return Number(product.split_purchase_enabled) === 1 ? fresh.reduce((total, source) => total + Number(source.cached_stock || 0), 0) : fresh.reduce((maximum, source) => Math.max(maximum, Number(source.cached_stock || 0)), 0);
 }
 
@@ -54,7 +54,8 @@ export async function liveSupplierOptions(env: Env, product: Row, quantity: numb
     if (!enabled(source)) continue;
     const snapshot = await refreshSource(env, source);
     const remote = snapshot.remote;
-    if (!remote || String(remote.delivery_type || "").toLowerCase() !== "auto" || String(remote.currency || "USD").toUpperCase() !== "USD") continue;
+    if (String(remote?.delivery_type).toLowerCase()==="manual" && Number(product.manual_delivery_confirmed)!==1) continue;
+    if (!remote || !["auto","manual"].includes(String(remote.delivery_type || "").toLowerCase()) || String(remote.currency || "USD").toUpperCase() !== "USD") continue;
     const allocatable = Math.min(quantity,hstoraStock(remote)); let cost = Number(remote.price || 0);
     const tiers = (Array.isArray(remote.price_tiers) ? remote.price_tiers : []).slice().sort((a: Row,b: Row) => Number(a.min_quantity)-Number(b.min_quantity));
     for (const tier of tiers) if (allocatable >= Number(tier.min_quantity) && Number(tier.unit_price) > 0) cost = Number(tier.unit_price);

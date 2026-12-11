@@ -111,6 +111,10 @@ export interface SupplierSource {
 
 /** Product list item (returned by GET /products) */
 export interface ProductCard {
+  manual_delivery_confirmed?: boolean
+  supplier_delivery_type?: string
+  stock_quantity?: number | null
+  orderable?: boolean
   id: string
   title: string
   description?: string

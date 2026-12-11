@@ -54,8 +54,9 @@ export function ProductCard({ product }: ProductCardProps) {
         {product.category_path && <p className="truncate text-[11px] font-medium text-muted-foreground">{product.category_path}</p>}
         <h3 className="mt-1 truncate text-[15px] font-bold leading-5 tracking-[-0.01em] transition-colors group-hover/card:text-primary">{product.title}</h3>
         <div className="mt-2 flex min-h-5 flex-wrap gap-1.5">
-          {product.delivery_type !== "MANUAL" && <span className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-semibold text-primary"><Zap className="h-3 w-3" />{t("home.instantDelivery")}</span>}
-          {inStock && <span className="rounded-full bg-emerald-500/10 px-2 py-0.5 text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">{locale === "zh" ? `库存 ${product.stock_available}` : `${product.stock_available} in stock`}</span>}
+          {product.supplier_delivery_type !== "manual" && <span className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-semibold text-primary"><Zap className="h-3 w-3" />{t("home.instantDelivery")}</span>}
+          {product.supplier_delivery_type==="manual" && <span className="text-xs text-amber-600">人工交付 · 付款后等待</span>}
+          {inStock && product.supplier_delivery_type!=="manual" && <span className="rounded-full bg-emerald-500/10 px-2 py-0.5 text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">{locale === "zh" ? `库存 ${product.stock_available}` : `${product.stock_available} in stock`}</span>}
         </div>
         {preview && <p className="mt-2 line-clamp-3 min-h-12 text-xs leading-4 text-muted-foreground">{preview}</p>}
 

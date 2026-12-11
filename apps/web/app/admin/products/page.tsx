@@ -253,11 +253,10 @@ export default function AdminProductsPage() {
   const visibleAttributeOptions = ATTRIBUTE_OPTIONS.filter(([key]) => templateKeys.includes(key) || formAttributes.some(attribute => attribute.key === key))
 
   const handleSave = async () => {
-    const manualSources = supplierSources.filter(source => source.is_enabled !== false && String(source.delivery_type).toLowerCase() === "manual")
-    if (formData.delivery_type === "API" && formData.is_enabled && manualSources.length) {
-      toast.error("人工交付商品需等待供应商处理。当前无限库存与异步交付尚未接通，请关闭上架开关保存为下架商品。")
-      return
-    }
+    const manualConfirmed = supplierSources.some(source=>source.is_enabled!==false && String(source.delivery_type).toLowerCase()==="manual")
+    if (formData.delivery_type==="API" && formData.is_enabled && manualConfirmed &&
+      !window.confirm("此商品由供应商人工交付，顾客付款后需要等待，无法即时发货。确认上架？取消可关闭上架开关后保存。")) return
+
     const errors: Record<string, boolean> = {}
     if (!formData.title.trim()) errors.title = true
     if (!formData.category_id) errors.category_id = true
@@ -341,6 +340,7 @@ export default function AdminProductsPage() {
         is_enabled: formData.is_enabled,
         initial_sales: parseInt(formData.initial_sales) || 0,
         sort_order: parseInt(formData.sort_order) || undefined,
+        manual_delivery_confirmed: manualConfirmed,
         delivery_type: formData.delivery_type,
         supplier_code: formData.delivery_type === "API" ? formData.supplier_code : undefined,
         external_product_id: formData.delivery_type === "API" ? formData.external_product_id : undefined,

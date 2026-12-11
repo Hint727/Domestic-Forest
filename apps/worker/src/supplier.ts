@@ -138,7 +138,7 @@ export async function fulfillItem(env: Env, item: Row, product: Row) {
 }
 
 export async function retryFulfillment(env: Env) {
-  const rows = await env.DB.prepare("SELECT j.*,i.order_id,i.product_id,i.spec_id,i.quantity,i.unit_price,i.currency,p.delivery_type,p.supplier_code,p.external_product_id,p.split_purchase_enabled,p.currency product_currency FROM fulfillment_jobs j JOIN order_items i ON i.id=j.order_item_id JOIN products p ON p.id=i.product_id JOIN orders o ON o.id=i.order_id WHERE ((j.status='FAILED' AND j.next_attempt_at<=?) OR (j.status='PROCESSING' AND j.updated_at<=?)) AND j.attempts<5 AND o.status='PAID' LIMIT 10").bind(now(),now()-300).all<Row>();
+  const rows = await env.DB.prepare("SELECT j.*,i.order_id,i.product_id,i.spec_id,i.quantity,i.unit_price,i.currency,p.delivery_type,p.manual_delivery_confirmed,p.supplier_code,p.external_product_id,p.split_purchase_enabled,p.currency product_currency FROM fulfillment_jobs j JOIN order_items i ON i.id=j.order_item_id JOIN products p ON p.id=i.product_id JOIN orders o ON o.id=i.order_id WHERE ((j.status='FAILED' AND j.next_attempt_at<=?) OR (j.status='PROCESSING' AND j.updated_at<=?)) AND j.attempts<5 AND o.status='PAID' LIMIT 10").bind(now(),now()-300).all<Row>();
   for (const row of rows.results || []) {
     try { await fulfillItem(env, row, { ...row, id: row.product_id, currency: row.product_currency }); }
     catch (error) { console.error("supplier retry failed", row.id, error); }

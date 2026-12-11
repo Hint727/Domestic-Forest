@@ -71,6 +71,8 @@ export function productIdFromRef(value: unknown) {
 
 export function hstoraStock(product:Row):number {
   const raw = product.stock_available;
+  // Compatibility capacity matches the existing per-order limit, not stock quantity.
+  if (String(product.delivery_type).toLowerCase()==="manual") return 5000;
   // Missing/null stock is unknown. Never silently label it as out of stock.
   if (raw === null || raw === undefined || raw === "") throw new Error("HStora API 未返回明确库存，需要核对无限库存字段与人工交付支持");
   const stock = Number(raw);
@@ -91,9 +93,10 @@ export async function checkHstoraProduct(ctx: Context) {
     return json({
       id: String(product.id), name: String(product.name || ""),
       short_description: String(product.short_description || ""), description: String(product.description || ""),
-      price: Number(product.price), currency: String(product.currency || "USD"), stock_available: (()=>{try{return hstoraStock(product)}catch{return null}})(),
+      price: Number(product.price), currency: String(product.currency || "USD"), stock_available: String(product.delivery_type).toLowerCase()==="manual" ? null : (()=>{try{return hstoraStock(product)}catch{return null}})(),
       stock_raw: product.stock_available ?? null,
-      integration_warning: String(product.delivery_type || "").toLowerCase() !== "auto" ? "此商品为人工或非自动交付，当前自动采购流程不支持；网页无限库存不能作为自动发货库存" : (()=>{try{hstoraStock(product);return ""}catch(error){return error instanceof Error?error.message:"库存未知"}})(),
+      integration_warning: String(product.delivery_type).toLowerCase()==="manual" ? "人工交付：可接受订购，付款后等待供应商交付；无数量库存保证" : "",
+
       delivery_type: String(product.delivery_type || ""), price_tiers: Array.isArray(product.price_tiers) ? product.price_tiers : [],
       product_url: String(product.product_url || `${ORIGIN}/en/product/${productId}`), updated_at: product.updated_at || null,
     });
@@ -126,7 +129,7 @@ export async function purchaseHstora(env: Env, item: Row, product: Row, idempote
   } catch (error) {
     if (!(error instanceof HstoraError) || error.status !== 404) throw error;
   const current = checkedProduct || await getHstoraProduct(env, productId);
-  if (String(current.delivery_type || "").toLowerCase() !== "auto") throw new Error("HStora 商品不是自动发货商品");
+  if (!["auto","manual"].includes(String(current.delivery_type || "").toLowerCase())) throw new Error("HStora 商品不是自动发货商品");
   if (hstoraStock(current) < quantity) throw new Error("HStora 商品库存不足");
   if (String(current.currency || "USD").toUpperCase() !== "USD") throw new Error("HStora 商品币种不是 USD，已停止采购");
   const cost = supplierPrice(current, quantity), saleCurrency = String(item.currency || product.currency || "CNY").toUpperCase();
