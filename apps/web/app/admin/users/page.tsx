@@ -3,7 +3,7 @@
 import { useState, useEffect } from "react"
 import { Search, UserCheck, UserX, ChevronLeft, ChevronRight, Users } from "lucide-react"
 import { cn } from "@/lib/utils"
-import { useLocale } from "@/lib/context"
+import { useLocale, useAuth } from "@/lib/context"
 import { toast } from "sonner"
 import { adminUserApi, withMockFallback } from "@/services/api"
 import { mockAdminUserList } from "@/lib/mock-data"
@@ -14,6 +14,23 @@ const ITEMS_PER_PAGE = 20
 
 export default function AdminUsersPage() {
   const { t } = useLocale()
+  const { user:currentUser } = useAuth()
+  const [showAdminForm,setShowAdminForm] = useState(false)
+  const [adminForm,setAdminForm] = useState({username:"",email:"",password:""})
+  const [creating,setCreating] = useState(false)
+  const createAdmin = async(event:React.FormEvent) => {
+    event.preventDefault()
+    if(creating)return
+    setCreating(true)
+    try {
+      await adminUserApi.createAdministrator(adminForm)
+      setAdminForm({username:"",email:"",password:""})
+      setShowAdminForm(false)
+      toast.success("管理员已创建")
+      await fetchUsers()
+    } catch(error) { toast.error(error instanceof Error?error.message:"创建失败") }
+    finally { setCreating(false) }
+  }
   const [users, setUsers] = useState<AdminUserItem[]>([])
   const [total, setTotal] = useState(0)
   const [loading, setLoading] = useState(true)
@@ -79,6 +96,18 @@ export default function AdminUsersPage() {
   return (
     <div className="flex flex-col gap-6">
       <AdminPageHeader icon={Users} eyebrow="CUSTOMER DIRECTORY" title={t("admin.users")} description={t("admin.usersDesc")} />
+
+      {Boolean(currentUser?.is_super_admin) && <div>
+        <button type="button" onClick={()=>setShowAdminForm(!showAdminForm)} className="rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground">添加管理员</button>
+        {showAdminForm && <form onSubmit={createAdmin} className="mt-4 grid max-w-xl gap-4 rounded-2xl border border-border bg-card p-5">
+          <h2 className="font-semibold">添加管理员</h2>
+          <p className="text-sm text-muted-foreground">新管理员可使用现有后台业务功能。创建管理员权限仅属于超级管理员。</p>
+          <label className="grid gap-2 text-sm">用户名<input required minLength={3} maxLength={32} pattern="[A-Za-z0-9_]{3,32}" autoComplete="off" value={adminForm.username} onChange={e=>setAdminForm({...adminForm,username:e.target.value})} className="h-11 rounded-lg border border-input bg-background px-3"/></label>
+          <label className="grid gap-2 text-sm">邮箱<input required type="email" maxLength={254} value={adminForm.email} onChange={e=>setAdminForm({...adminForm,email:e.target.value})} className="h-11 rounded-lg border border-input bg-background px-3"/></label>
+          <label className="grid gap-2 text-sm">初始密码<input required type="password" minLength={8} maxLength={128} autoComplete="new-password" value={adminForm.password} onChange={e=>setAdminForm({...adminForm,password:e.target.value})} className="h-11 rounded-lg border border-input bg-background px-3"/></label>
+          <button disabled={creating} className="h-11 rounded-lg bg-primary text-primary-foreground disabled:opacity-50">{creating?"创建中…":"创建管理员"}</button>
+        </form>}
+      </div>}
 
       {/* Filters */}
       <div className="admin-toolbar">

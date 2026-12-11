@@ -14,7 +14,7 @@ export default function AdminSecurityPage() {
   const begin=async()=>{setBusy(true);try{setSetup(await adminSecurityApi.setupMfa())}catch(e){toast.error(e instanceof Error?e.message:"无法创建两步验证")}finally{setBusy(false)}}
   const enable=async()=>{setBusy(true);try{const result=await adminSecurityApi.enableMfa(code);setRecoveryCodes(result.recovery_codes);setSetup(null);setCode("");await load();toast.success("两步验证已启用")}catch(e){toast.error(e instanceof Error?e.message:"验证码无效")}finally{setBusy(false)}}
   const disable=async()=>{setBusy(true);try{await adminSecurityApi.disableMfa(code);setCode("");await load();toast.success("两步验证已关闭")}catch(e){toast.error(e instanceof Error?e.message:"验证码无效")}finally{setBusy(false)}}
-  const revoke=async()=>{setBusy(true);try{await adminSecurityApi.revokeOtherSessions();await load();toast.success("其他设备已退出")}finally{setBusy(false)}}
+  const revoke=async()=>{setBusy(true);try{await adminSecurityApi.revokeOtherSessions();await load();toast.success("其他会话已退出")}catch(error){toast.error(error instanceof Error?error.message:"退出其他会话失败")}finally{setBusy(false)}}
   return (
     <div className="flex max-w-6xl flex-col gap-6">
       <div>
@@ -68,13 +68,13 @@ export default function AdminSecurityPage() {
 
         <section className="overflow-hidden rounded-2xl border border-border/70 bg-card shadow-sm">
           <div className="border-b border-border/60 p-5 sm:p-6">
-            <div className="flex items-center gap-3"><span className="flex h-11 w-11 items-center justify-center rounded-xl bg-blue-500/10 text-blue-600 dark:text-blue-400"><Laptop className="h-5 w-5" /></span><div><h2 className="font-semibold">登录设备</h2><p className="text-sm text-muted-foreground">当前共有 {sessions.length} 个活跃会话</p></div></div>
+            <div className="flex items-center gap-3"><span className="flex h-11 w-11 items-center justify-center rounded-xl bg-blue-500/10 text-blue-600 dark:text-blue-400"><Laptop className="h-5 w-5" /></span><div><h2 className="font-semibold">登录会话</h2><p className="text-sm text-muted-foreground">当前共有 {sessions.length} 个活跃会话</p></div></div>
           </div>
-          <div className="divide-y divide-border/60 px-5 sm:px-6">
-            {sessions.map(session => <div key={session.id} className="flex items-start gap-3 py-4"><span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-muted text-muted-foreground"><Monitor className="h-4 w-4" /></span><div className="min-w-0 flex-1"><div className="flex items-center gap-2"><p className="text-sm font-medium">{session.current ? "当前设备" : "其他设备"}</p>{session.current && <span className="rounded-full bg-emerald-500/10 px-2 py-0.5 text-[10px] font-semibold text-emerald-600">本机</span>}</div><p className="mt-1 text-xs text-muted-foreground">{session.ip_address}</p><p className="mt-1 truncate text-xs text-muted-foreground">{session.user_agent || "未知浏览器"}</p><p className="mt-1 text-xs text-muted-foreground">登录于 {new Date(session.created_at).toLocaleString()}</p></div></div>)}
+          <div className="max-h-[480px] overflow-y-auto overscroll-contain divide-y divide-border/60 px-5 sm:px-6">
+            {[...sessions].sort((a,b)=>Number(b.current)-Number(a.current)).map(session => <div key={session.id} className="flex items-start gap-3 py-4"><span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-muted text-muted-foreground"><Monitor className="h-4 w-4" /></span><div className="min-w-0 flex-1"><div className="flex items-center gap-2"><p className="text-sm font-medium">{session.current ? "当前会话" : "其他会话"}</p>{session.current && <span className="rounded-full bg-emerald-500/10 px-2 py-0.5 text-[10px] font-semibold text-emerald-600">本机</span>}</div><p className="mt-1 text-xs text-muted-foreground">{session.ip_address}</p><p className="mt-1 truncate text-xs text-muted-foreground">{session.user_agent || "未知浏览器"}</p><p className="mt-1 text-xs text-muted-foreground">登录于 {new Date(session.created_at).toLocaleString()}</p></div></div>)}
             {sessions.length === 0 && <div className="py-12 text-center text-sm text-muted-foreground">暂无活跃会话</div>}
           </div>
-          <div className="border-t border-border/60 p-5 sm:p-6"><button disabled={busy || sessions.length <= 1} onClick={revoke} className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-border text-sm font-medium transition hover:bg-accent disabled:opacity-50"><LogOut className="h-4 w-4" />退出其他设备</button></div>
+          <div className="border-t border-border/60 p-5 sm:p-6"><button disabled={busy || sessions.length <= 1} onClick={revoke} className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-border text-sm font-medium transition hover:bg-accent disabled:opacity-50"><LogOut className="h-4 w-4" />退出其他会话</button></div>
         </section>
       </div>
     </div>

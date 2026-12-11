@@ -33,6 +33,6 @@ export interface Env {
   IMGURL_API_URL?: string;
 }
 
-export interface AuthUser { id: string; username: string; role: string; session_id?: string }
+export interface AuthUser { is_super_admin?: number; id: string; username: string; role: string; session_id?: string }
 export interface Context { env: Env; request: Request; url: URL; params: Record<string, string>; user: AuthUser | null; sessionToken: string | null }
 export type Handler = (ctx: Context) => Promise<Response>;

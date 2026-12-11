@@ -50,6 +50,7 @@ export interface AuthResult {
 }
 
 export interface UserProfile {
+  is_super_admin?: number | boolean
   id: string
   username: string
   email: string

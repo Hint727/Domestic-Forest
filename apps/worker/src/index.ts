@@ -7,7 +7,7 @@ import { createOrder, deliver, exportKeys, orderStatus, queryOrders, refreshStat
 import { submitTxid } from "./payment";
 import { batchInvalidate, createCategory, createProduct, createSpec, createUploadToken, deleteCategory, deleteProduct, deleteSpec, getRules, importBatches, importCards, invalidateCard, listCards, listSpecs, serveUpload, setRules, stockSummary, updateCategory, updateProduct, updateSpec, uploadImage } from "./admin-catalog";
 import { listSessions, logout, mfaDisable, mfaEnable, mfaSetup, mfaStatus, revokeOtherSessions } from "./admin-security";
-import { adminOrder, adminOrders, approveTx, cardsByOrder, createPayment, dashboard, deletePayment, flagged, logs, maintenance, markPaid, rejectTx, riskConfig, salesTrend, siteConfigs, toggleUser, txReviews, updateConfigs, updatePayment, updateRisk, users } from "./admin-system";
+import { createAdministrator, adminOrder, adminOrders, approveTx, cardsByOrder, createPayment, dashboard, deletePayment, flagged, logs, maintenance, markPaid, rejectTx, riskConfig, salesTrend, siteConfigs, toggleUser, txReviews, updateConfigs, updatePayment, updateRisk, users } from "./admin-system";
 import { addCart, createCartOrder, getCart, points, removeCart, repay, updateCart } from "./cart";
 import { retryFulfillment } from "./supplier";
 import { refreshAllSupplierStocks } from "./supplier-inventory";
@@ -15,6 +15,7 @@ import { checkHstoraProduct } from "./hstora";
 import { requestGuard } from "./guard";
 
 const router = new Router();
+router.on("POST","/api/admin/administrators",createAdministrator);
 router.on("GET", "/api/health", async () => json({ status: "ok", runtime: "cloudflare-workers" }));
 router.on("GET", "/api/auth/captcha", captcha);
 router.on("POST", "/api/auth/register", register);
@@ -104,7 +105,7 @@ function validSecrets(env: Env) {
 async function bootstrap(env: Env) {
   if (bootstrapped || !env.ADMIN_USERNAME || !env.ADMIN_EMAIL || !env.ADMIN_PASSWORD) return;
   const existing = await env.DB.prepare("SELECT id FROM users WHERE role='ADMIN' LIMIT 1").first();
-  if (!existing) { const hp = await hashPassword(env.ADMIN_PASSWORD, env.JWT_SECRET); const ts = now(); await env.DB.prepare("INSERT INTO users(id,username,email,password_hash,password_salt,password_iterations,role,created_at,updated_at) VALUES(?,?,?,?,?,?,'ADMIN',?,?)").bind(id(), env.ADMIN_USERNAME, env.ADMIN_EMAIL.toLowerCase(), hp.hash, hp.salt, PASSWORD_STORAGE_ITERATIONS, ts, ts).run(); }
+  if (!existing) { const hp = await hashPassword(env.ADMIN_PASSWORD, env.JWT_SECRET); const ts = now(); await env.DB.prepare("INSERT INTO users(id,username,email,password_hash,password_salt,password_iterations,role,is_super_admin,created_at,updated_at) VALUES(?,?,?,?,?,?,'ADMIN',1,?,?)").bind(id(), env.ADMIN_USERNAME, env.ADMIN_EMAIL.toLowerCase(), hp.hash, hp.salt, PASSWORD_STORAGE_ITERATIONS, ts, ts).run(); }
   bootstrapped = true;
 }
 

@@ -1,3 +1,4 @@
+import { hashPassword, PASSWORD_STORAGE_ITERATIONS } from "./auth";
 import type { Context } from "./types";
 import { body, clientIp, decrypt, fail, id, iso, json, now, page, paginated } from "./utils";
 type Row=Record<string,any>; const allowed=(c:Context)=>c.user?.role==="ADMIN";
@@ -16,7 +17,9 @@ export async function markPaid(c:Context){if(!allowed(c))return fail(10003,"无�
 export async function cardsByOrder(c:Context){if(!allowed(c))return fail(10003,"无权访问",403);const rows=await c.env.DB.prepare("SELECT i.*,p.title product_title,s.name spec_name FROM inventory i JOIN products p ON p.id=i.product_id LEFT JOIN product_specs s ON s.id=i.spec_id WHERE i.order_id=?").bind(c.params.id).all<Row>(),out=[];for(const r of rows.results||[])out.push({card_key_id:r.id,content:await decrypt(c.env.INVENTORY_SECRET,r.encrypted_content,r.content_iv),product_title:r.product_title,spec_name:r.spec_name,status:r.status==="RESERVED"?"LOCKED":r.status});await audit(c,"VIEW","CARD_KEY",c.params.id,{count:out.length,source:"ORDER"});return json(out);}
 
 export async function users(c:Context){if(!allowed(c))return fail(10003,"无权访问",403);const p=page(c.url),k=c.url.searchParams.get("keyword"),where=k?"WHERE username LIKE ? OR email LIKE ?":"",params=k?[`%${k}%`,`%${k}%`]:[],count=await c.env.DB.prepare(`SELECT COUNT(*) n FROM users ${where}`).bind(...params).first<Row>(),rows=await c.env.DB.prepare(`SELECT id,username,email,role,points,is_deleted,created_at FROM users ${where} ORDER BY created_at DESC LIMIT ? OFFSET ?`).bind(...params,p.pageSize,p.offset).all<Row>();return json(paginated((rows.results||[]).map(u=>({...u,created_at:iso(u.created_at)})),Number(count?.n||0),p.page,p.pageSize));}
-export async function toggleUser(c:Context){if(!allowed(c))return fail(10003,"无权访问",403);if(c.params.id===c.user!.id)return fail(10001,"不能停用当前管理员");const d=await body<Row>(c.request);await c.env.DB.prepare("UPDATE users SET is_deleted=?,updated_at=? WHERE id=?").bind(Number(d.is_deleted)?1:0,now(),c.params.id).run();await audit(c,"TOGGLE","USER",c.params.id,d);return json(null);}
+export async function toggleUser(c:Context){if(!allowed(c))return fail(10003,"无权访问",403);if(c.params.id===c.user!.id)return fail(10001,"不能停用当前管理员");const target=await c.env.DB.prepare("SELECT role,is_super_admin FROM users WHERE id=?").bind(c.params.id).first<Row>();
+if(target?.is_super_admin || (target?.role==="ADMIN" && !c.user?.is_super_admin))return fail(10003,"仅超级管理员可管理其他管理员，超级管理员不可停用",403);
+const d=await body<Row>(c.request);await c.env.DB.prepare("UPDATE users SET is_deleted=?,updated_at=? WHERE id=?").bind(Number(d.is_deleted)?1:0,now(),c.params.id).run();await audit(c,"TOGGLE","USER",c.params.id,d);return json(null);}
 
 export async function listPayments(c:Context){if(!allowed(c))return fail(10003,"无权访问",403);const rows=await c.env.DB.prepare("SELECT * FROM payment_channels WHERE is_deleted=0 ORDER BY sort_order").all<Row>();return json((rows.results||[]).map(r=>({id:r.id,channel_code:r.channel_code,channel_name:r.channel_name,provider_type:r.provider_type,config_data:maskConfig(JSON.parse(r.config_data||"{}")),is_enabled:Boolean(r.is_enabled),sort_order:r.sort_order,created_at:iso(r.created_at)})));}
 export async function createPayment(c:Context){if(!allowed(c))return fail(10003,"无权访问",403);const d=await body<Row>(c.request),pid=id(),ts=now();await c.env.DB.prepare("INSERT INTO payment_channels(id,channel_code,channel_name,provider_type,config_data,is_enabled,sort_order,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?)").bind(pid,d.channel_code,d.channel_name,d.provider_type||"usdt",JSON.stringify(d.config_data||{}),d.is_enabled===false?0:1,Number(d.sort_order||0),ts,ts).run();await audit(c,"CREATE","PAYMENT",pid,safeDetail(d));return json(null,201);}
@@ -45,3 +48,25 @@ export async function flagged(c:Context){if(!allowed(c))return fail(10003,"无�
 export async function txReviews(c:Context){if(!allowed(c))return fail(10003,"无权访问",403);const p=page(c.url),status=c.url.searchParams.get("status"),where=status?"WHERE u.status=?":"",params=status?[status]:[],rows=await c.env.DB.prepare(`SELECT u.*,o.crypto_amount FROM unmatched_transactions u LEFT JOIN orders o ON o.id=u.order_id ${where} ORDER BY u.created_at DESC LIMIT ? OFFSET ?`).bind(...params,p.pageSize,p.offset).all<Row>(),count=await c.env.DB.prepare(`SELECT COUNT(*) n FROM unmatched_transactions u ${where}`).bind(...params).first<Row>();return json(paginated((rows.results||[]).map(r=>({id:r.id,order_id:r.order_id,txid:r.txid,chain:r.chain,on_chain_from:null,on_chain_to:null,on_chain_amount:null,expected_amount:Number(r.crypto_amount||0),amount_diff:null,source:"USER_SUBMIT",status:r.status==="PENDING"?"AUTO_REJECTED":r.status,verify_reason:r.reason,reviewer_id:null,reviewed_at:iso(r.reviewed_at),submitted_at:iso(r.created_at),created_at:iso(r.created_at)})),Number(count?.n||0),p.page,p.pageSize));}
 export async function approveTx(c:Context){if(!allowed(c))return fail(10003,"无权访问",403);const r=await c.env.DB.prepare("SELECT * FROM unmatched_transactions WHERE id=?").bind(c.params.id).first<Row>();if(!r)return fail(10004,"记录不存在",404);const ts=now();await c.env.DB.batch([c.env.DB.prepare("UPDATE unmatched_transactions SET status='APPROVED',reviewed_at=? WHERE id=?").bind(ts,r.id),c.env.DB.prepare("UPDATE orders SET status='PAID',txid=?,paid_at=?,updated_at=? WHERE id=? AND status='PENDING'").bind(r.txid,ts,ts,r.order_id)]);await audit(c,"APPROVE_TXID","ORDER",r.order_id);return json(null);}
 export async function rejectTx(c:Context){if(!allowed(c))return fail(10003,"无权访问",403);const d=await body<Row>(c.request),reason=String(d.reason||"管理员拒绝");await c.env.DB.prepare("UPDATE unmatched_transactions SET status='REJECTED',review_reason=?,reviewed_at=? WHERE id=?").bind(reason,now(),c.params.id).run();await audit(c,"REJECT_TXID","TXID",c.params.id,{reason});return json(null);}
+
+export async function createAdministrator(c:Context) {
+  if(c.user?.role!=="ADMIN" || !c.user.is_super_admin)return fail(10003,"仅超级管理员可创建管理员",403);
+  const data=await body<Row>(c.request);
+  const username=String(data.username||"").trim(),email=String(data.email||"").trim().toLowerCase(),password=String(data.password||"");
+  if(!/^[A-Za-z0-9_]{3,32}$/.test(username))return fail(10001,"用户名需为 3–32 位英文字母、数字或下划线");
+  if(email.length>254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))return fail(10001,"请输入有效邮箱");
+  if(password.length<8 || password.length>128)return fail(10001,"密码长度需为 8–128 位");
+  const exists=await c.env.DB.prepare("SELECT id FROM users WHERE username=? OR email=?").bind(username,email).first();
+  if(exists)return fail(10001,"用户名或邮箱已存在");
+  const uid=id(),ts=now(),hashed=await hashPassword(password,c.env.JWT_SECRET);
+  try {
+    await c.env.DB.batch([
+      c.env.DB.prepare("INSERT INTO users(id,username,email,password_hash,password_salt,password_iterations,role,is_super_admin,created_at,updated_at) VALUES(?,?,?,?,?,?,'ADMIN',0,?,?)").bind(uid,username,email,hashed.hash,hashed.salt,PASSWORD_STORAGE_ITERATIONS,ts,ts),
+      c.env.DB.prepare("INSERT INTO operation_logs(id,user_id,username,action,target_type,target_id,detail,created_at) VALUES(?,?,?,'CREATE','ADMIN',?,?,?)").bind(id(),c.user.id,c.user.username,uid,JSON.stringify({username,email}),ts)
+    ]);
+  } catch(error) {
+    if(await c.env.DB.prepare("SELECT id FROM users WHERE username=? OR email=?").bind(username,email).first())return fail(10001,"用户名或邮箱已存在");
+    throw error;
+  }
+  return json({id:uid},201);
+}

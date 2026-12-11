@@ -28,7 +28,7 @@ export async function parseToken(env: Env, token: string | null): Promise<AuthUs
   try {
     const parsed = JSON.parse(new TextDecoder().decode(base64ToBytes(payload))) as AuthUser & { exp: number };
     if (parsed.exp <= now()) return null;
-    const active = await env.DB.prepare("SELECT u.id,u.username,u.role FROM users u JOIN sessions s ON s.user_id=u.id WHERE u.id=? AND u.is_deleted=0 AND s.id=? AND s.revoked_at IS NULL AND s.expires_at>?").bind(parsed.id,parsed.session_id,now()).first<AuthUser>();
+    const active = await env.DB.prepare("SELECT u.id,u.username,u.role,u.is_super_admin FROM users u JOIN sessions s ON s.user_id=u.id WHERE u.id=? AND u.is_deleted=0 AND s.id=? AND s.revoked_at IS NULL AND s.expires_at>?").bind(parsed.id,parsed.session_id,now()).first<AuthUser>();
     return active ? { ...active, session_id: parsed.session_id } : null;
   } catch { return null; }
 }

@@ -95,14 +95,6 @@ export default function LoginPage() {
               />
             </div>
 
-            {mfaRequired && (
-              <div>
-                <label htmlFor="mfaCode" className="mb-1.5 block text-sm font-medium text-foreground">两步验证码</label>
-                <input id="mfaCode" value={mfaCode} onChange={(e) => setMfaCode(e.target.value)} autoComplete="one-time-code" inputMode="numeric" className="h-12 w-full rounded-xl border border-input bg-background px-4 font-mono text-sm tracking-widest text-foreground focus:border-primary/50 focus:outline-none focus:ring-2 focus:ring-primary/15" required />
-                <p className="mt-1 text-xs text-muted-foreground">可输入 6 位动态验证码或一次性恢复码</p>
-              </div>
-            )}
-
             {/* Password */}
             <div>
               <label
@@ -135,6 +127,14 @@ export default function LoginPage() {
                 </button>
               </div>
             </div>
+
+            {mfaRequired && (
+              <div>
+                <label htmlFor="mfaCode" className="mb-1.5 block text-sm font-medium text-foreground">两步验证码</label>
+                <input id="mfaCode" value={mfaCode} onChange={(e) => setMfaCode(e.target.value)} autoComplete="one-time-code" inputMode="numeric" className="h-12 w-full rounded-xl border border-input bg-background px-4 font-mono text-sm tracking-widest text-foreground focus:border-primary/50 focus:outline-none focus:ring-2 focus:ring-primary/15" required />
+                <p className="mt-1 text-xs text-muted-foreground">可输入 6 位动态验证码或一次性恢复码</p>
+              </div>
+            )}
 
             {/* Remember Me */}
             <div className="flex items-center">

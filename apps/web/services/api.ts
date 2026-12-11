@@ -568,6 +568,7 @@ export const adminOrderApi = {
 // ============================================================
 
 export const adminUserApi = {
+  createAdministrator: (data:{username:string;email:string;password:string}) => request<{id:string}>("/admin/administrators",{method:"POST",body:JSON.stringify(data)}),
   getList: (params: { page?: number; page_size?: number; keyword?: string }) => {
     const qs = buildQuery(params)
     return request<PaginatedData<AdminUserItem>>(`/admin/users?${qs}`)

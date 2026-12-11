@@ -38,7 +38,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   return (
     <div className="admin-shell min-h-screen">
       <AdminSidebar collapsed={sidebarCollapsed} onCollapsedChange={setSidebarCollapsed} />
-      <main className={cn("min-h-screen transition-[margin] duration-200", sidebarCollapsed ? "md:ml-[76px]" : "md:ml-[248px]")}>
+      <main className={cn("min-h-screen min-w-0 transition-[margin] duration-200", sidebarCollapsed ? "md:ml-[76px]" : "md:ml-[248px]")}>
         <header className="admin-topbar sticky top-0 z-30 border-b border-border/70 bg-background/80 backdrop-blur-xl">
           <div className="mx-auto flex h-16 max-w-[1560px] items-center justify-between gap-4 pl-16 pr-4 sm:px-6 md:px-7 lg:px-9">
             <div className="min-w-0"><p className="text-[11px] font-bold uppercase tracking-[0.16em] text-primary">{locale === "zh" ? "管理控制台" : "Admin console"}</p><p className="truncate text-sm font-semibold text-foreground">{pageName}</p></div>
@@ -48,7 +48,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
             </div>
           </div>
         </header>
-        <div className="admin-content mx-auto w-full max-w-[1560px] p-4 sm:p-6 md:p-7 lg:p-9">{children}</div>
+        <div className="admin-content mx-auto min-w-0 w-full max-w-[1560px] p-4 sm:p-6 md:p-7 lg:p-9">{children}</div>
       </main>
     </div>
   )

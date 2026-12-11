@@ -298,15 +298,16 @@ export function StoreHeader({ siteName }: StoreHeaderProps) {
                 <span className="max-w-28 truncate">{user?.username}</span>
               </button>
               {userMenuOpen && (
-                  <div className="absolute right-0 z-50 mt-1 w-48 rounded-md border border-border bg-popover p-1 shadow-lg">
-                    <Link href="/profile" onClick={() => setUserMenuOpen(false)} className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-sm text-popover-foreground hover:bg-accent">
+                  <div className="absolute right-0 z-50 mt-3 w-60 max-w-[calc(100vw-2rem)] rounded-2xl border border-border/70 bg-popover p-2 shadow-xl shadow-black/10">
+                    <div className="mb-2 flex items-center gap-3 border-b border-border/60 px-3 pb-3 pt-2"><span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-primary/10 font-bold text-primary">{user?.username?.slice(0,1).toUpperCase()}</span><span className="truncate text-sm font-semibold">{user?.username}</span></div>
+                    <Link href="/profile" onClick={() => setUserMenuOpen(false)} className="flex w-full items-center min-h-11 gap-3 rounded-xl px-3 py-2.5 text-sm text-popover-foreground transition-colors hover:bg-primary/10 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
                       <User className="h-4 w-4" />{t("nav.profile")}
                     </Link>
-                    <Link href="/my/orders" onClick={() => setUserMenuOpen(false)} className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-sm text-popover-foreground hover:bg-accent">
+                    <Link href="/my/orders" onClick={() => setUserMenuOpen(false)} className="flex w-full items-center min-h-11 gap-3 rounded-xl px-3 py-2.5 text-sm text-popover-foreground transition-colors hover:bg-primary/10 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
                       <Search className="h-4 w-4" />{t("nav.myOrders")}
                     </Link>
                     {user?.role === "ADMIN" && (
-                      <Link href="/admin/dashboard" onClick={() => setUserMenuOpen(false)} className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-sm text-popover-foreground hover:bg-accent">
+                      <Link href="/admin/dashboard" onClick={() => setUserMenuOpen(false)} className="flex w-full items-center min-h-11 gap-3 rounded-xl px-3 py-2.5 text-sm text-popover-foreground transition-colors hover:bg-primary/10 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
                         <Settings className="h-4 w-4" />{t("nav.admin")}
                       </Link>
                     )}

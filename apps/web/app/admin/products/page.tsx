@@ -575,6 +575,8 @@ export default function AdminProductsPage() {
         </div></div>
       </section>
 
+      <p className="text-xs text-muted-foreground xl:hidden">列表可左右滑动查看价格、库存和操作。长分类名称悬停可查看完整路径。</p>
+
       {/* Table */}
       {loading ? (
         <div className="flex items-center justify-center py-24">
@@ -583,8 +585,9 @@ export default function AdminProductsPage() {
       ) : (
         <div className="overflow-hidden rounded-2xl border border-border/70 bg-card shadow-sm">
           <div className="flex items-center justify-between gap-4 border-b border-border/60 px-5 py-4"><div><h2 className="font-semibold">商品列表</h2><p className="mt-0.5 text-xs text-muted-foreground">共 {total} 件商品，当前显示 {products.length} 件</p></div><span className="rounded-full bg-primary/10 px-2.5 py-1 text-xs font-semibold text-primary">第 {page} 页</span></div>
-          <div className="overflow-x-auto">
-            <table className="min-w-[980px] w-full text-sm">
+          <div className="overflow-x-auto overscroll-x-contain" role="region" aria-label="商品管理列表，可横向滚动" tabIndex={0}>
+            <table className="w-full min-w-[1100px] table-fixed text-sm">
+              <colgroup><col className="w-[34%]"/><col className="w-[18%]"/><col className="w-[9%]"/><col className="w-[8%]"/><col className="w-[6%]"/><col className="w-[9%]"/><col className="w-[176px]"/></colgroup>
               <thead>
                 <tr className="border-b border-border bg-muted/30">
                   <th className="px-4 py-3 text-left font-medium text-muted-foreground">{t("admin.product")}</th>
@@ -609,7 +612,7 @@ export default function AdminProductsPage() {
                           )}
                         </Link>
                         <div className="flex min-w-0 flex-col">
-                          <Link href={`/product/${product.id}`} className="max-w-xl truncate font-semibold text-foreground hover:text-primary hover:underline transition-colors" title={product.title}>
+                          <Link href={`/product/${product.id}`} className="block max-w-full truncate font-semibold text-foreground hover:text-primary hover:underline transition-colors" title={product.title}>
                             {product.title}
                           </Link>
                           {product.stock_available <= (product.low_stock_threshold ?? 10) && product.stock_available > 0 && (
@@ -623,24 +626,24 @@ export default function AdminProductsPage() {
                       </div>
                     </td>
                     <td className="px-4 py-4">
-                      <span className="rounded-full bg-muted px-2.5 py-0.5 text-xs font-medium text-muted-foreground">
+                      <span className="inline-block max-w-full truncate rounded-full bg-muted px-2.5 py-0.5 text-xs font-medium text-muted-foreground" title={getCategoryName(product.category_id)}>
                         {getCategoryName(product.category_id)}
                       </span>
                     </td>
-                    <td className="px-4 py-4 font-semibold text-foreground">{getCurrencySymbol(product.currency)}{product.base_price}</td>
+                    <td className="whitespace-nowrap px-4 py-4 font-semibold tabular-nums text-foreground">{getCurrencySymbol(product.currency)}{product.base_price}</td>
                     <td className="px-4 py-4">
                       <span className={cn("font-medium", product.stock_available === 0 ? "text-red-500" : product.stock_available <= (product.low_stock_threshold ?? 10) ? "text-amber-500" : "text-foreground")}>
-                        {product.stock_available}
+                        {product.supplier_delivery_type==="manual" ? (product.orderable?"可订购":"待确认") : product.stock_available}
                       </span>
                     </td>
                     <td className="px-4 py-4 text-foreground">{product.sales_count ?? 0}</td>
                     <td className="px-4 py-4">
-                      <span className={cn("rounded-full px-2.5 py-0.5 text-xs font-medium", product.is_enabled !== false ? "bg-emerald-500/10 text-emerald-600" : "bg-muted text-muted-foreground")}>
+                      <span className={cn("inline-flex whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-medium", product.is_enabled !== false ? "bg-emerald-500/10 text-emerald-600" : "bg-muted text-muted-foreground")}>
                         {product.is_enabled !== false ? t("admin.active") : t("admin.inactive")}
                       </span>
                     </td>
                     <td className="px-4 py-4">
-                      <div className="flex items-center justify-end gap-1.5">
+                      <div className="flex flex-nowrap items-center justify-end gap-1.5 [&>button]:shrink-0">
                         <button type="button" className="grid h-9 w-9 place-items-center rounded-xl border border-border/70 text-muted-foreground transition-colors hover:border-primary/30 hover:bg-primary/10 hover:text-primary" title="编辑" aria-label={`编辑 ${product.title}`} onClick={() => handleEdit(product)}>
                           <Edit className="h-4 w-4" />
                         </button>

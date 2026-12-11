@@ -7,7 +7,7 @@ type Row = Record<string, any>;
 const bool = (v: unknown) => Number(v) === 1;
 
 async function profile(ctx: Context, userId: string) {
-  const u = await ctx.env.DB.prepare("SELECT id,username,email,role,points,created_at FROM users WHERE id=? AND is_deleted=0").bind(userId).first<Row>();
+  const u = await ctx.env.DB.prepare("SELECT id,username,email,role,is_super_admin,points,created_at FROM users WHERE id=? AND is_deleted=0").bind(userId).first<Row>();
   return u ? { ...u, created_at: iso(u.created_at) } : null;
 }
 
@@ -75,12 +75,13 @@ export async function changePassword(ctx: Context) {
   if (!ctx.user) return fail(10002, "请先登录", 401); const data = await body<Row>(ctx.request);
   const u = await ctx.env.DB.prepare("SELECT password_hash,password_salt,password_iterations FROM users WHERE id=?").bind(ctx.user.id).first<Row>();
   if (!u || !(await verifyPassword(String(data.old_password || ""), u.password_salt, u.password_hash, Number(u.password_iterations || 100_000), ctx.env.JWT_SECRET))) return fail(20005, "原密码错误");
-  const next = String(data.new_password || ""); if (next.length < 8) return fail(10001, "新密码至少8位"); const hp = await hashPassword(next, ctx.env.JWT_SECRET);
+  const next = String(data.new_password || ""); if (next.length < 8 || next.length > 128) return fail(10001, "新密码长度需为 8–128 位",400,{field:"password"}); const hp = await hashPassword(next, ctx.env.JWT_SECRET);
   const ts=now();
-  await ctx.env.DB.batch([
-    ctx.env.DB.prepare("UPDATE users SET password_hash=?,password_salt=?,password_iterations=?,updated_at=? WHERE id=?").bind(hp.hash, hp.salt, PASSWORD_STORAGE_ITERATIONS, ts, ctx.user.id),
-    ctx.env.DB.prepare("UPDATE sessions SET revoked_at=? WHERE user_id=? AND id<>? AND revoked_at IS NULL").bind(ts,ctx.user.id,ctx.user.session_id||""),
+  const changed = await ctx.env.DB.batch([
+    ctx.env.DB.prepare("UPDATE users SET password_hash=?,password_salt=?,password_iterations=?,updated_at=? WHERE id=? AND password_hash=?").bind(hp.hash, hp.salt, PASSWORD_STORAGE_ITERATIONS, ts, ctx.user.id,u.password_hash),
+    ctx.env.DB.prepare("UPDATE sessions SET revoked_at=? WHERE user_id=? AND id<>? AND revoked_at IS NULL AND EXISTS(SELECT 1 FROM users WHERE id=? AND password_hash=?)").bind(ts,ctx.user.id,ctx.user.session_id||"",ctx.user.id,hp.hash),
   ]);
+  if (!changed[0]?.meta?.changes) return fail(20005,"密码已在其他请求中修改，请重新输入当前密码",409);
   return json(null);
 }
 
