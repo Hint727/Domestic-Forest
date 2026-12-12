@@ -58,16 +58,16 @@ assert.notEqual(amounts[0],amounts[1]);pass('parallel checkouts reserve distinct
 assert(!strongGuestCredential('Twitter123'));assert(!strongGuestCredential('abcdefghijklmnop'));assert(strongGuestCredential('PrivateOrder987654'));pass('new guest credentials enforce length and character diversity');
 const userPassword=await hashPassword('test-secret-password',env.JWT_SECRET);
 db.prepare("INSERT INTO users(id,username,email,password_hash,password_salt,is_super_admin,role,created_at,updated_at) VALUES('owner','owner','owner@example.test',?,?,1,'ADMIN',?,?)").run(userPassword.hash,userPassword.salt,ts,ts);
-const admin=ctx('/api/admin/payment-channels','POST');admin.user={id:'owner',username:'owner',role:'ADMIN',is_super_admin:1,session_id:'session'};
+const admin=ctx('/api/admin/site-config','POST');admin.user={id:'owner',username:'owner',role:'ADMIN',is_super_admin:1,session_id:'session'};
 assert.equal((await adminActionGuard(admin)).status,403);
-const reauth=ctx('/api/admin/security/reauth','POST',{action:'POST:/api/admin/payment-channels',fingerprint:await sha256('POST\n/api/admin/payment-channels\n{}'),password:'test-secret-password'});reauth.user=admin.user;
+const reauth=ctx('/api/admin/security/reauth','POST',{action:'POST:/api/admin/site-config',fingerprint:await sha256('POST\n/api/admin/site-config\n{}'),password:'test-secret-password'});reauth.user=admin.user;
 const response=await reauthenticateAdmin(reauth);assert.equal(response.status,200);const token=(await response.json()).data.token;
 admin.request.headers.set('X-Admin-Action-Token',token);
-const other={...admin,url:new URL('https://example.test/api/admin/site-config')};assert.equal((await adminActionGuard(other)).status,403);
+const other={...admin,url:new URL('https://example.test/api/admin/risk-config')};assert.equal((await adminActionGuard(other)).status,403);
 const tampered={...admin,request:new Request(admin.url,{method:'POST',headers:admin.request.headers,body:'{"wallet":"changed"}'})};assert.equal((await adminActionGuard(tampered)).status,403);
 assert.equal(await adminActionGuard(admin),null);assert.equal((await adminActionGuard(admin)).status,403);pass('reauthentication token is single-use and action/session bound');
 pass('changing the request body invalidates the confirmation token');
-assert(ownerOnly('/api/admin/orders/order1/mark-paid','POST'));assert(ownerOnly('/api/admin/payment-channels','GET'));
+assert(ownerOnly('/api/admin/orders/order1/mark-paid','POST'));assert(ownerOnly('/api/admin/site-config','GET'));
 const ordinary={...admin,user:{...admin.user,is_super_admin:0}};assert.equal((await adminActionGuard(ordinary)).status,403);pass('ordinary administrators cannot override finance permissions');
 for(let i=0;i<10;i++){const c=ctx('/api/orders/deliver','POST',{email:'victim@example.test',query_name:`guess-${i}`});c.request.headers.set('CF-Connecting-IP',`192.0.2.${i+2}`);await requestGuard(c);}
 db.prepare('UPDATE request_limits SET request_count=30 WHERE rate_key=?').run(await sha256('guest-query-email:victim@example.test'));
@@ -89,17 +89,17 @@ assert.equal(db.prepare("SELECT count(*) n FROM payment_events WHERE order_id='r
 const {deliver}=await import('../src/orders.ts');
 const foreign=ctx('/api/orders/deliver','POST',{order_ids:[late.id]});foreign.user={id:'owner',username:'owner',role:'ADMIN',is_super_admin:0};
 assert.deepEqual((await (await deliver(foreign)).json()).data,[]);pass('customer delivery route cannot bypass admin secret-access permissions');
-const failAuth=ctx('/api/admin/security/reauth','POST',{action:'POST:/api/admin/payment-channels',fingerprint:await sha256('POST\n/api/admin/payment-channels\n{}'),password:'wrong-password'});failAuth.user=admin.user;
+const failAuth=ctx('/api/admin/security/reauth','POST',{action:'POST:/api/admin/site-config',fingerprint:await sha256('POST\n/api/admin/site-config\n{}'),password:'wrong-password'});failAuth.user=admin.user;
 assert.equal((await reauthenticateAdmin(failAuth)).status,403);pass('incorrect password cannot mint an action token');
 db.prepare("UPDATE users SET totp_enabled=1 WHERE id='owner'").run();
-const mfaAuth=ctx('/api/admin/security/reauth','POST',{action:'POST:/api/admin/payment-channels',fingerprint:await sha256('POST\n/api/admin/payment-channels\n{}'),password:'test-secret-password'});mfaAuth.user=admin.user;
+const mfaAuth=ctx('/api/admin/security/reauth','POST',{action:'POST:/api/admin/site-config',fingerprint:await sha256('POST\n/api/admin/site-config\n{}'),password:'test-secret-password'});mfaAuth.user=admin.user;
 assert.equal((await reauthenticateAdmin(mfaAuth)).status,403);pass('enabled MFA cannot be bypassed with password-only reauthentication');
 const {paymentChannels}=await import('../src/public.ts');
 const {updatePayment}=await import('../src/admin-system.ts');
 db.prepare("UPDATE payment_channels SET config_data=? WHERE id='pay-trc20'").run(JSON.stringify({key:'test-gateway-secret',wallet_address:'wallet',cny_per_usdt:'7.2'}));
 const channels=(await (await paymentChannels(admin,true)).json()).data;
 const masked=channels.find(c=>c.id==='pay-trc20').config_data.key;assert.notEqual(masked,'test-gateway-secret');
-const edit=ctx('/api/admin/payment-channels/pay-trc20','PUT',{config_data:{key:masked},channel_name:'Updated'});edit.user=admin.user;edit.params.id='pay-trc20';
+const edit=ctx('/api/admin/site-config/pay-trc20','PUT',{config_data:{key:masked},channel_name:'Updated'});edit.user=admin.user;edit.params.id='pay-trc20';
 assert.equal((await updatePayment(edit)).status,200);
 assert.equal(JSON.parse(db.prepare("SELECT config_data FROM payment_channels WHERE id='pay-trc20'").get().config_data).key,'test-gateway-secret');pass('gateway secrets are masked on reads and preserved on masked edits');
 // Exercise the shipped browser client and Next proxy, not only the API guard.
@@ -145,14 +145,14 @@ try {
  stripApprovalHeader=true;
  await browserApi.adminPaymentApi.update('pay-trc20',{channel_name:'Proxy verified edit'});
  assert.equal(db.prepare("SELECT channel_name FROM payment_channels WHERE id='pay-trc20'").get().channel_name,'Proxy verified edit');
- assert.equal(confirmations,1);assert.equal(proxyRequests,3);
- assert.equal(approvalCookie.httpOnly,true);assert.equal(approvalCookie.sameSite,'strict');assert.equal(approvalCookie.secure,true);assert.equal(cookieJar.has('forest_admin_action'),false);
- pass('real browser and Web proxy save a payment edit after one password confirmation even if a custom header is lost');
+ assert.equal(confirmations,0);assert.equal(proxyRequests,1);
+ assert.equal(approvalCookie,null);assert.equal(cookieJar.has('forest_admin_action'),false);
+ pass('payment edits keep the original signed-in owner workflow without a second password prompt');
  db.prepare("UPDATE payment_channels SET is_deleted=1 WHERE channel_code='usdt_bep20'").run();
  await browserApi.adminPaymentApi.create({channel_code:'usdt_bep20',channel_name:'Proxy verified add',provider_type:'usdt',config_data:{wallet_address:'0x'+'1'.repeat(40),cny_per_usdt:'7.2'},is_enabled:true});
- assert.equal(db.prepare("SELECT is_deleted FROM payment_channels WHERE channel_code='usdt_bep20'").get().is_deleted,0);assert.equal(confirmations,2);
+ assert.equal(db.prepare("SELECT is_deleted FROM payment_channels WHERE channel_code='usdt_bep20'").get().is_deleted,0);assert.equal(confirmations,0);
  pass('real browser and Web proxy restore a deleted chain payment channel with MFA disabled');
- const replay={...admin,request:new Request(admin.url,{method:'POST',headers:{'X-Admin-Action-Token':approvalCookie.value},body:'{}'})};
- assert.equal((await adminActionGuard(replay)).status,403);pass('proxy approval cookie cannot replay an already completed change');
+ const unauthorized={...admin,url:new URL('https://example.test/api/admin/payment-channels'),request:new Request('https://example.test/api/admin/payment-channels',{method:'POST',body:'{}'}),user:{...admin.user,is_super_admin:0}};
+ assert.equal((await adminActionGuard(unauthorized)).status,403);pass('payment changes still reject non-owner administrators');
 }finally{globalThis.fetch=previousFetch;delete globalThis.window;delete globalThis.localStorage;}
 db.close();console.log(`${count} security regression checks passed`);

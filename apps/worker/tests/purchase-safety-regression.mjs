@@ -6,14 +6,19 @@ import {readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
 registerHooks({resolve(specifier,context,next){try{return next(specifier,context)}catch(e){if(specifier.startsWith('.')&&!/\.[a-z]+$/.test(specifier))return next(`${specifier}.ts`,context);throw e}}});
 const safety=await import('../src/purchase-safety.ts');
-const {purchaseHstora,HstoraPendingError}=await import('../src/hstora.ts');
+const {purchaseHstora,HstoraPendingError,getHstoraProduct}=await import('../src/hstora.ts');
 const {hmac}=await import('../src/utils.ts');
 const root=new URL('../../../',import.meta.url),ts=Math.floor(Date.now()/1000);
 const migrations=['0001_product_currency.sql','0002_order_item_currency.sql','0003_request_limits.sql','0004_inventory_dedup.sql','0006_inventory_reservation_time.sql','0007_product_supplier_sources.sql','0008_split_supplier_purchases.sql','0012_order_query_name.sql','0013_secure_order_query.sql','0017_manual_delivery_confirmation.sql','0018_super_admin.sql','0019_checkout_security.sql','0020_purchase_safety.sql'];
-let charges=0,chainValid=true,networkFailure=false,supplierProcessing=false,actualCost=1,existingLookup=false,tronResult='SUCCESS',tronMismatch=false;
+let charges=0,chainValid=true,networkFailure=false,supplierProcessing=false,actualCost=1,existingLookup=false,tronResult='SUCCESS',tronMismatch=false,supplierRedirect=false;
 const wallet='0x'+'1'.repeat(40),tx='0x'+'a'.repeat(64);
 globalThis.fetch=async(input,init={})=>{
   const url=String(input);
+  if(url.startsWith('https://hstora.com/')) {
+    if(init.redirect==='error')throw new TypeError('Invalid redirect value. Use follow or manual.');
+    assert.equal(init.redirect,'manual','supplier credentials must not follow redirects');
+    if(supplierRedirect)return new Response(null,{status:302,headers:{location:'https://untrusted.invalid/'}});
+  }
   if(url.startsWith('https://api.trongrid.io/v1/transactions/'))return Response.json({data:[{event_name:'Transfer',contract_address:'TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t',result:{to:'0x'+'0'.repeat(40),value:'10000000'},block_timestamp:(ts-10)*1000,block_number:1000}]});
   if(url==='https://api.trongrid.io/walletsolidity/gettransactioninfobyid')return Response.json({id:(tronMismatch?'b':'a').repeat(64),receipt:{result:tronResult}});
   if(url.includes('bsc-dataseed')||url.includes('bsc-rpc')){
@@ -48,7 +53,7 @@ function fixture(){
  return {db,env,order,item,product,configure,seal};
 }
 let passes=0;const pass=name=>{passes++;console.log(`PASS ${name}`)};
-async function scenario(name,fn){charges=0;chainValid=true;networkFailure=false;supplierProcessing=false;actualCost=1;existingLookup=false;tronResult='SUCCESS';tronMismatch=false;const f=fixture();try{await fn(f);pass(name)}finally{f.db.close()}}
+async function scenario(name,fn){charges=0;chainValid=true;networkFailure=false;supplierProcessing=false;actualCost=1;existingLookup=false;tronResult='SUCCESS';tronMismatch=false;supplierRedirect=false;const f=fixture();try{await fn(f);pass(name)}finally{f.db.close()}}
 await scenario('PAID status alone cannot spend supplier funds',async f=>{await f.configure();await assert.rejects(()=>purchaseHstora(f.env,f.item,f.product,'idem'),/原始订单签名/);assert.equal(charges,0)});
 await scenario('disabled master switch blocks the actual POST',async f=>{await f.configure({enabled:false});await f.seal();await assert.rejects(()=>purchaseHstora(f.env,f.item,f.product,'idem'),/暂停/);assert.equal(charges,0)});
 await scenario('forged signature cannot authorize a purchase',async f=>{await f.configure();await f.seal();f.db.prepare("UPDATE purchase_order_snapshots SET signature='forged'").run();await assert.rejects(()=>purchaseHstora(f.env,f.item,f.product,'idem'));assert.equal(charges,0)});
@@ -84,6 +89,17 @@ async function tronOrder(f){f.order.payment_method='usdt_trc20';f.order.wallet_a
 await scenario('successful solidified TRON evidence can authorize procurement',async f=>{await tronOrder(f);await purchaseHstora(f.env,f.item,f.product,'idem');assert.equal(charges,1)});
 await scenario('failed solidified TRON receipt cannot be overridden by an event',async f=>{await tronOrder(f);tronResult='REVERT';await assert.rejects(()=>purchaseHstora(f.env,f.item,f.product,'idem'));assert.equal(charges,0)});
 await scenario('TRON receipt must belong to the supplied transaction',async f=>{await tronOrder(f);tronMismatch=true;await assert.rejects(()=>purchaseHstora(f.env,f.item,f.product,'idem'));assert.equal(charges,0)});
+const {refreshSource,cachedSupplierStock}=await import('../src/supplier-inventory.ts');
+await scenario('Workers-compatible supplier refresh restores failed stock cache and clears the error',async f=>{
+ f.db.prepare("INSERT INTO product_supplier_sources(id,product_id,supplier_code,external_product_id,is_enabled,equivalence_confirmed,cached_stock,last_error,created_at,updated_at) VALUES('source','p','hstora','9097',1,1,0,'Invalid redirect value',?,?)").run(ts,ts);
+ const source=f.db.prepare("SELECT * FROM product_supplier_sources WHERE id='source'").get();
+ await refreshSource(f.env,source);
+ const updated=f.db.prepare("SELECT * FROM product_supplier_sources WHERE id='source'").get();
+ assert.equal(updated.cached_stock,100);assert.equal(updated.last_error,null);assert.equal(await cachedSupplierStock(f.env,f.product),100);assert.equal(charges,0);
+});
+await scenario('supplier redirects are rejected without forwarding credentials or purchasing',async f=>{
+ supplierRedirect=true;await assert.rejects(()=>getHstoraProduct(f.env,'9097'),/跳转/);assert.equal(charges,0);
+});
 // Deployment setup must restore normal first-run use without overriding an owner's choices.
 const {preparePolicy}=await import('../../../deploy/cloudflare/prepare-procurement.mjs');
 const initial={config_json:'{}',signature:null,tripped_at:null},setupKey='deployment-only-test-key-'.repeat(4);

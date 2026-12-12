@@ -15,6 +15,9 @@ export function ownerOnly(path: string, method: string) {
 
 export function sensitiveAction(path: string, method: string) {
   if (path === "/api/admin/security/reauth") return false;
+  // Restore the established payment-channel workflow. Owner authentication and
+  // same-origin checks still apply; do not require a second per-save credential.
+  if (/^\/api\/admin\/payment-channels(?:\/|$)/.test(path)) return false;
   return ownerOnly(path,method) && !["GET","HEAD"].includes(method)
     || /^\/api\/admin\/card-keys\/(list|by-order)(\/|$)/.test(path)
     || /^\/api\/admin\/card-keys\/.*invalidate$/.test(path)

@@ -48,7 +48,10 @@ async function request(env: Env, method: "GET" | "POST", path: string, query = "
   };
   if (rawBody) headers["Content-Type"] = "application/json";
   if (idempotencyKey) headers["Idempotency-Key"] = idempotencyKey;
-  const response = await fetch(`${ORIGIN}${path}${query ? `?${query}` : ""}`, { method, headers, body: rawBody || undefined, redirect:'error',signal:AbortSignal.timeout(30000) });
+  const response = await fetch(`${ORIGIN}${path}${query ? `?${query}` : ""}`, { method, headers, body: rawBody || undefined, redirect:'manual',signal:AbortSignal.timeout(30000) });
+  // Workers with the current compatibility date reject redirect: "error".
+  // Do not follow a redirect with supplier credentials or a purchase body.
+  if (response.status >= 300 && response.status < 400) throw new HstoraError("HStora 接口发生跳转，已停止请求，请核对供应商接口地址", 502);
   const result = await response.json().catch(() => null) as Row | null;
   if (!response.ok || !result?.success) {
     const ray = response.headers.get("CF-Ray");
