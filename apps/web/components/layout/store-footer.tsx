@@ -1,6 +1,7 @@
 "use client"
 
 import Link from "next/link"
+import { RmbRateAttribution } from "@/components/store/rmb-reference"
 import { Copy, Mail, Package, Send } from "lucide-react"
 import { toast } from "sonner"
 import { useSiteConfig } from "@/lib/context"
@@ -62,7 +63,7 @@ export function StoreFooter() {
       </div>
       <div className="border-t border-border/60">
         <div className="mx-auto flex max-w-[1364px] flex-col gap-2 px-5 py-4 text-xs text-muted-foreground sm:flex-row sm:items-center sm:justify-between lg:px-8">
-          <p>{config?.footer_text}</p>
+          <div><p>{config?.footer_text}</p><RmbRateAttribution /></div>
           <p>数字商品请在购买前确认适用条件与售后规则</p>
         </div>
       </div>

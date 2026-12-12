@@ -83,7 +83,7 @@ export default function AdminProductsPage() {
     detail_md: "",
     category_id: "",
     base_price: "",
-    currency: "CNY",
+    currency: "USDT",
     cover_url: "",
     low_stock_threshold: "10",
     wholesale_enabled: false,
@@ -420,7 +420,7 @@ export default function AdminProductsPage() {
   const handleCloseModal = () => {
     setShowModal(false)
     setEditingProduct(null)
-    setFormData({ title: "", description: "", detail_md: "", category_id: "", base_price: "", currency: "CNY", cover_url: "", low_stock_threshold: "10", wholesale_enabled: false, is_enabled: true, initial_sales: "", sort_order: "", delivery_type: "LOCAL", split_purchase_enabled: false, supplier_code: "hstora", external_product_id: "" })
+    setFormData({ title: "", description: "", detail_md: "", category_id: "", base_price: "", currency: "USDT", cover_url: "", low_stock_threshold: "10", wholesale_enabled: false, is_enabled: true, initial_sales: "", sort_order: "", delivery_type: "LOCAL", split_purchase_enabled: false, supplier_code: "hstora", external_product_id: "" })
     setFormSpecs([])
     setFormWholesaleRules([])
     setFormAttributes([])
@@ -723,10 +723,13 @@ export default function AdminProductsPage() {
                     value={formData.currency}
                     onChange={(e) => setFormData({ ...formData, currency: e.target.value })}
                   >
-                    {currencies.map(c => (
-                      <option key={c.code} value={c.code}>{c.code} - {c.name}</option>
+                    {[
+                      { code: "USDT", symbol: "$" },
+                      { code: "CNY", symbol: "￥" },
+                      ...currencies.filter(c => !["USDT", "CNY"].includes(c.code)),
+                    ].map(c => (
+                      <option key={c.code} value={c.code}>{c.code} - {c.symbol}</option>
                     ))}
-                    {currencies.length === 0 && <option value="CNY">CNY - 人民币</option>}
                   </select>
                 </div>
               </div>

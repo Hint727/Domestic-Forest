@@ -1,4 +1,5 @@
 "use client"
+import { RmbReference } from "@/components/store/rmb-reference"
 
 import { useEffect, useMemo, useState } from "react"
 import { createPortal } from "react-dom"
@@ -88,7 +89,8 @@ export function QuickBuyModal({ product, open, onClose }: QuickBuyModalProps) {
               <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-semibold text-primary">{product.delivery_type === "MANUAL" ? t("product.deliveryManual") : t("product.deliveryAuto")}</span>
               <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-semibold", soldOut ? "bg-destructive/10 text-destructive" : "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400")}>{soldOut ? t("product.outOfStock") : (locale === "zh" ? "有库存" : "In stock")}</span>
             </div>
-            <div className="mt-2 flex items-baseline gap-1 text-primary"><span className="text-sm font-bold">{getCurrencySymbol(product.currency)}</span><span className="text-2xl font-black">{formatAmount(unitPrice, product.currency)}</span></div>
+            <div className="mt-2 flex items-baseline gap-1 text-primary"><span className="text-xl font-extrabold">{getCurrencySymbol(product.currency)}</span><span className="text-[30px] font-extrabold leading-9 tracking-tight tabular-nums">{formatAmount(unitPrice, product.currency)}</span></div>
+            <RmbReference amount={unitPrice} currency={product.currency} className="mt-1 text-[13px] leading-5" />
           </div>
         </div>
 

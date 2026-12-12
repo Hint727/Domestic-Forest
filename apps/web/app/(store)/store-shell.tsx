@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation"
 import { Wrench, Mail, X, Info, Megaphone } from "lucide-react"
 import ReactMarkdown from "react-markdown"
 import { StoreHeader } from "@/components/layout/store-header"
+import { RmbRateProvider } from "@/components/store/rmb-reference"
 import { StoreFooter } from "@/components/layout/store-footer"
 import { VisitTracker } from "@/components/store/visit-tracker"
 import { SupportWidget } from "@/components/store/support-widget"
@@ -166,7 +167,7 @@ export function StoreShell({ siteName, children }: StoreShellProps) {
   }
 
   return (
-    <div className="storefront-shell flex min-h-screen flex-col">
+    <RmbRateProvider><div className="storefront-shell flex min-h-screen flex-col">
       <VisitTracker />
       {isMaintenance && isAdmin && <MaintenanceAdminBanner />}
       <AnnouncementBar />
@@ -175,6 +176,6 @@ export function StoreShell({ siteName, children }: StoreShellProps) {
       <StoreFooter />
       {pathname === "/" && <PopupAnnouncement />}
       <SupportWidget />
-    </div>
+    </div></RmbRateProvider>
   )
 }

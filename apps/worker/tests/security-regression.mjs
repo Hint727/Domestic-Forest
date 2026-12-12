@@ -158,4 +158,26 @@ try {
  const blockedDelete={...admin,url:new URL('https://example.test/api/admin/products/local'),request:new Request('https://example.test/api/admin/products/local',{method:'DELETE'}),user:{...admin.user,is_super_admin:0}};
  assert.equal((await adminActionGuard(blockedDelete)).status,403);pass('ordinary administrators still cannot delete products');
 }finally{globalThis.fetch=previousFetch;delete globalThis.window;delete globalThis.localStorage;}
+// Reference currency is display-only and failure must never reach checkout.
+const rateHelpers=compile('apps/web/lib/reference-rate.ts');
+const rateTime=Date.now(),ratePayload={result:'success',base_code:'USD',rates:{CNY:7},time_last_update_unix:Math.floor(rateTime/1000),time_next_update_unix:Math.floor(rateTime/1000)+86400};
+const quote=rateHelpers.readReferenceRate(ratePayload,rateTime);
+assert.equal(rateHelpers.referenceRmb(12.5,'USDT',quote,rateTime),'87.50');
+assert.equal(rateHelpers.referenceRmb(12.5,'CNY',quote,rateTime),null);
+assert.equal(rateHelpers.referenceRmb(12.5,'USDT',null,rateTime),null);
+assert.equal(rateHelpers.referenceRmb(12.5,'USDT',quote,quote.expiresAt),null);
+pass('RMB estimates apply only to USD or USDT and disappear without a fresh quote');
+for(const broken of [null,{...ratePayload,result:'error'},{...ratePayload,rates:{CNY:0}},{...ratePayload,rates:{CNY:NaN}},{...ratePayload,rates:{CNY:'7'}},{...ratePayload,base_code:'EUR'},{...ratePayload,time_last_update_unix:Math.floor(rateTime/1000)-200000},{...ratePayload,time_next_update_unix:Math.floor(rateTime/1000)-1}])assert.equal(rateHelpers.readReferenceRate(broken,rateTime),null);
+pass('invalid, failed and stale reference currency payloads are rejected');
+const rateRoute=compile('apps/web/app/api/reference-rate/route.ts',{'next/server':{NextResponse:ProxyResponse},'@/lib/reference-rate':rateHelpers});
+const savedFetch=globalThis.fetch;
+try{
+ globalThis.fetch=async(url,options)=>{assert.equal(url,'https://open.er-api.com/v6/latest/USD');assert.equal(options.redirect,'manual');return Response.json(ratePayload);};
+ const result=await rateRoute.GET(),data=await result.json();assert.equal(data.available,true);assert.equal(data.rate,7);assert.match(result.headers.get('cache-control'),/s-maxage=/);
+ pass('reference currency endpoint caches validated daily data for storefront display');
+ for(const reply of [()=>{throw new Error('timeout')},()=>new Response(null,{status:302}),()=>Response.json({result:'error'}),()=>new Response('broken JSON')]){
+  globalThis.fetch=async()=>reply();const response=await rateRoute.GET();assert.equal(response.status,200);assert.deepEqual(await response.json(),{available:false});assert.equal(response.headers.get('cache-control'),'no-store');
+ }
+ pass('rate timeout, redirect and invalid response hide optional estimates without failing the page');
+}finally{globalThis.fetch=savedFetch;}
 db.close();console.log(`${count} security regression checks passed`);
