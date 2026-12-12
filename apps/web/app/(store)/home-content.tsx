@@ -202,19 +202,19 @@ export function HomeContent() {
     </details>
   </div>
 
-  return <div className="mx-auto flex w-full max-w-[1500px] flex-col gap-7">
-    <section className="storefront-hero relative isolate flex min-h-[320px] overflow-hidden rounded-[1.75rem] border border-white/10 bg-cover bg-center px-6 py-10 text-white shadow-2xl shadow-slate-950/10 sm:min-h-[390px] sm:px-10 sm:py-12 lg:min-h-[420px] lg:px-14" style={config?.hero_background_url?{backgroundImage:`url(${JSON.stringify(config.hero_background_url)})`}:undefined}>
+  return <div className="mx-auto flex w-full max-w-[1300px] flex-col gap-7">
+    <section className="storefront-hero relative isolate flex min-h-[320px] overflow-hidden rounded-[1.75rem] border border-white/10 bg-cover bg-center px-6 py-10 text-white shadow-2xl shadow-slate-950/10 sm:min-h-[340px] sm:px-10 sm:py-10 lg:min-h-[364px] lg:px-12" style={config?.hero_background_url?{backgroundImage:`url(${JSON.stringify(config.hero_background_url)})`}:undefined}>
       <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(90deg,rgba(3,7,18,.94),rgba(8,20,42,.78)_55%,rgba(8,20,42,.38))]"/>
       <div className="pointer-events-none absolute -right-20 -top-28 h-80 w-80 rounded-full bg-primary/30 blur-3xl"/>
       <div className="relative flex w-full max-w-2xl flex-1 flex-col justify-between">
         <div>
-          <h1 className="text-3xl font-black tracking-[-0.035em] text-white sm:text-5xl lg:text-[3.4rem]">{config?.site_slogan || ""}</h1>
-          <p className="mt-4 max-w-xl text-sm leading-6 text-white/70 sm:text-base">{config?.site_description || ""}</p>
+          <h1 className="text-[1.875rem] font-bold leading-[1.15] tracking-[-0.03em] text-white sm:text-[2.5rem] lg:text-[3rem]">{config?.site_slogan || ""}</h1>
+          <p className="mt-3 max-w-lg text-sm leading-6 text-white/70 sm:text-[15px]">{config?.site_description || ""}</p>
         </div>
-        <div className="mt-8 flex flex-wrap gap-3">
-          <a onClick={()=>resetFilters()} href="#product-catalog" className="inline-flex h-11 items-center rounded-xl bg-white px-5 text-sm font-bold text-slate-950 shadow-lg transition-transform hover:-translate-y-0.5">{locale==="zh"?"浏览全部商品":"Browse all products"}<ChevronRight className="ml-1.5 h-4 w-4"/></a>
-          <a href="/order/query" className="inline-flex h-11 items-center rounded-xl border border-white/20 bg-white/10 px-5 text-sm font-bold text-white backdrop-blur transition-colors hover:bg-white/20">{locale==="zh"?"查询订单":"Track order"}</a>
-          {homepageTelegram&&<a href={homepageTelegram} target="_blank" rel="noopener noreferrer" className="inline-flex h-11 items-center gap-1.5 rounded-xl border border-white/20 bg-white/10 px-5 text-sm font-bold text-white backdrop-blur transition-colors hover:bg-white/20"><img src="/images/telegram.png" alt="" className="h-4 w-4"/><span>{directTelegram?t("order.contactTelegram"):t("home.joinTelegram")}</span></a>}
+        <div className="mt-7 flex flex-wrap gap-2.5">
+          <a onClick={()=>resetFilters()} href="#product-catalog" className="inline-flex min-h-11 items-center justify-center lg:min-h-[38px] lg:h-[38px] rounded-[10px] bg-white px-4 py-2.5 text-[13px] font-semibold lg:px-3.5 lg:py-0 lg:text-[13px] text-slate-950 shadow-sm transition-transform hover:-translate-y-0.5">{locale==="zh"?"浏览全部商品":"Browse all products"}<ChevronRight className="ml-1.5 h-4 w-4"/></a>
+          <a href="/order/query" className="inline-flex min-h-11 items-center justify-center lg:min-h-[38px] lg:h-[38px] rounded-[10px] border border-white/20 bg-white/10 px-4 py-2.5 text-[13px] font-semibold lg:px-3.5 lg:py-0 lg:text-[13px] text-white backdrop-blur transition-colors hover:bg-white/20">{locale==="zh"?"查询订单":"Track order"}</a>
+          {homepageTelegram&&<a href={homepageTelegram} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center justify-center lg:min-h-[38px] lg:h-[38px] gap-1.5 rounded-[10px] border border-white/20 bg-white/10 px-4 py-2.5 text-[13px] font-semibold lg:px-3.5 lg:py-0 lg:text-[13px] text-white backdrop-blur transition-colors hover:bg-white/20"><img src="/images/telegram.png" alt="" className="h-4 w-4"/><span>{directTelegram?t("order.contactTelegram"):t("home.joinTelegram")}</span></a>}
         </div>
       </div>
     </section>

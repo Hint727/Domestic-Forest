@@ -8,6 +8,8 @@ import { AdminSidebar } from "@/components/layout/admin-sidebar"
 import { useRequireAdmin } from "@/lib/hooks"
 import { useLocale, useSiteConfig } from "@/lib/context"
 import { cn } from "@/lib/utils"
+import { AdminActionConfirm } from "@/components/admin-action-confirm"
+import { PurchaseSafetyBanner } from "@/components/admin/purchase-safety"
 
 const pageNames: Record<string, [string, string]> = {
   "/admin/dashboard": ["仪表盘", "Dashboard"],
@@ -37,10 +39,11 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
 
   return (
     <div className="admin-shell min-h-screen">
+      <AdminActionConfirm />
       <AdminSidebar collapsed={sidebarCollapsed} onCollapsedChange={setSidebarCollapsed} />
       <main className={cn("min-h-screen min-w-0 transition-[margin] duration-200", sidebarCollapsed ? "md:ml-[76px]" : "md:ml-[248px]")}>
         <header className="admin-topbar sticky top-0 z-30 border-b border-border/70 bg-background/80 backdrop-blur-xl">
-          <div className="mx-auto flex h-16 max-w-[1560px] items-center justify-between gap-4 pl-16 pr-4 sm:px-6 md:px-7 lg:px-9">
+          <div className="mx-auto flex h-16 max-w-[1372px] items-center justify-between gap-4 pl-16 pr-4 sm:px-6 md:px-7 lg:px-9">
             <div className="min-w-0"><p className="text-[11px] font-bold uppercase tracking-[0.16em] text-primary">{locale === "zh" ? "管理控制台" : "Admin console"}</p><p className="truncate text-sm font-semibold text-foreground">{pageName}</p></div>
             <div className="flex items-center gap-2">
               <Link href="/" className="hidden h-9 items-center gap-2 rounded-xl border border-border bg-card px-3 text-xs font-semibold text-muted-foreground shadow-sm transition-colors hover:border-primary/30 hover:text-primary sm:inline-flex"><ExternalLink className="h-3.5 w-3.5" />{locale === "zh" ? "查看前台" : "View store"}</Link>
@@ -48,7 +51,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
             </div>
           </div>
         </header>
-        <div className="admin-content mx-auto min-w-0 w-full max-w-[1560px] p-4 sm:p-6 md:p-7 lg:p-9">{children}</div>
+        <div className="admin-content mx-auto min-w-0 w-full max-w-[1372px] p-4 sm:p-6 md:p-7 lg:p-9"><PurchaseSafetyBanner />{children}</div>
       </main>
     </div>
   )

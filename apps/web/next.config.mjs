@@ -9,13 +9,15 @@ process.emitWarning = function (warning, ...args) {
 /** @type {import('next').NextConfig} */
 const workspaceRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..")
 const apiOrigin = process.env.BACKEND_URL || "http://localhost:8083"
+const isDevelopment = process.env.NODE_ENV === "development"
 const csp = [
   "default-src 'self'",
   "base-uri 'self'",
   "object-src 'none'",
   "frame-ancestors 'none'",
   "form-action 'self'",
-  "script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com",
+  // React uses eval to reconstruct development call stacks; production must not allow it.
+  `script-src 'self' 'unsafe-inline'${isDevelopment ? " 'unsafe-eval'" : ""} https://challenges.cloudflare.com`,
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: https:",
   "font-src 'self' data:",

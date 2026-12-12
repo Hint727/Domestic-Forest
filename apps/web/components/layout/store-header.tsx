@@ -148,7 +148,7 @@ export function StoreHeader({ siteName }: StoreHeaderProps) {
   ]
 
   const activeFilterCount =
-    (inStockOnly ? 1 : 0) + (priceMin ? 1 : 0) + (priceMax ? 1 : 0)
+    (inStockOnly ? 1 : 0)
 
   const resetFilters = () => {
     setInStockOnly(false)
@@ -158,7 +158,7 @@ export function StoreHeader({ siteName }: StoreHeaderProps) {
 
   return (
     <header className="storefront-header sticky top-0 z-50 border-b border-border/60 bg-background/85 shadow-[0_1px_0_rgba(255,255,255,0.5),0_8px_30px_rgba(15,23,42,0.045)] backdrop-blur-xl supports-[backdrop-filter]:bg-background/75">
-      <div className="mx-auto flex h-16 max-w-[1500px] items-center px-4 lg:px-8">
+      <div className="mx-auto flex h-16 max-w-[1364px] items-center px-4 lg:px-8">
         {/* Logo -- fixed width to balance right actions */}
         <div className="flex min-w-0 flex-1 items-center">
           <Link href="/" className="group flex h-10 shrink-0 items-center gap-2 rounded-full border border-border bg-card/85 px-2.5 pr-3.5 text-foreground shadow-sm transition-all hover:border-primary/35 hover:shadow-md">
@@ -256,12 +256,12 @@ export function StoreHeader({ siteName }: StoreHeaderProps) {
               <Settings className="h-[18px] w-[18px]" />
             </button>
             {displaySettingsOpen && (
-                <div className="absolute right-0 z-50 mt-1 w-64 rounded-xl border border-border bg-popover p-3 shadow-xl">
-                  <button onClick={toggleTheme} className="flex min-h-10 w-full items-center gap-3 rounded-lg px-2.5 text-sm text-popover-foreground hover:bg-accent">
+                <div className="absolute right-0 z-50 mt-2 w-[216px] max-w-[calc(100vw-2rem)] rounded-xl border border-border bg-popover p-2 shadow-xl shadow-black/10">
+                  <button onClick={toggleTheme} className="flex min-h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-[13px] text-popover-foreground hover:bg-accent">
                     {resolvedTheme === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
                     {resolvedTheme === "dark" ? (locale === "zh" ? "切换到浅色" : "Use light theme") : (locale === "zh" ? "切换到深色" : "Use dark theme")}
                   </button>
-                  <button onClick={toggleLocale} className="flex min-h-10 w-full items-center gap-3 rounded-lg px-2.5 text-sm text-popover-foreground hover:bg-accent">
+                  <button onClick={toggleLocale} className="flex min-h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-[13px] text-popover-foreground hover:bg-accent">
                     <Globe className="h-4 w-4" />
                     {locale === "zh" ? "English" : "简体中文"}
                   </button>
@@ -298,16 +298,16 @@ export function StoreHeader({ siteName }: StoreHeaderProps) {
                 <span className="max-w-28 truncate">{user?.username}</span>
               </button>
               {userMenuOpen && (
-                  <div className="absolute right-0 z-50 mt-3 w-60 max-w-[calc(100vw-2rem)] rounded-2xl border border-border/70 bg-popover p-2 shadow-xl shadow-black/10">
-                    <div className="mb-2 flex items-center gap-3 border-b border-border/60 px-3 pb-3 pt-2"><span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-primary/10 font-bold text-primary">{user?.username?.slice(0,1).toUpperCase()}</span><span className="truncate text-sm font-semibold">{user?.username}</span></div>
-                    <Link href="/profile" onClick={() => setUserMenuOpen(false)} className="flex w-full items-center min-h-11 gap-3 rounded-xl px-3 py-2.5 text-sm text-popover-foreground transition-colors hover:bg-primary/10 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                  <div className="absolute right-0 z-50 mt-2 w-[216px] max-w-[calc(100vw-2rem)] rounded-xl border border-border/70 bg-popover p-2 shadow-xl shadow-black/10">
+                    <div className="mb-1.5 flex items-center gap-2.5 border-b border-border/60 px-2.5 pb-2.5 pt-1.5"><span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-primary/10 font-bold text-primary">{user?.username?.slice(0,1).toUpperCase()}</span><span className="truncate text-sm font-semibold">{user?.username}</span></div>
+                    <Link href="/profile" onClick={() => setUserMenuOpen(false)} className="flex w-full items-center min-h-9 gap-2.5 rounded-lg px-2.5 py-2 text-[13px] text-popover-foreground transition-colors hover:bg-primary/10 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
                       <User className="h-4 w-4" />{t("nav.profile")}
                     </Link>
-                    <Link href="/my/orders" onClick={() => setUserMenuOpen(false)} className="flex w-full items-center min-h-11 gap-3 rounded-xl px-3 py-2.5 text-sm text-popover-foreground transition-colors hover:bg-primary/10 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                    <Link href="/my/orders" onClick={() => setUserMenuOpen(false)} className="flex w-full items-center min-h-9 gap-2.5 rounded-lg px-2.5 py-2 text-[13px] text-popover-foreground transition-colors hover:bg-primary/10 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
                       <Search className="h-4 w-4" />{t("nav.myOrders")}
                     </Link>
                     {user?.role === "ADMIN" && (
-                      <Link href="/admin/dashboard" onClick={() => setUserMenuOpen(false)} className="flex w-full items-center min-h-11 gap-3 rounded-xl px-3 py-2.5 text-sm text-popover-foreground transition-colors hover:bg-primary/10 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                      <Link href="/admin/dashboard" onClick={() => setUserMenuOpen(false)} className="flex w-full items-center min-h-9 gap-2.5 rounded-lg px-2.5 py-2 text-[13px] text-popover-foreground transition-colors hover:bg-primary/10 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
                         <Settings className="h-4 w-4" />{t("nav.admin")}
                       </Link>
                     )}
@@ -340,63 +340,39 @@ export function StoreHeader({ siteName }: StoreHeaderProps) {
       {/* Expanded Search Bar + Sort/Filter */}
       {searchOpen && (
         <div className="border-t border-border bg-background/95 backdrop-blur">
-          <div className="mx-auto max-w-[1500px] px-4 py-3 lg:px-6">
+          <div className="mx-auto max-w-[1364px] px-4 py-3 lg:px-8">
             <div className="flex items-center gap-2">
               {/* Search Input */}
-              <div className="relative flex-1">
+              <div className="relative min-w-0 flex-1">
                 <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                 <input
                   ref={searchInputRef}
-                  type="text"
+                  type="search"
+                  aria-label={t("home.search")}
+                  enterKeyHint="search"
                   placeholder={t("home.search")}
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  className="h-10 w-full rounded-lg border border-input bg-background pl-9 pr-10 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 focus:ring-offset-background"
+                  className="h-11 w-full rounded-lg border border-input bg-background pl-9 pr-10 text-base sm:text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 focus:ring-offset-background"
                 />
                 {searchQuery && (
                   <button
                     onClick={() => setSearchQuery("")}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                    aria-label={locale === "zh" ? "清空搜索" : "Clear search"}
+                    className="absolute right-0 top-1/2 grid h-11 w-11 -translate-y-1/2 place-items-center text-muted-foreground hover:text-foreground"
                   >
                     <X className="h-4 w-4" />
                   </button>
                 )}
               </div>
 
-              {/* Sort dropdown */}
-              <div ref={sortRef} className="relative">
-                <button
-                  onClick={() => setSortOpen(!sortOpen)}
-                  className="inline-flex h-10 items-center gap-1.5 rounded-lg border border-input bg-background px-3 text-sm font-medium text-foreground transition-colors hover:bg-accent"
-                >
-                  <span className="hidden sm:inline">
-                    {sortOptions.find((s) => s.key === sortBy)?.label}
-                  </span>
-                  <ChevronDown className={cn("h-3.5 w-3.5 text-muted-foreground transition-transform", sortOpen && "rotate-180")} />
-                </button>
-                {sortOpen && (
-                  <div className="absolute right-0 z-30 mt-1 w-40 overflow-hidden rounded-lg border border-border bg-popover shadow-lg">
-                    {sortOptions.map((opt) => (
-                      <button
-                        key={opt.key}
-                        onClick={() => { setSortBy(opt.key); setSortOpen(false) }}
-                        className={cn(
-                          "flex w-full items-center px-3 py-2 text-sm transition-colors hover:bg-accent",
-                          sortBy === opt.key ? "bg-accent/50 font-medium text-foreground" : "text-muted-foreground"
-                        )}
-                      >
-                        {opt.label}
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-
               {/* Filter toggle */}
               <button
+                aria-label={t("home.filterTitle")}
+                aria-expanded={filterOpen}
                 onClick={() => setFilterOpen(!filterOpen)}
                 className={cn(
-                  "relative inline-flex h-10 items-center gap-1.5 rounded-lg border px-3 text-sm font-medium transition-colors",
+                  "relative inline-flex h-11 shrink-0 items-center gap-1.5 rounded-lg border px-3 text-sm font-medium transition-colors",
                   filterOpen || activeFilterCount > 0
                     ? "border-foreground/20 bg-foreground/5 text-foreground"
                     : "border-input bg-background text-muted-foreground hover:bg-accent hover:text-foreground"
@@ -415,12 +391,6 @@ export function StoreHeader({ siteName }: StoreHeaderProps) {
             {/* Filter panel */}
             {filterOpen && (
               <div className="mt-3 flex flex-wrap items-center gap-3 rounded-lg border border-border bg-card px-4 py-3">
-                <div className="flex items-center gap-2">
-                  <span className="text-xs font-medium text-muted-foreground">{t("home.filterPrice")}:</span>
-                  <input type="number" placeholder="Min" value={priceMin} onChange={(e) => setPriceMin(e.target.value)} className="h-8 w-20 rounded-md border border-input bg-background px-2 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring" />
-                  <span className="text-xs text-muted-foreground">-</span>
-                  <input type="number" placeholder="Max" value={priceMax} onChange={(e) => setPriceMax(e.target.value)} className="h-8 w-20 rounded-md border border-input bg-background px-2 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring" />
-                </div>
                 <label className="flex cursor-pointer items-center gap-1.5">
                   <input type="checkbox" checked={inStockOnly} onChange={(e) => setInStockOnly(e.target.checked)} className="h-3.5 w-3.5 rounded border-input accent-foreground" />
                   <span className="text-xs font-medium text-muted-foreground">{t("home.filterInStock")}</span>

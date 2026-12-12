@@ -1,3 +1,5 @@
+import { sealCheckout, PurchaseSafetyBlocked } from "./purchase-safety";
+import { strongGuestCredential, expirePendingOrders, checkoutError, checkoutIp } from "./checkout-security";
 import type { Context } from "./types";
 import { body, decimal, decrypt, fail, hmac, id, iso, json, money, now, page, paginated } from "./utils";
 import { fulfillItem } from "./supplier";
@@ -6,7 +8,7 @@ import { uniqueCryptoAmount } from "./payment-amount";
 import { detectBscPayment } from "./payment";
 
 type Row = Record<string, any>;
-function canAccess(ctx: Context, order: Row) { return ctx.user?.role === "ADMIN" || (ctx.user && order.owner_id === ctx.user.id) || (!order.owner_id && order.session_hash === ctx.sessionToken); }
+function canAccess(ctx: Context, order: Row) { return (ctx.user && order.owner_id === ctx.user.id) || (!order.owner_id && order.session_hash === ctx.sessionToken); }
 function brief(o: Row) { return { id: o.id, order_no: o.order_no, total_amount: Number(o.fiat_amount), actual_amount: Number(o.fiat_amount), status: o.status, order_type: o.order_type, payment_method: o.payment_method, created_at: iso(o.created_at), usdt_tx_id: o.txid || undefined }; }
 async function detail(ctx: Context, o: Row) {
   const rows = await ctx.env.DB.prepare("SELECT * FROM order_items WHERE order_id=? ORDER BY created_at").bind(o.id).all<Row>();
@@ -23,32 +25,36 @@ export async function createOrder(ctx: Context) {
   const data = await body<Row>(ctx.request); const existing = data.idempotency_key ? await ctx.env.DB.prepare("SELECT * FROM orders WHERE idempotency_key=?").bind(String(data.idempotency_key)).first<Row>() : null;
   if (existing) { if (!canAccess(ctx, existing)) return fail(10003, "无权访问该订单", 403); return json({ order: await detail(ctx, existing), payment: payment(existing) }); }
   const email = String(data.email || "").trim().toLowerCase(); if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return fail(10001, "邮箱格式不正确");
-  const queryName = String(data.query_name || "").trim(); if (!ctx.user && !/^[\p{L}\p{N}_ .-]{4,32}$/u.test(queryName)) return fail(10001, "查询名称需为 4-32 位文字、数字或 _.-");
+  const queryName = String(data.query_name || "").trim(); if (!ctx.user && !strongGuestCredential(queryName)) return fail(10001, "查询凭据需为 12-32 位，同时包含文字和数字 ");
   const queryNameHash = ctx.user ? null : await hmac(ctx.env.JWT_SECRET, `${queryName.toLowerCase()}\n${email}`);
-  const quantity = Math.max(1, Math.floor(Number(data.quantity || 1))); const product = await ctx.env.DB.prepare("SELECT * FROM products WHERE id=? AND is_enabled=1 AND is_deleted=0").bind(String(data.product_id || "")).first<Row>();
+  const quantity = Number(data.quantity ?? 1); if (!Number.isSafeInteger(quantity) || quantity < 1 || quantity > 5000) return fail(30004, "购买数量必须是 1–5000 的整数"); const product = await ctx.env.DB.prepare("SELECT * FROM products WHERE id=? AND is_enabled=1 AND is_deleted=0").bind(String(data.product_id || "")).first<Row>();
   if (!product) return fail(30001, "商品不存在", 404); if (quantity > 5000) return fail(30004, "单次购买数量不能超过 5000");
   let unitPrice = Number(product.base_price), spec: Row | null = null;
   if (data.spec_id) { spec = await ctx.env.DB.prepare("SELECT * FROM product_specs WHERE id=? AND product_id=? AND is_deleted=0 AND is_visible=1").bind(String(data.spec_id), product.id).first<Row>(); if (!spec) return fail(30003, "商品规格不存在"); unitPrice = Number(spec.price); }
   if (Number(product.wholesale_enabled)) { const rule = await ctx.env.DB.prepare("SELECT unit_price FROM wholesale_rules WHERE product_id=? AND (spec_id=? OR spec_id IS NULL) AND min_quantity<=? ORDER BY min_quantity DESC LIMIT 1").bind(product.id, spec?.id || null, quantity).first<Row>(); if (rule) unitPrice = Number(rule.unit_price); }
-  if (product.delivery_type === "API") { try { await requireSupplierStock(ctx.env,product,quantity,unitPrice); } catch (error) { return fail(30002,error instanceof Error ? error.message : "供应商实时库存不足",409); } }
+  if (product.delivery_type === "API") { try { await requireSupplierStock(ctx.env,product,quantity,unitPrice); } catch (error) { return fail(error instanceof PurchaseSafetyBlocked?60002:30002,error instanceof Error ? error.message : "供应商实时库存不足",409); } }
   const pay = await channel(ctx, String(data.payment_method || "")); if (!pay) return fail(50001, "支付渠道不可用");
-  const total = Number((unitPrice * quantity).toFixed(6)), rate = Number(pay.config.cny_per_usdt || ctx.env.CNY_PER_USDT || 7.2); if (!(rate > 0)) return fail(50001, "USDT 汇率配置错误");
+  if (!Number.isFinite(unitPrice) || unitPrice <= 0) return fail(30004, "商品价格配置异常");
+  const total = Number((unitPrice * quantity).toFixed(6)), rate = Number(pay.config.cny_per_usdt || ctx.env.CNY_PER_USDT || 7.2); if (!Number.isFinite(rate) || !(rate > 0)) return fail(50001, "USDT 汇率配置错误");
   const currency = String(product.currency || "CNY").toUpperCase();
   const oid = id(), ts = now(), expires = ts + (await configNumber(ctx, "order_expire_minutes", 30)) * 60; const ownerId = ctx.user?.id || null; const sessionHash = ownerId ? null : ctx.sessionToken; const idem = String(data.idempotency_key || id());
+  await expirePendingOrders(ctx);
   const cryptoAmount = await uniqueCryptoAmount(ctx, currency === "USDT" ? total : total / rate, String(pay.config.wallet_address), oid, ts, expires);
+  const orderItemId=id();
   const fiatAmount = currency === "USDT" ? money(total * rate) : money(total);
-  const statements = [ctx.env.DB.prepare("INSERT INTO orders(id,order_no,idempotency_key,owner_id,session_hash,email,query_name,query_name_hash,status,order_type,payment_method,wallet_address,crypto_amount,fiat_amount,expires_at,created_at,updated_at) VALUES(?,?,?,?,?,?,NULL,?,'PENDING','DIRECT',?,?,?,?,?,?,?)").bind(oid, `F${Date.now()}${Math.floor(Math.random()*900+100)}`, idem, ownerId, sessionHash, email, queryNameHash, String(data.payment_method), String(pay.config.wallet_address), cryptoAmount, fiatAmount, expires, ts, ts), ctx.env.DB.prepare("INSERT INTO order_items(id,order_id,product_id,spec_id,product_title,spec_name,quantity,unit_price,currency,created_at) VALUES(?,?,?,?,?,?,?,?,?,?)").bind(id(), oid, product.id, spec?.id || null, product.title, spec?.name || null, quantity, decimal(unitPrice), currency, ts)];
+  const statements = [ctx.env.DB.prepare("INSERT INTO orders(id,order_no,idempotency_key,owner_id,session_hash,email,query_name,query_name_hash,status,order_type,payment_method,wallet_address,crypto_amount,fiat_amount,expires_at,created_at,updated_at,checkout_ip_hash) VALUES(?,?,?,?,?,?,NULL,?,'PENDING','DIRECT',?,?,?,?,?,?,?,?)").bind(oid, `F${Date.now()}${Math.floor(Math.random()*900+100)}`, idem, ownerId, sessionHash, email, queryNameHash, String(data.payment_method), String(pay.config.wallet_address), cryptoAmount, fiatAmount, expires, ts, ts, await checkoutIp(ctx)), ctx.env.DB.prepare("INSERT INTO order_items(id,order_id,product_id,spec_id,product_title,spec_name,quantity,unit_price,currency,created_at) VALUES(?,?,?,?,?,?,?,?,?,?)").bind(orderItemId, oid, product.id, spec?.id || null, product.title, spec?.name || null, quantity, decimal(unitPrice), currency, ts)];
+  if(product.delivery_type === "API")statements.push(await sealCheckout(ctx.env,{id:oid,payment_method:String(data.payment_method),wallet_address:String(pay.config.wallet_address),crypto_amount:cryptoAmount,created_at:ts,expires_at:expires},[{id:orderItemId,product_id:product.id,spec_id:spec?.id||null,quantity,unit_price:decimal(unitPrice),currency}]));
   if (product.delivery_type === "LOCAL") {
     const reserved = await ctx.env.DB.prepare("UPDATE inventory SET status='RESERVED',order_id=?,reserved_at=? WHERE id IN (SELECT id FROM inventory WHERE product_id=? AND ((? IS NULL AND spec_id IS NULL) OR spec_id=?) AND status='AVAILABLE' LIMIT ?) AND status='AVAILABLE' RETURNING id").bind(oid, ts, product.id, spec?.id || null, spec?.id || null, quantity).all<Row>();
     if ((reserved.results || []).length < quantity) { await ctx.env.DB.prepare("UPDATE inventory SET status='AVAILABLE',order_id=NULL,reserved_at=NULL WHERE order_id=? AND status='RESERVED'").bind(oid).run(); return fail(30002, "库存不足", 409, { available: (reserved.results || []).length }); }
   }
-  try { await ctx.env.DB.batch(statements); } catch (error) { await ctx.env.DB.prepare("UPDATE inventory SET status='AVAILABLE',order_id=NULL,reserved_at=NULL WHERE order_id=? AND status='RESERVED'").bind(oid).run(); throw error; }
+  try { await ctx.env.DB.batch(statements); } catch (error) { await ctx.env.DB.prepare("UPDATE inventory SET status='AVAILABLE',order_id=NULL,reserved_at=NULL WHERE order_id=? AND status='RESERVED'").bind(oid).run(); const message=checkoutError(error); if(message)return fail(40010,message,409); throw error; }
   const order = await ctx.env.DB.prepare("SELECT * FROM orders WHERE id=?").bind(oid).first<Row>(); return json({ order: await detail(ctx, order!), payment: payment(order!) }, 201);
 }
 
 export async function orderStatus(ctx: Context) {
   const o = await ctx.env.DB.prepare("SELECT * FROM orders WHERE id=?").bind(ctx.params.id).first<Row>(); if (!o || !canAccess(ctx, o)) return fail(40001, "订单不存在", 404);
-  if (o.status === "PENDING" && o.expires_at <= now()) { await expire(ctx, o.id); o.status = "EXPIRED"; }
+  if (o.status === "PENDING" && o.expires_at <= now()) { await expire(ctx, o.id); o.status = (await ctx.env.DB.prepare("SELECT status FROM orders WHERE id=?").bind(o.id).first<Row>())?.status || o.status; }
   return json({ order_id: o.id, status: o.status, expires_at: iso(o.expires_at), remaining_seconds: Math.max(0, o.expires_at - now()), payment_url: "" });
 }
 export async function refreshStatus(ctx: Context) {
@@ -56,9 +62,9 @@ export async function refreshStatus(ctx: Context) {
   if (!o || !canAccess(ctx, o)) return fail(40001, "订单不存在", 404);
   let chainCheckStatus = "NOT_APPLICABLE";
   if (["PENDING", "EXPIRED"].includes(String(o.status)) && o.payment_method === "usdt_bep20") {
-    try { const matched=await detectBscPayment(ctx, o); chainCheckStatus=matched?"MATCHED":"NOT_FOUND"; if (matched) o.status = "PAID"; } catch { chainCheckStatus="UNAVAILABLE"; }
+    try { const matched=await detectBscPayment(ctx, o); chainCheckStatus=matched?"MATCHED":"NOT_FOUND"; if (matched) o.status = "PAID"; } catch(error) { chainCheckStatus=String(error).includes("PAYMENT_STOCK_UNAVAILABLE")?"STOCK_REQUIRED":"UNAVAILABLE"; }
   }
-  if (o.status === "PENDING" && o.expires_at <= now()) { await expire(ctx, o.id); o.status = "EXPIRED"; }
+  if (o.status === "PENDING" && o.expires_at <= now()) { await expire(ctx, o.id); o.status = (await ctx.env.DB.prepare("SELECT status FROM orders WHERE id=?").bind(o.id).first<Row>())?.status || o.status; }
   return json({ order_id: o.id, status: o.status, expires_at: iso(o.expires_at), remaining_seconds: Math.max(0, o.expires_at - now()), payment_url: "", chain_check_status: chainCheckStatus, chain_checked_at: iso(now()) });
 }
 async function expire(ctx: Context, orderId: string) { await ctx.env.DB.batch([ctx.env.DB.prepare("UPDATE orders SET status='EXPIRED',updated_at=? WHERE id=? AND status='PENDING'").bind(now(), orderId), ctx.env.DB.prepare("UPDATE inventory SET status='AVAILABLE',order_id=NULL,reserved_at=NULL WHERE order_id=? AND status='RESERVED' AND EXISTS(SELECT 1 FROM orders o WHERE o.id=inventory.order_id AND o.status='EXPIRED')").bind(orderId)]); }

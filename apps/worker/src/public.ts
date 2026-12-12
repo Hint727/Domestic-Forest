@@ -1,3 +1,4 @@
+import { maskConfig } from "./admin-system";
 import type { Context } from "./types";
 import { cachedSupplierStock, supplierSources } from "./supplier-inventory";
 import { body, bytesToBase64, decrypt, encrypt, fail, id, iso, json, money, now, page, paginated, sha256 } from "./utils";
@@ -139,6 +140,6 @@ export async function siteConfig(ctx: Context) {
 export async function paymentChannels(ctx: Context, admin = false) {
   if (admin && ctx.user?.role !== "ADMIN") return fail(10003, "无权访问", 403);
   const rows = await ctx.env.DB.prepare("SELECT * FROM payment_channels WHERE is_deleted=0" + (admin ? "" : " AND is_enabled=1") + " ORDER BY sort_order").all<Row>();
-  return json((rows.results || []).map(r => ({ id: r.id, channel_code: r.channel_code, channel_name: r.channel_name, provider_type: r.provider_type, config_data: admin ? JSON.parse(r.config_data || "{}") : null, is_enabled: bool(r.is_enabled), sort_order: r.sort_order, created_at: iso(r.created_at) })));
+  return json((rows.results || []).map(r => ({ id: r.id, channel_code: r.channel_code, channel_name: r.channel_name, provider_type: r.provider_type, config_data: admin ? maskConfig(JSON.parse(r.config_data || "{}")) : null, is_enabled: bool(r.is_enabled), sort_order: r.sort_order, created_at: iso(r.created_at) })));
 }
 export async function currencies() { return json([{ code: "CNY", name: "人民币", symbol: "¥" }, { code: "USDT", name: "USDT", symbol: "₮" }]); }

@@ -138,7 +138,7 @@ export function AdminSidebar({ collapsed, onCollapsedChange }: AdminSidebarProps
         {/* Nav items */}
         <nav className="flex-1 overflow-y-auto px-2.5 py-4">
           <div className="space-y-3.5">
-          {navGroups.map((group) => <section key={group.titleEn}>
+          {navGroups.map(group=>({...group,items:group.items.filter(item=>user?.is_super_admin || !["/admin/users","/admin/payment-channels","/admin/site-config","/admin/txid-reviews","/admin/risk","/admin/card-keys"].includes(item.href))})).filter(group=>group.items.length).map((group) => <section key={group.titleEn}>
             {showLabels ? <div className="mb-1.5 flex items-center gap-2 px-2.5"><p className="shrink-0 text-[10px] font-bold uppercase tracking-[0.16em] text-muted-foreground/65">{locale === "zh" ? group.titleZh : group.titleEn}</p><span className="h-px flex-1 bg-sidebar-border/70" /></div> : <div className="mx-2 mb-2 border-t border-sidebar-border" />}
           <ul className="flex flex-col gap-0.5">
             {group.items.map((item) => {

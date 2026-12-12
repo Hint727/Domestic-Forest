@@ -48,7 +48,7 @@ export function ProductDetailClient({ productId }: { productId: string }) {
   }
 
   return (
-    <div className="mx-auto flex w-full max-w-[1400px] flex-col gap-6 pb-10">
+    <div className="mx-auto flex w-full max-w-[1300px] flex-col gap-6 pb-10">
       <ProductBreadcrumb title={product.title} />
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,0.92fr)_minmax(0,1.08fr)]">
         <div className="rounded-2xl border border-border bg-card p-3 shadow-sm lg:sticky lg:top-24">

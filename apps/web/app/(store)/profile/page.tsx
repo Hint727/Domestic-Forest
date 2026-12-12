@@ -47,7 +47,7 @@ export default function ProfilePage() {
     { key: "security" as const, label: zh ? "安全中心" : "Security", icon: ShieldCheck },
   ]
 
-  return <div className="mx-auto w-full max-w-[1280px]">
+  return <div className="mx-auto w-full max-w-[1300px]">
     <section className="mb-7 flex flex-col justify-between gap-5 rounded-3xl border border-border bg-card p-6 shadow-sm sm:flex-row sm:items-center sm:p-8">
       <div className="flex min-w-0 items-center gap-4"><div className="grid h-16 w-16 shrink-0 place-items-center rounded-2xl bg-primary/10 text-2xl font-black text-primary sm:h-20 sm:w-20">{displayName.slice(0, 1).toUpperCase()}</div><div className="min-w-0"><p className="mb-1 text-xs font-bold uppercase tracking-[0.18em] text-primary">{zh ? "个人中心" : "Account center"}</p><h1 className="truncate text-2xl font-black tracking-tight sm:text-3xl">{displayName}</h1><p className="mt-1 truncate text-sm text-muted-foreground">{user?.email}</p></div></div>
       <span className="inline-flex w-fit items-center gap-1.5 rounded-full border border-emerald-500/20 bg-emerald-500/10 px-3 py-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-400"><BadgeCheck className="h-4 w-4" />{zh ? "账号状态正常" : "Account active"}</span>

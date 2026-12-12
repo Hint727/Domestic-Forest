@@ -1,35 +1,12 @@
+import { PurchaseSafetyBlocked, purchaseAlert, recordSupplierFailure } from "./purchase-safety";
 import type { Env } from "./types";
 import { purchaseHstora, HstoraPendingError } from "./hstora";
 import { liveSupplierOptions } from "./supplier-inventory";
 import { encrypt, id, now, sha256 } from "./utils";
 
 type Row = Record<string, any>;
-const encoder = new TextEncoder();
-
-async function hexDigest(value: string) {
-  const bytes = new Uint8Array(await crypto.subtle.digest("SHA-256", encoder.encode(value)));
-  return [...bytes].map(value => value.toString(16).padStart(2, "0")).join("");
-}
-
-async function hexHmac(secret: string, value: string) {
-  const key = await crypto.subtle.importKey("raw", encoder.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-  const bytes = new Uint8Array(await crypto.subtle.sign("HMAC", key, encoder.encode(value)));
-  return [...bytes].map(value => value.toString(16).padStart(2, "0")).join("");
-}
-
-async function purchaseGeneric(env: Env, item: Row, product: Row, idem: string) {
-  if (!env.SUPPLIER_GENERIC_BASE_URL || !env.SUPPLIER_GENERIC_API_KEY || !env.SUPPLIER_GENERIC_API_SECRET) throw new Error("通用供应商 API 尚未配置");
-  const timestamp = String(now()), nonce = id();
-  const requestBody = JSON.stringify({ external_product_id: product.external_product_id, quantity: item.quantity, order_id: item.order_id, order_item_id: item.id });
-  const signature = await hexHmac(env.SUPPLIER_GENERIC_API_SECRET, `${timestamp}\n${nonce}\n${await hexDigest(requestBody)}`);
-  const response = await fetch(`${env.SUPPLIER_GENERIC_BASE_URL.replace(/\/$/, "")}/orders`, {
-    method: "POST",
-    headers: { "content-type": "application/json", "X-Api-Key": env.SUPPLIER_GENERIC_API_KEY, "X-Timestamp": timestamp, "X-Nonce": nonce, "X-Signature": signature, "Idempotency-Key": idem },
-    body: requestBody,
-  });
-  const result = await response.json() as Row;
-  if (!response.ok || !result.success || !Array.isArray(result.items) || result.items.length !== Number(item.quantity)) throw new Error(String(result.message || `供应商返回异常 (${response.status})`));
-  return { orderId: String(result.order_id || ""), items: result.items };
+async function purchaseGeneric(_env: Env, _item: Row, _product: Row, _idem: string):Promise<{orderId:string;items:unknown[]}> {
+  throw new PurchaseSafetyBlocked("通用供应商尚未接入独立采购授权，已禁用新增采购");
 }
 
 async function saveDelivery(env: Env, item: Row, jobId: string, supplierOrderId: string, items: unknown[]) {
@@ -82,7 +59,7 @@ async function fulfillSplitHstora(env: Env, item: Row, product: Row, job: Row, i
       const result=await purchaseHstora(env,partItem,{ ...product,external_product_id:source.external_product_id },part.idempotency_key,String(source.id),undefined,part.external_order_id);
       await savePartDelivery(env,item,part,result.orderId,result.items);
     } catch(error) {
-      if (error instanceof HstoraPendingError) throw error;
+      if (error instanceof HstoraPendingError || error instanceof PurchaseSafetyBlocked) throw error;
       const message=error instanceof Error?error.message:"供应商子订单状态不明";
       await env.DB.prepare("UPDATE supplier_purchase_parts SET status='UNCERTAIN',last_error=?,updated_at=? WHERE id=?").bind(message,now(),part.id).run();
       throw new Error(`拆单子订单状态待核对：${message}`);
@@ -108,8 +85,9 @@ export async function fulfillItem(env: Env, item: Row, product: Row) {
     job = await env.DB.prepare("SELECT * FROM fulfillment_jobs WHERE order_item_id=?").bind(item.id).first<Row>();
     if (!job) throw new Error("无法创建供应商履约任务");
   }
+  const claimed=await env.DB.prepare("UPDATE fulfillment_jobs SET status='PROCESSING',attempts=attempts+1,updated_at=? WHERE id=? AND status<>'SUCCEEDED' AND (status<>'PROCESSING' OR updated_at<=?)").bind(now(), job.id,now()-300).run();
+  if(!Number(claimed.meta?.changes))throw new Error("履约任务已被其他请求处理");
   try {
-    await env.DB.prepare("UPDATE fulfillment_jobs SET status='PROCESSING',attempts=attempts+1,updated_at=? WHERE id=?").bind(now(), job.id).run();
     if (supplier === "hstora" && Number(product.split_purchase_enabled) === 1) return await fulfillSplitHstora(env,item,product,job,idem);
     let result = null;
     if (supplier === "hstora") {
@@ -127,20 +105,26 @@ export async function fulfillItem(env: Env, item: Row, product: Row) {
     await saveDelivery(env, item, String(job.id), result.orderId, result.items);
     return true;
   } catch (error) {
+    if(error instanceof PurchaseSafetyBlocked) {
+      await purchaseAlert(env,'PURCHASE_BLOCKED',error.message,item.order_id);
+      await env.DB.prepare("UPDATE fulfillment_jobs SET status='FAILED',attempts=MAX(0,attempts-1),last_error=?,next_attempt_at=?,updated_at=? WHERE id=?").bind(error.message,now()+300,now(),job.id).run();
+      throw error;
+    }
     if (error instanceof HstoraPendingError) {
       await env.DB.prepare("UPDATE fulfillment_jobs SET status='PROCESSING',supplier_order_id=?,attempts=MAX(0,attempts-1),last_error=?,updated_at=? WHERE id=?").bind(error.orderId,error.message,now(),job.id).run();
       throw error;
     }
     const message = error instanceof Error ? error.message : "供应商请求失败";
+    await recordSupplierFailure(env,String(item.order_id));
     await env.DB.prepare("UPDATE fulfillment_jobs SET status='FAILED',last_error=?,next_attempt_at=?,updated_at=? WHERE id=?").bind(message, now() + 300, now(), job.id).run();
     throw error;
   }
 }
 
 export async function retryFulfillment(env: Env) {
-  const rows = await env.DB.prepare("SELECT j.*,i.order_id,i.product_id,i.spec_id,i.quantity,i.unit_price,i.currency,p.delivery_type,p.manual_delivery_confirmed,p.supplier_code,p.external_product_id,p.split_purchase_enabled,p.currency product_currency FROM fulfillment_jobs j JOIN order_items i ON i.id=j.order_item_id JOIN products p ON p.id=i.product_id JOIN orders o ON o.id=i.order_id WHERE ((j.status='FAILED' AND j.next_attempt_at<=?) OR (j.status='PROCESSING' AND j.updated_at<=?)) AND j.attempts<5 AND o.status='PAID' LIMIT 10").bind(now(),now()-300).all<Row>();
+  const rows = await env.DB.prepare("SELECT j.*,i.id fulfillment_item_id,i.order_id,i.product_id,i.spec_id,i.quantity,i.unit_price,i.currency,p.delivery_type,p.manual_delivery_confirmed,p.supplier_code,p.external_product_id,p.split_purchase_enabled,p.currency product_currency FROM fulfillment_jobs j JOIN order_items i ON i.id=j.order_item_id JOIN products p ON p.id=i.product_id JOIN orders o ON o.id=i.order_id WHERE ((j.status='FAILED' AND j.next_attempt_at<=?) OR (j.status='PROCESSING' AND j.updated_at<=?)) AND j.attempts<5 AND o.status='PAID' LIMIT 10").bind(now(),now()-300).all<Row>();
   for (const row of rows.results || []) {
-    try { await fulfillItem(env, row, { ...row, id: row.product_id, currency: row.product_currency }); }
+    try { await fulfillItem(env, { ...row,id:row.fulfillment_item_id }, { ...row, id: row.product_id, currency: row.product_currency }); }
     catch (error) { console.error("supplier retry failed", row.id, error); }
   }
 }

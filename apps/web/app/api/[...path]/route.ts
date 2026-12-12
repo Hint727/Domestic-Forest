@@ -43,7 +43,7 @@ async function proxy(request: NextRequest, context: { params: Promise<{ path: st
   const cacheable = isPublicCacheable(method, pathname)
   const target = new URL(`/api/${pathname}${request.nextUrl.search}`, BACKEND_URL)
   const headers = new Headers()
-  for (const name of ["content-type", "x-device-id", "x-turnstile-token", "user-agent", "cf-connecting-ip"]) {
+  for (const name of ["content-type", "x-device-id", "x-turnstile-token", "x-admin-action-token", "user-agent", "cf-connecting-ip"]) {
     const value = request.headers.get(name)
     if (value) headers.set(name, value)
   }

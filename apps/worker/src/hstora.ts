@@ -1,5 +1,6 @@
 import type { Context, Env } from "./types";
 import { body, fail, id, json, now } from "./utils";
+import { authorizePurchase, purchaseResult, usdMicros, assertNewPurchaseEnabled } from "./purchase-safety";
 
 type Row = Record<string, any>;
 const encoder = new TextEncoder();
@@ -47,7 +48,7 @@ async function request(env: Env, method: "GET" | "POST", path: string, query = "
   };
   if (rawBody) headers["Content-Type"] = "application/json";
   if (idempotencyKey) headers["Idempotency-Key"] = idempotencyKey;
-  const response = await fetch(`${ORIGIN}${path}${query ? `?${query}` : ""}`, { method, headers, body: rawBody || undefined });
+  const response = await fetch(`${ORIGIN}${path}${query ? `?${query}` : ""}`, { method, headers, body: rawBody || undefined, redirect:'error',signal:AbortSignal.timeout(30000) });
   const result = await response.json().catch(() => null) as Row | null;
   if (!response.ok || !result?.success) {
     const ray = response.headers.get("CF-Ray");
@@ -82,6 +83,16 @@ export function hstoraStock(product:Row):number {
 
 export async function getHstoraProduct(env: Env, productId: string) {
   return request(env, "GET", `/api/v1/products/${productId}`);
+}
+
+export async function hstoraBalance(ctx:Context) {
+  if(ctx.user?.role!=='ADMIN'||!ctx.user.is_super_admin)return fail(10003,'仅限超级管理员',403);
+  try {
+    const value=await request(ctx.env,'GET','/api/v1/balance');
+    const balance=Number(value.balance),pending=Number(value.pending_balance||0);
+    if(!Number.isFinite(balance)||!Number.isFinite(pending))throw new Error('余额返回异常');
+    return json({balance,pending_balance:pending,currency:String(value.currency||'USD')});
+  }catch{return fail(60001,'无法读取 HStora 余额，请检查供应商凭据或平台访问限制',502);}
 }
 
 export async function checkHstoraProduct(ctx: Context) {
@@ -136,8 +147,14 @@ export async function purchaseHstora(env: Env, item: Row, product: Row, idempote
   const rate = Number(env.CNY_PER_USDT || 7.2), sale = Number(item.unit_price) / (saleCurrency === "CNY" ? rate : 1);
   if (!(cost > 0) || !(sale > cost)) throw new Error(`供应价 ${cost} USD 已达到或超过 Forest 售价，已停止采购`);
 
-    order = await request(env, "POST", "/api/v1/orders", "", { product_id: Number(productId), quantity, external_order_id: externalOrderId }, idempotencyKey);
+    await authorizePurchase(env,item,externalOrderId,productId,usdMicros((cost*quantity).toFixed(6)));
+    try {
+      await assertNewPurchaseEnabled(env);
+      order = await request(env, "POST", "/api/v1/orders", "", { product_id: Number(productId), quantity, external_order_id: externalOrderId }, idempotencyKey);
+      await purchaseResult(env,externalOrderId,order);
+    }catch(error){await purchaseResult(env,externalOrderId);throw error;}
   }
+  await purchaseResult(env,externalOrderId,order);
   const items = order?.delivery?.items;
   if (String(order.status).toLowerCase() !== "delivered" || !order?.delivery?.available || !Array.isArray(items)) {
     if (["processing","pending"].includes(String(order.status).toLowerCase())) throw new HstoraPendingError(String(order.id || ""));

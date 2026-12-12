@@ -4,7 +4,7 @@ import { useState, useEffect } from "react"
 import { useSearchParams } from "next/navigation"
 import { Search, ChevronDown, Eye, Download, ChevronLeft, ChevronRight, X, CheckCircle, Copy, KeyRound, ShoppingCart } from "lucide-react"
 import { cn, formatAmount, getCurrencySymbol, stripInvisible } from "@/lib/utils"
-import { useLocale } from "@/lib/context"
+import { useLocale, useAuth } from "@/lib/context"
 import { toast } from "sonner"
 import { adminOrderApi, adminCardKeyApi, withMockFallback } from "@/services/api"
 import { mockAdminOrderList, mockOrderCardKeys } from "@/lib/mock-data"
@@ -18,6 +18,7 @@ const ITEMS_PER_PAGE = 10
 
 export default function AdminOrdersPage() {
   const { t } = useLocale()
+  const { user } = useAuth()
   const searchParams = useSearchParams()
 
   const copyToClipboard = (text: string) => {
@@ -102,7 +103,7 @@ export default function AdminOrdersPage() {
 
   const handleViewDetail = async (order: AdminOrderItem) => {
     setShowDetail(order)
-    if (order.status === "DELIVERED") {
+    if (order.status === "DELIVERED" && user?.is_super_admin) {
       try {
         const keys = await withMockFallback(
           () => adminCardKeyApi.getByOrder(order.id),
@@ -321,7 +322,7 @@ export default function AdminOrdersPage() {
                         >
                           <Eye className="h-4 w-4" />
                         </button>
-                        {order.status === "PENDING" && (
+                        {user?.is_super_admin && ["PENDING","EXPIRED"].includes(order.status) && (
                           <button
                             type="button"
                             onClick={() => setMarkPaidConfirm(order.id)}
@@ -499,7 +500,7 @@ export default function AdminOrdersPage() {
               >
                 {t("common.close")}
               </button>
-              {showDetail.status === "PENDING" && (
+              {user?.is_super_admin && ["PENDING","EXPIRED"].includes(showDetail.status) && (
                 <button
                   type="button"
                   className="rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 transition-colors"

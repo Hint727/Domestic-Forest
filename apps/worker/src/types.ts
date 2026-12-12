@@ -8,6 +8,7 @@ export interface Env {
   DB: D1Database;
   JWT_SECRET: string;
   INVENTORY_SECRET: string;
+  PURCHASE_AUTH_SECRET?: string;
   ADMIN_USERNAME?: string;
   ADMIN_EMAIL?: string;
   ADMIN_PASSWORD?: string;

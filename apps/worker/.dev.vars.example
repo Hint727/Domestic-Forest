@@ -1,3 +1,5 @@
+# Independent server-side procurement signing key (at least 48 random characters).
+PURCHASE_AUTH_SECRET=
 JWT_SECRET=生成至少48字节的随机值
 INVENTORY_SECRET=生成至少32字节的随机值
 ADMIN_USERNAME=forest_admin

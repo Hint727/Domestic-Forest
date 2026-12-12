@@ -6,6 +6,7 @@ import { CheckCircle2, KeyRound, Laptop, LogOut, Monitor, ShieldCheck } from "lu
 import { toast } from "sonner"
 import { adminSecurityApi } from "@/services/api"
 import type { AdminSession } from "@/types"
+import { PurchaseSafetyPanel } from "@/components/admin/purchase-safety"
 
 export default function AdminSecurityPage() {
   const [status,setStatus]=useState({enabled:false,recovery_codes_remaining:0}),[setup,setSetup]=useState<{secret:string;otpauth_uri:string}|null>(null),[code,setCode]=useState(""),[recoveryCodes,setRecoveryCodes]=useState<string[]>([]),[sessions,setSessions]=useState<AdminSession[]>([]),[busy,setBusy]=useState(false)
@@ -16,7 +17,8 @@ export default function AdminSecurityPage() {
   const disable=async()=>{setBusy(true);try{await adminSecurityApi.disableMfa(code);setCode("");await load();toast.success("两步验证已关闭")}catch(e){toast.error(e instanceof Error?e.message:"验证码无效")}finally{setBusy(false)}}
   const revoke=async()=>{setBusy(true);try{await adminSecurityApi.revokeOtherSessions();await load();toast.success("其他会话已退出")}catch(error){toast.error(error instanceof Error?error.message:"退出其他会话失败")}finally{setBusy(false)}}
   return (
-    <div className="flex max-w-6xl flex-col gap-6">
+    <div className="flex w-full max-w-[1300px] flex-col gap-6">
+      <PurchaseSafetyPanel />
       <div>
         <div className="mb-2 inline-flex items-center gap-2 rounded-full bg-primary/10 px-3 py-1 text-xs font-semibold text-primary"><ShieldCheck className="h-3.5 w-3.5" />账户防护</div>
         <h1>安全中心</h1>

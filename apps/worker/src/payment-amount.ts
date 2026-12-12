@@ -14,6 +14,8 @@ export async function uniqueCryptoAmount(
   createdAt: number,
   expiresAt: number,
 ): Promise<string> {
+  if (!Number.isFinite(rawAmount) || rawAmount <= 0) throw new Error("Invalid payment amount");
+  await ctx.env.DB.prepare("DELETE FROM payment_amount_leases WHERE expires_at<?").bind(createdAt).run();
   const baseMillis = Math.ceil((rawAmount - Number.EPSILON) * 1000);
   const compactId = orderId.replace(/-/g, "");
   const start = (Number.parseInt(compactId.slice(-8), 16) % 900) + 100;
@@ -24,7 +26,10 @@ export async function uniqueCryptoAmount(
     const conflict = await ctx.env.DB.prepare(
       "SELECT id FROM orders WHERE id<>? AND lower(wallet_address)=lower(?) AND crypto_amount=? AND status IN('PENDING','EXPIRED') AND created_at<=? AND expires_at>=? LIMIT 1",
     ).bind(orderId, wallet, candidate, expiresAt + 300, createdAt - 120).first<Row>();
-    if (!conflict) return candidate;
+    if (!conflict) {
+      const lease = await ctx.env.DB.prepare("INSERT OR IGNORE INTO payment_amount_leases(wallet,amount,order_id,expires_at) VALUES(lower(?),?,?,?)").bind(wallet,candidate,orderId,expiresAt+420).run();
+      if (Number(lease.meta?.changes)) return candidate;
+    }
   }
   throw new Error("当前待支付订单较多，请稍后重新下单");
 }

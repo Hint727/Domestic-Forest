@@ -69,7 +69,7 @@ export default function MyOrdersPage() {
   if (!user) return null
 
   return (
-    <div className="mx-auto max-w-3xl">
+    <div className="mx-auto w-full max-w-[1300px]">
       <h1 className="mb-6 text-xl font-bold text-foreground">{t("myOrders.title")}</h1>
 
       {/* Status Filter */}

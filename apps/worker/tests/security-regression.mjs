@@ -1,0 +1,105 @@
+// Node >=24: real handler code against SQLite, with D1 batch rollback semantics.
+// Run: node --experimental-transform-types apps/worker/tests/security-regression.mjs
+import { registerHooks } from 'node:module';
+import { DatabaseSync } from 'node:sqlite';
+import { readFileSync } from 'node:fs';
+import assert from 'node:assert/strict';
+registerHooks({ resolve(specifier,context,nextResolve) {
+  try { return nextResolve(specifier,context); }
+  catch(error) { if(specifier.startsWith('.') && !/\.[a-z]+$/.test(specifier))return nextResolve(`${specifier}.ts`,context); throw error; }
+}});
+const {settlePayment}=await import('../src/payment.ts');
+const {uniqueCryptoAmount}=await import('../src/payment-amount.ts');
+const {createOrder,refreshStatus}=await import('../src/orders.ts');
+const {strongGuestCredential,expirePendingOrders}=await import('../src/checkout-security.ts');
+const {ownerOnly,adminActionGuard,reauthenticateAdmin}=await import('../src/admin-actions.ts');
+const {hashPassword}=await import('../src/auth.ts');
+const {requestGuard}=await import('../src/guard.ts');
+const {sha256}=await import('../src/utils.ts');
+const db=new DatabaseSync(':memory:');
+const root=new URL('../../../',import.meta.url);
+db.exec(readFileSync(new URL('deploy/cloudflare/schema.sql',root),'utf8'));
+for(const migration of ['0001_product_currency.sql','0002_order_item_currency.sql','0003_request_limits.sql','0006_inventory_reservation_time.sql','0008_split_supplier_purchases.sql','0012_order_query_name.sql','0013_secure_order_query.sql','0017_manual_delivery_confirmation.sql','0018_super_admin.sql','0019_checkout_security.sql'])
+  db.exec(readFileSync(new URL(`deploy/cloudflare/migrations/${migration}`,root),'utf8'));
+const D1={prepare(sql){let args=[];return {bind(...values){args=values;return this},async run(){const result=db.prepare(sql).run(...args);return {meta:{changes:Number(result.changes)}}},async first(){return db.prepare(sql).get(...args)||null},async all(){return {results:db.prepare(sql).all(...args)}}}},async batch(statements){db.exec('BEGIN');try{const values=[];for(const s of statements)values.push(await s.run());db.exec('COMMIT');return values}catch(error){db.exec('ROLLBACK');throw error}}};
+const ts=Math.floor(Date.now()/1000);
+const env={DB:D1,JWT_SECRET:'s'.repeat(64),INVENTORY_SECRET:'i'.repeat(64),CORS_ALLOWED_ORIGIN:'https://example.test'};
+function ctx(path='/api/orders',method='POST',payload={}) {const url=new URL(`https://example.test${path}`);return {env,url,request:new Request(url,{method,headers:{'content-type':'application/json','CF-Connecting-IP':'192.0.2.1'},...(method==='GET'?{}:{body:JSON.stringify(payload)})}),params:{},user:null,sessionToken:'guest-one'};}
+function order(id,status='EXPIRED',email=`${id}@example.test`,ip=null){db.prepare("INSERT INTO orders(id,order_no,idempotency_key,email,session_hash,status,payment_method,wallet_address,crypto_amount,fiat_amount,expires_at,created_at,updated_at,checkout_ip_hash) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)").run(id,id,id,email,id,status,'usdt_bep20','0xwallet','1.000123','7.20',status==='EXPIRED'?ts-1:ts+1800,ts-100,ts,ip);return db.prepare('SELECT * FROM orders WHERE id=?').get(id);}
+db.prepare("INSERT INTO categories(id,name,created_at,updated_at) VALUES('cat','cat',?,?)").run(ts,ts);
+db.prepare("INSERT INTO products(id,title,base_price,category_id,delivery_type,created_at,updated_at) VALUES('local','local','1','cat','LOCAL',?,?)").run(ts,ts);
+db.prepare("INSERT INTO products(id,title,base_price,category_id,delivery_type,created_at,updated_at) VALUES('api','api','1','cat','API',?,?)").run(ts,ts);
+function item(oid,qty=2,product='local'){db.prepare("INSERT INTO order_items(id,order_id,product_id,product_title,quantity,unit_price,created_at) VALUES(?,?,?,?,?,'1',?)").run(`item-${oid}`,oid,product,product,qty,ts);}
+function stock(id){db.prepare("INSERT INTO inventory(id,product_id,encrypted_content,content_iv,status,created_at) VALUES(?,'local','x','y','AVAILABLE',?)").run(id,ts);}
+let count=0;function pass(name){count++;console.log(`PASS ${name}`);}
+
+const late=order('late');item(late.id);stock('card1');stock('card2');
+await settlePayment(ctx(),late,'0x'+'a'.repeat(64),10);
+assert.equal(db.prepare("SELECT count(*) n FROM inventory WHERE order_id='late' AND status='RESERVED'").get().n,2);
+assert.equal(db.prepare("SELECT status FROM orders WHERE id='late'").get().status,'PAID');pass('expired payment atomically reacquires stock');
+const shortage=order('shortage');item(shortage.id);stock('card3');
+await assert.rejects(()=>settlePayment(ctx(),shortage,'b'.repeat(64),11),/PAYMENT_STOCK_UNAVAILABLE/);
+assert.equal(db.prepare("SELECT status FROM orders WHERE id='shortage'").get().status,'EXPIRED');
+assert.equal(db.prepare("SELECT status FROM inventory WHERE id='card3'").get().status,'AVAILABLE');
+assert.equal(db.prepare("SELECT count(*) n FROM payment_events WHERE order_id='shortage'").get().n,0);pass('stock shortage rolls back payment claim and partial reservations');
+const stolen=order('stolen');item(stolen.id,1,'api');
+await assert.rejects(()=>settlePayment(ctx(),stolen,'A'.repeat(64),10));
+assert.equal(db.prepare("SELECT status FROM orders WHERE id='stolen'").get().status,'EXPIRED');pass('same TXID cannot be claimed with different casing or prefix');
+await assert.rejects(()=>settlePayment(ctx(),late,'a'.repeat(64),10));pass('repeated settlement cannot change delivered/paid order or purchase again');
+const expire=order('expire','PENDING');item(expire.id,1);db.prepare("UPDATE inventory SET status='RESERVED',order_id='expire' WHERE id='card3'").run();db.prepare("UPDATE orders SET expires_at=? WHERE id='expire'").run(ts-10);
+await expirePendingOrders(ctx());assert.equal(db.prepare("SELECT status FROM inventory WHERE id='card3'").get().status,'AVAILABLE');
+assert.equal(db.prepare("SELECT count(*) n FROM inventory WHERE order_id='late'").get().n,2);pass('expiry releases unpaid stock and preserves paid reservations');
+for(let i=0;i<3;i++)order(`limit-${i}`,'PENDING','same@example.test');
+assert.throws(()=>order('limit-4','PENDING','SAME@example.test'),/PENDING_ORDER_LIMIT/);pass('database caps pending orders across case variants and concurrent sessions');
+for(let i=0;i<10;i++)order(`ip-${i}`,'PENDING',`ip-${i}@example.test`,'one-ip');
+assert.throws(()=>order('ip-11','PENDING','other@example.test','one-ip'),/PENDING_ORDER_LIMIT/);pass('rotating emails and sessions cannot bypass pending IP cap');
+const amounts=await Promise.all(['11111111-0000-0000-0000-123456780001','22222222-0000-0000-0000-123456780001'].map(id=>uniqueCryptoAmount(ctx(),2,'same-wallet',id,ts,ts+1800)));
+assert.notEqual(amounts[0],amounts[1]);pass('parallel checkouts reserve distinct amounts even with identical suffix seeds');
+assert(!strongGuestCredential('Twitter123'));assert(!strongGuestCredential('abcdefghijklmnop'));assert(strongGuestCredential('PrivateOrder987654'));pass('new guest credentials enforce length and character diversity');
+const userPassword=await hashPassword('test-secret-password',env.JWT_SECRET);
+db.prepare("INSERT INTO users(id,username,email,password_hash,password_salt,is_super_admin,role,created_at,updated_at) VALUES('owner','owner','owner@example.test',?,?,1,'ADMIN',?,?)").run(userPassword.hash,userPassword.salt,ts,ts);
+const admin=ctx('/api/admin/payment-channels','POST');admin.user={id:'owner',username:'owner',role:'ADMIN',is_super_admin:1,session_id:'session'};
+assert.equal((await adminActionGuard(admin)).status,403);
+const reauth=ctx('/api/admin/security/reauth','POST',{action:'POST:/api/admin/payment-channels',fingerprint:await sha256('POST\n/api/admin/payment-channels\n{}'),password:'test-secret-password'});reauth.user=admin.user;
+const response=await reauthenticateAdmin(reauth);assert.equal(response.status,200);const token=(await response.json()).data.token;
+admin.request.headers.set('X-Admin-Action-Token',token);
+const other={...admin,url:new URL('https://example.test/api/admin/site-config')};assert.equal((await adminActionGuard(other)).status,403);
+const tampered={...admin,request:new Request(admin.url,{method:'POST',headers:admin.request.headers,body:'{"wallet":"changed"}'})};assert.equal((await adminActionGuard(tampered)).status,403);
+assert.equal(await adminActionGuard(admin),null);assert.equal((await adminActionGuard(admin)).status,403);pass('reauthentication token is single-use and action/session bound');
+pass('changing the request body invalidates the confirmation token');
+assert(ownerOnly('/api/admin/orders/order1/mark-paid','POST'));assert(ownerOnly('/api/admin/payment-channels','GET'));
+const ordinary={...admin,user:{...admin.user,is_super_admin:0}};assert.equal((await adminActionGuard(ordinary)).status,403);pass('ordinary administrators cannot override finance permissions');
+for(let i=0;i<10;i++){const c=ctx('/api/orders/deliver','POST',{email:'victim@example.test',query_name:`guess-${i}`});c.request.headers.set('CF-Connecting-IP',`192.0.2.${i+2}`);await requestGuard(c);}
+db.prepare('UPDATE request_limits SET request_count=30 WHERE rate_key=?').run(await sha256('guest-query-email:victim@example.test'));
+assert.equal((await requestGuard(ctx('/api/orders/deliver','POST',{email:'victim@example.test',query_name:'new-guess'}))).status,429);pass('delivery guessing shares email budget across guessed credentials and IPs');
+const invalid=await createOrder(ctx('/api/orders','POST',{email:'a@example.test',query_name:'PrivateOrder987654',quantity:-1}));assert.equal(invalid.status,400);pass('negative quantity is rejected before inventory work');
+const checkout=await createOrder(ctx('/api/orders','POST',{product_id:'local',payment_method:'usdt_bep20',email:'checkout@example.test',query_name:'PrivateOrder987654',quantity:1}));
+assert.equal(checkout.status,201,await checkout.clone().text());const purchased=(await checkout.json()).data.order;
+assert.equal(db.prepare('SELECT count(*) n FROM inventory WHERE order_id=?').get(purchased.id).n,1);pass('real direct checkout writes order, IP identity, amount and inventory together');
+const {createCartOrder}=await import('../src/cart.ts');
+stock('card4');
+db.prepare("INSERT INTO carts(id,owner_key,product_id,quantity,created_at,updated_at) VALUES('cart-test','s:guest-cart','local',1,?,?)").run(ts,ts);
+const cc=ctx('/api/orders/from-cart','POST',{payment_method:'usdt_bep20',email:'cart@example.test',query_name:'PrivateOrder987654'});cc.sessionToken='guest-cart';
+const cartOrder=await createCartOrder(cc);assert.equal(cartOrder.status,201,await cartOrder.clone().text());
+assert.equal(db.prepare("SELECT count(*) n FROM carts WHERE id='cart-test'").get().n,0);pass('real cart checkout preserves transactional limits and selective cart cleanup');
+const rejected=order('rejected');item(rejected.id,1,'api');
+db.prepare("INSERT INTO unmatched_transactions(id,txid,order_id,chain,reason,status,created_at) VALUES('review-rejected',?,'rejected','usdt_bep20','test','REJECTED',?)").run('c'.repeat(64),ts);
+await assert.rejects(()=>settlePayment(ctx(),rejected,'c'.repeat(64),null,'review-rejected'));
+assert.equal(db.prepare("SELECT count(*) n FROM payment_events WHERE order_id='rejected'").get().n,0);pass('rejected review cannot race into payment approval');
+const {deliver}=await import('../src/orders.ts');
+const foreign=ctx('/api/orders/deliver','POST',{order_ids:[late.id]});foreign.user={id:'owner',username:'owner',role:'ADMIN',is_super_admin:0};
+assert.deepEqual((await (await deliver(foreign)).json()).data,[]);pass('customer delivery route cannot bypass admin secret-access permissions');
+const failAuth=ctx('/api/admin/security/reauth','POST',{action:'POST:/api/admin/payment-channels',fingerprint:await sha256('POST\n/api/admin/payment-channels\n{}'),password:'wrong-password'});failAuth.user=admin.user;
+assert.equal((await reauthenticateAdmin(failAuth)).status,403);pass('incorrect password cannot mint an action token');
+db.prepare("UPDATE users SET totp_enabled=1 WHERE id='owner'").run();
+const mfaAuth=ctx('/api/admin/security/reauth','POST',{action:'POST:/api/admin/payment-channels',fingerprint:await sha256('POST\n/api/admin/payment-channels\n{}'),password:'test-secret-password'});mfaAuth.user=admin.user;
+assert.equal((await reauthenticateAdmin(mfaAuth)).status,403);pass('enabled MFA cannot be bypassed with password-only reauthentication');
+const {paymentChannels}=await import('../src/public.ts');
+const {updatePayment}=await import('../src/admin-system.ts');
+db.prepare("UPDATE payment_channels SET config_data=? WHERE id='pay-trc20'").run(JSON.stringify({key:'test-gateway-secret',wallet_address:'wallet',cny_per_usdt:'7.2'}));
+const channels=(await (await paymentChannels(admin,true)).json()).data;
+const masked=channels.find(c=>c.id==='pay-trc20').config_data.key;assert.notEqual(masked,'test-gateway-secret');
+const edit=ctx('/api/admin/payment-channels/pay-trc20','PUT',{config_data:{key:masked},channel_name:'Updated'});edit.user=admin.user;edit.params.id='pay-trc20';
+assert.equal((await updatePayment(edit)).status,200);
+assert.equal(JSON.parse(db.prepare("SELECT config_data FROM payment_channels WHERE id='pay-trc20'").get().config_data).key,'test-gateway-secret');pass('gateway secrets are masked on reads and preserved on masked edits');
+db.close();console.log(`${count} security regression checks passed`);

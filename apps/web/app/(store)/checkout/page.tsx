@@ -73,8 +73,8 @@ export default function CheckoutPage() {
       toast.error(!email.trim() ? t("product.emailRequired") : t("product.emailInvalid"))
       emailInputRef.current?.focus(); return
     }
-    if (!isLoggedIn && !/^[\p{L}\p{N}_ .-]{4,32}$/u.test(queryName.trim())) {
-      toast.error("请输入 4-32 位查询名称")
+    if (!isLoggedIn && (!/^[\p{L}\p{N}_ .-]{12,32}$/u.test(queryName.trim()) || !/\p{L}/u.test(queryName) || !/\p{N}/u.test(queryName))) {
+      toast.error("查询凭据需为12-32位，同时包含文字和数字")
       queryNameInputRef.current?.focus(); return
     }
     if (!selectedPayment) { toast.error(t("product.paymentMethod")); return }
@@ -114,12 +114,12 @@ export default function CheckoutPage() {
   if (!checkoutReady) return <div className="flex min-h-64 items-center justify-center"><span className="h-6 w-6 animate-spin rounded-full border-2 border-primary border-t-transparent" /></div>
   if (isDirectMode && !directSelection) return <div className="mx-auto max-w-xl rounded-2xl border border-border bg-card p-10 text-center"><Package className="mx-auto mb-3 h-10 w-10 text-muted-foreground/30" /><p className="text-sm text-muted-foreground">{locale === "zh" ? "购买信息已失效，请重新选择商品。" : "Your purchase selection has expired."}</p><Link href="/" className="mt-5 inline-flex h-10 items-center rounded-xl bg-primary px-5 text-sm font-bold text-primary-foreground">{locale === "zh" ? "返回商品中心" : "Back to products"}</Link></div>
 
-  return <div className="mx-auto w-full max-w-[1500px] pb-10">
+  return <div className="mx-auto w-full max-w-[1300px] pb-10">
     <div className="mb-7 flex items-end justify-between gap-4"><div><h1 className="text-3xl font-black tracking-tight">{locale === "zh" ? "订单结算" : "Checkout"}</h1><p className="mt-1 text-sm text-muted-foreground">{locale === "zh" ? "确认订单信息并提交" : "Review and submit your order"}</p></div><Link href={directSelection ? "/" : "/cart"} className="hidden items-center gap-1.5 text-sm font-medium text-muted-foreground hover:text-foreground sm:flex"><ArrowLeft className="h-4 w-4" />{locale === "zh" ? "返回" : "Back"}</Link></div>
 
     <div className="mb-8 flex items-center rounded-2xl border border-border bg-card px-4 py-4 shadow-sm sm:px-6"><span className="grid h-7 w-7 place-items-center rounded-full bg-primary text-xs font-bold text-primary-foreground">1</span><span className="ml-2 text-sm font-semibold">{locale === "zh" ? "订单结算" : "Checkout"}</span><div className="mx-3 h-px flex-1 bg-border" /><span className="grid h-7 w-7 place-items-center rounded-full border border-border text-xs text-muted-foreground">2</span><span className="ml-2 text-sm text-muted-foreground">{locale === "zh" ? "发起支付" : "Payment"}</span></div>
 
-    <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_480px]">
+    <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_420px]">
       <div className="space-y-6">
         <section className="rounded-2xl border border-border bg-card p-5 shadow-sm sm:p-6"><h2 className="mb-4 text-lg font-bold">{locale === "zh" ? "订单商品" : "Order items"}</h2><div className="space-y-3">
           {directSelection ? <OrderItem image={directSelection.product.cover_url} title={directSelection.product.title} spec={directSpec?.name} quantity={directSelection.quantity} price={directUnitPrice * directSelection.quantity} currency={directSelection.product.currency} /> : items.map(item => <OrderItem key={item.id} image={item.cover_url} title={item.product_title} spec={item.spec_name || undefined} quantity={item.quantity} price={item.subtotal} currency={item.currency} />)}
@@ -127,7 +127,7 @@ export default function CheckoutPage() {
 
         <section className="rounded-2xl border border-border bg-card p-5 shadow-sm sm:p-6"><div className="mb-5 flex items-center gap-2"><Mail className="h-5 w-5 text-primary" /><h2 className="text-lg font-bold">{locale === "zh" ? "购买信息" : "Purchase information"}</h2></div><div className="grid gap-4 sm:grid-cols-2">
           <div className={isLoggedIn ? "sm:col-span-2" : ""}><label className="mb-1.5 block text-sm font-medium">{t("product.email")}</label><input ref={emailInputRef} type="email" value={email} onChange={event => setEmail(event.target.value)} placeholder={t("product.emailPlaceholder")} className="h-11 w-full rounded-xl border border-input bg-background px-3.5 text-sm outline-none focus:ring-2 focus:ring-ring" /><p className="mt-1.5 text-xs text-muted-foreground">{t("product.emailFullHint")}</p></div>
-          {!isLoggedIn && <div><label className="mb-1.5 block text-sm font-medium">查询名称</label><input ref={queryNameInputRef} value={queryName} maxLength={32} onChange={event => setQueryName(event.target.value)} placeholder="例如：我的 Twitter 订单" className="h-11 w-full rounded-xl border border-input bg-background px-3.5 text-sm outline-none focus:ring-2 focus:ring-ring" /><p className="mt-1.5 text-xs text-muted-foreground">与邮箱一起用于跨设备查询卡密</p></div>}
+          {!isLoggedIn && <div><label className="mb-1.5 block text-sm font-medium">查询凭据</label><input ref={queryNameInputRef} value={queryName} maxLength={32} onChange={event => setQueryName(event.target.value)} placeholder="12-32 位，同时包含文字和数字" autoComplete="off" className="h-11 w-full rounded-xl border border-input bg-background px-3.5 text-sm outline-none focus:ring-2 focus:ring-ring" /><button type="button" className="mt-2 text-xs text-primary" onClick={() => setQueryName(`Q7${crypto.randomUUID().replaceAll("-", "").slice(0, 20)}`)}>生成随机查询凭据</button><p className="mt-1.5 text-xs text-muted-foreground">请勿使用公开昵称；与邮箱一起用于跨设备查询卡密，请妥善保存。</p></div>}
         </div><div className="mt-5 rounded-xl border border-emerald-500/25 bg-emerald-500/5 p-4 text-xs leading-5 text-muted-foreground"><p className="mb-1 font-semibold text-emerald-700 dark:text-emerald-400">{locale === "zh" ? "填写说明" : "Notes"}</p><p>• {locale === "zh" ? "请填写可正常接收邮件的邮箱，付款后将用于接收发货通知。" : "Use an email address that can receive delivery notifications."}</p>{!isLoggedIn && <p>• 查询名称和邮箱是游客跨设备读取订单卡密的凭证，请妥善保存。</p>}</div></section>
       </div>
 

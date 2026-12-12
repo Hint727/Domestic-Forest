@@ -11,10 +11,17 @@ import { createAdministrator, adminOrder, adminOrders, approveTx, cardsByOrder, 
 import { addCart, createCartOrder, getCart, points, removeCart, repay, updateCart } from "./cart";
 import { retryFulfillment } from "./supplier";
 import { refreshAllSupplierStocks } from "./supplier-inventory";
-import { checkHstoraProduct } from "./hstora";
+import { checkHstoraProduct, hstoraBalance } from "./hstora";
 import { requestGuard } from "./guard";
+import { getPurchaseSafety, updatePurchaseSafety, resetPurchaseBreaker } from "./purchase-safety";
+import { reauthenticateAdmin } from "./admin-actions";
 
 const router = new Router();
+router.on("GET","/api/admin/security/purchase",getPurchaseSafety);
+router.on("GET","/api/admin/security/purchase/balance",hstoraBalance);
+router.on("PUT","/api/admin/security/purchase",updatePurchaseSafety);
+router.on("POST","/api/admin/security/purchase/reset",resetPurchaseBreaker);
+router.on("POST","/api/admin/security/reauth",reauthenticateAdmin);
 router.on("POST","/api/admin/administrators",createAdministrator);
 router.on("GET", "/api/health", async () => json({ status: "ok", runtime: "cloudflare-workers" }));
 router.on("GET", "/api/auth/captcha", captcha);
@@ -126,7 +133,9 @@ export default {
       if (guest.fresh) response.headers.set("X-Session-Token", guest.token);
       return withCors(response, headers);
     } catch (error) {
-      const incidentId = id(); console.error("Unhandled Forest API error", incidentId, error); return withCors(fail(10006, "服务器内部错误", 500, { incident_id: incidentId }), headers);
+      const incidentId = id(); console.error("Unhandled Forest API error", incidentId, error);
+      if(String(error).includes("PAYMENT_STOCK_UNAVAILABLE"))return withCors(fail(40011,"库存不足，未确认发货。请补货后重试或安排退款",409),headers);
+      return withCors(fail(10006, "服务器内部错误", 500, { incident_id: incidentId }), headers);
     }
   },
   async scheduled(_controller: unknown, env: Env): Promise<void> {
@@ -136,6 +145,7 @@ export default {
     await env.DB.prepare("DELETE FROM request_limits WHERE updated_at<?").bind(now() - 172800).run();
     await env.DB.prepare("DELETE FROM sessions WHERE expires_at<? OR (revoked_at IS NOT NULL AND revoked_at<?)").bind(now(),now()-604800).run();
     await env.DB.prepare("DELETE FROM order_query_failures WHERE updated_at<?").bind(now()-604800).run();
+    await env.DB.prepare("DELETE FROM admin_action_tokens WHERE expires_at<=?").bind(now()).run();
     await retryFulfillment(env);
     await refreshAllSupplierStocks(env);
   }

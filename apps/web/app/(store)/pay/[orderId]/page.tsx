@@ -44,7 +44,7 @@ export default function PaymentPage({ params }: { params: Promise<{ orderId: str
   const [timeLeft, setTimeLeft] = useState(-1) // -1 = 等待服务端返回真实倒计时，避免闪屏
   const [refreshCooldown, setRefreshCooldown] = useState(0)
   const [isRefreshing, setIsRefreshing] = useState(false)
-  const [chainCheckStatus, setChainCheckStatus] = useState<"MATCHED" | "NOT_FOUND" | "UNAVAILABLE" | "NOT_APPLICABLE" | null>(null)
+  const [chainCheckStatus, setChainCheckStatus] = useState<"MATCHED" | "NOT_FOUND" | "UNAVAILABLE" | "NOT_APPLICABLE" | "STOCK_REQUIRED" | null>(null)
   const [chainCheckedAt, setChainCheckedAt] = useState<string>("")
   const [qrcodeUrl, setQrcodeUrl] = useState<string>("")
   const [payUrlH5, setPayUrlH5] = useState<string>("")
@@ -321,6 +321,12 @@ export default function PaymentPage({ params }: { params: Promise<{ orderId: str
         </div>
         <h1 className="mb-2 text-xl font-bold text-foreground">{t("payment.expired")}</h1>
         <p className="mb-6 text-sm text-muted-foreground">{t("payment.expiredDesc")}</p>
+        {isUsdtPayment && <div className="mb-6 w-full space-y-3 rounded-xl border border-amber-500/25 bg-amber-500/5 p-4 text-sm">
+          <p>请勿向过期订单继续转账。若此前已经转账，可重新核验，或在订单查询页提交交易哈希。</p>
+          {chainCheckStatus === "STOCK_REQUIRED" && <p role="alert" className="text-amber-700 dark:text-amber-400">已核验款项，但库存不足，暂不发货。请联系客服补货或退款，请勿重复支付。</p>}
+          <button type="button" disabled={isRefreshing || refreshCooldown>0} onClick={handleManualRefresh} className="text-primary disabled:opacity-50">{isRefreshing ? "核验中…" : "核验已有转账"}</button>
+          <Link href="/order/query" className="ml-4 text-primary">订单查询 / 提交 TXID</Link>
+        </div>}
         <Link
           href="/"
           className="inline-flex h-10 items-center rounded-lg bg-primary px-5 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
@@ -444,6 +450,7 @@ export default function PaymentPage({ params }: { params: Promise<{ orderId: str
               <div className="text-center text-xs" aria-live="polite">
                 <p className="text-muted-foreground">{t("payment.lastChecked").replace("{time}", new Date(chainCheckedAt).toLocaleTimeString())}</p>
                 {chainCheckStatus === "UNAVAILABLE" && <p className="mt-1 text-amber-600 dark:text-amber-400">{t("payment.chainUnavailable")}</p>}
+                {chainCheckStatus === "STOCK_REQUIRED" && <p role="alert" className="mt-1 text-amber-600 dark:text-amber-400">已核验款项，但库存不足。请联系客服补货或退款，请勿重复支付。</p>}
               </div>
             )}
           </div>

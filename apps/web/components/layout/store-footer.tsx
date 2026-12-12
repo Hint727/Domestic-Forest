@@ -30,7 +30,7 @@ export function StoreFooter() {
 
   return (
     <footer className="storefront-footer mt-10 border-t border-border/70 bg-card/70">
-      <div className="mx-auto grid max-w-[1500px] gap-8 px-5 py-10 sm:grid-cols-2 lg:grid-cols-[1.5fr_1fr_1fr] lg:px-8">
+      <div className="mx-auto grid max-w-[1364px] gap-8 px-5 py-10 sm:grid-cols-2 lg:grid-cols-[1.5fr_1fr_1fr] lg:px-8">
         <div className="max-w-md">
           <Link href="/" className="group mb-4 inline-flex items-center gap-3 text-2xl font-black tracking-tight text-primary">
             {config?.logo_url ? (
@@ -55,13 +55,13 @@ export function StoreFooter() {
           <h3 className="mb-3 text-sm font-bold">联系我们</h3>
           <div className="grid gap-2 text-sm text-muted-foreground">
             {telegramUrl && <a href={telegramUrl} target="_blank" rel="noopener noreferrer" className="flex w-fit items-center gap-2 hover:text-primary"><Send className="h-4 w-4" />Telegram</a>}
-            {supportEmail && <button type="button" onClick={copyEmail} className="group flex w-fit items-center gap-2 text-left hover:text-primary" title="点击复制邮箱"><Mail className="h-4 w-4" /><span>邮箱：<strong>{supportEmail}</strong></span><Copy className="ml-1 h-3.5 w-3.5 opacity-60 transition-opacity group-hover:opacity-100" /></button>}
+            {supportEmail && <div className="flex items-center gap-2"><a href={`mailto:${supportEmail}`} className="flex min-h-10 items-center gap-2 hover:text-primary"><Mail className="h-4 w-4"/>邮件联系</a><button type="button" onClick={copyEmail} aria-label="复制客服邮箱" title="复制客服邮箱" className="grid h-9 w-9 place-items-center rounded-lg text-muted-foreground hover:bg-accent hover:text-primary"><Copy className="h-3.5 w-3.5"/></button></div>}
             {config?.github_url && <a href={config.github_url} target="_blank" rel="noopener noreferrer" className="flex w-fit items-center gap-2 hover:text-primary"><GithubIcon className="h-4 w-4" />GitHub</a>}
           </div>
         </div>
       </div>
       <div className="border-t border-border/60">
-        <div className="mx-auto flex max-w-[1500px] flex-col gap-2 px-5 py-4 text-xs text-muted-foreground sm:flex-row sm:items-center sm:justify-between lg:px-8">
+        <div className="mx-auto flex max-w-[1364px] flex-col gap-2 px-5 py-4 text-xs text-muted-foreground sm:flex-row sm:items-center sm:justify-between lg:px-8">
           <p>{config?.footer_text}</p>
           <p>数字商品请在购买前确认适用条件与售后规则</p>
         </div>

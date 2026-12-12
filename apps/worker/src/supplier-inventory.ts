@@ -1,3 +1,4 @@
+import { assertNewPurchaseEnabled } from "./purchase-safety";
 import type { Env } from "./types";
 import { getHstoraProduct, hstoraStock } from "./hstora";
 import { id, now } from "./utils";
@@ -65,6 +66,7 @@ export async function liveSupplierOptions(env: Env, product: Row, quantity: numb
 }
 
 export async function requireSupplierStock(env: Env, product: Row, quantity: number, saleUnitPrice: number) {
+  await assertNewPurchaseEnabled(env);
   const split = Number(product.split_purchase_enabled) === 1, options = await liveSupplierOptions(env, product, quantity, saleUnitPrice, split);
   const available = split ? options.reduce((total,source) => total + Number(source.allocatable || 0),0) : Number(options[0]?.allocatable || 0);
   if (!options.length || available < quantity) throw new Error("供应商实时库存不足、接口异常或当前售价已无利润，请稍后重试");

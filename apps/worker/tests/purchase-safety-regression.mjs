@@ -1,0 +1,87 @@
+// Isolated SQLite + mocked chain and supplier. Never makes real network calls.
+// node --experimental-transform-types apps/worker/tests/purchase-safety-regression.mjs
+import {registerHooks} from 'node:module';
+import {DatabaseSync} from 'node:sqlite';
+import {readFileSync} from 'node:fs';
+import assert from 'node:assert/strict';
+registerHooks({resolve(specifier,context,next){try{return next(specifier,context)}catch(e){if(specifier.startsWith('.')&&!/\.[a-z]+$/.test(specifier))return next(`${specifier}.ts`,context);throw e}}});
+const safety=await import('../src/purchase-safety.ts');
+const {purchaseHstora,HstoraPendingError}=await import('../src/hstora.ts');
+const {hmac}=await import('../src/utils.ts');
+const root=new URL('../../../',import.meta.url),ts=Math.floor(Date.now()/1000);
+const migrations=['0001_product_currency.sql','0002_order_item_currency.sql','0003_request_limits.sql','0004_inventory_dedup.sql','0006_inventory_reservation_time.sql','0007_product_supplier_sources.sql','0008_split_supplier_purchases.sql','0012_order_query_name.sql','0013_secure_order_query.sql','0017_manual_delivery_confirmation.sql','0018_super_admin.sql','0019_checkout_security.sql','0020_purchase_safety.sql'];
+let charges=0,chainValid=true,networkFailure=false,supplierProcessing=false,actualCost=1,existingLookup=false,tronResult='SUCCESS',tronMismatch=false;
+const wallet='0x'+'1'.repeat(40),tx='0x'+'a'.repeat(64);
+globalThis.fetch=async(input,init={})=>{
+  const url=String(input);
+  if(url.startsWith('https://api.trongrid.io/v1/transactions/'))return Response.json({data:[{event_name:'Transfer',contract_address:'TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t',result:{to:'0x'+'0'.repeat(40),value:'10000000'},block_timestamp:(ts-10)*1000,block_number:1000}]});
+  if(url==='https://api.trongrid.io/walletsolidity/gettransactioninfobyid')return Response.json({id:(tronMismatch?'b':'a').repeat(64),receipt:{result:tronResult}});
+  if(url.includes('bsc-dataseed')||url.includes('bsc-rpc')){
+    const body=JSON.parse(init.body),receipt={status:'0x1',blockNumber:'0xf00',logs:chainValid?[{address:'0x55d398326f99059ff775485246999027b3197955',topics:['0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef','0x'+'0'.repeat(64),'0x'+wallet.slice(2).padStart(64,'0')],data:'0x'+(10n*10n**18n).toString(16)}]:[]};
+    const result=body.method==='eth_getTransactionReceipt'?receipt:body.method==='eth_blockNumber'?'0x1000':{timestamp:'0x'+(ts-10).toString(16)};
+    return Response.json({result});
+  }
+  if(url.startsWith('https://hstora.com/api/v1/orders/lookup'))return existingLookup?Response.json({success:true,data:{id:'existing-upstream',quantity:1,status:supplierProcessing?'processing':'delivered',delivery:{available:!supplierProcessing,items:supplierProcessing?[]:['mock-existing-delivery']}}}):Response.json({success:false},{status:404});
+  if(url==='https://hstora.com/api/v1/products/9097')return Response.json({success:true,data:{id:9097,price:1,currency:'USD',stock_available:100,delivery_type:'auto'}});
+  if(url==='https://hstora.com/api/v1/orders'&&init.method==='POST'){
+    charges++;if(networkFailure)throw new Error('simulated response timeout after dispatch');
+    const body=JSON.parse(init.body);
+    return Response.json({success:true,data:{id:'supplier-1',external_order_id:body.external_order_id,quantity:body.quantity,status:supplierProcessing?'processing':'delivered',total_amount:actualCost,currency:'USD',delivery:{available:!supplierProcessing,items:supplierProcessing?[]:Array(body.quantity).fill('mock-delivery')}}});
+  }
+  throw new Error('Unexpected network destination in isolated test');
+};
+function fixture(){
+ const db=new DatabaseSync(':memory:');db.exec(readFileSync(new URL('deploy/cloudflare/schema.sql',root),'utf8'));
+ for(const m of migrations)db.exec(readFileSync(new URL(`deploy/cloudflare/migrations/${m}`,root),'utf8'));
+ const DB={prepare(sql){let args=[];return{bind(...a){args=a;return this},async first(){return db.prepare(sql).get(...args)||null},async all(){return{results:db.prepare(sql).all(...args)}},async run(){const r=db.prepare(sql).run(...args);return{meta:{changes:Number(r.changes)}}}}},async batch(statements){db.exec('BEGIN');try{const out=[];for(const s of statements)out.push(await s.run());db.exec('COMMIT');return out}catch(e){db.exec('ROLLBACK');throw e}}};
+ const env={DB,JWT_SECRET:'j'.repeat(64),INVENTORY_SECRET:'i'.repeat(64),PURCHASE_AUTH_SECRET:'p'.repeat(64),HSTORA_API_KEY:'mock-only',HSTORA_API_SECRET:'mock-only-secret',BSC_CONFIRMATIONS:'12'};
+ db.prepare("INSERT INTO categories(id,name,created_at,updated_at) VALUES('c','c',?,?)").run(ts,ts);
+ db.prepare("INSERT INTO products(id,title,base_price,currency,category_id,delivery_type,supplier_code,external_product_id,created_at,updated_at) VALUES('p','p','10','USDT','c','API','hstora','9097',?,?)").run(ts,ts);
+ const order={id:crypto.randomUUID(),payment_method:'usdt_bep20',wallet_address:wallet,crypto_amount:'10.000000',created_at:ts-20,expires_at:ts+1800};
+ db.prepare("INSERT INTO orders(id,order_no,idempotency_key,status,payment_method,wallet_address,crypto_amount,fiat_amount,expires_at,created_at,updated_at,txid) VALUES(?,?,?,'PAID',?,?,?,?,?,?,?,?)").run(order.id,order.id,order.id,order.payment_method,wallet,order.crypto_amount,'72',order.expires_at,order.created_at,ts,tx);
+ const item={id:crypto.randomUUID(),order_id:order.id,product_id:'p',spec_id:null,quantity:1,unit_price:'10.000000',currency:'USDT'};
+ db.prepare("INSERT INTO order_items(id,order_id,product_id,product_title,quantity,unit_price,currency,created_at) VALUES(?,?,?,'p',?,?,?,?)").run(item.id,item.order_id,'p',1,item.unit_price,item.currency,ts);
+ db.prepare("INSERT INTO payment_events(txid,order_id,chain,verified_at) VALUES(?,?,'usdt_bep20',?)").run(tx,order.id,ts);
+ const product={id:'p',external_product_id:'9097',currency:'USDT'};
+ async function configure(overrides={}){const config={...safety.defaultPurchasePolicy,enabled:true,...overrides},payload=JSON.stringify(config),signature=await hmac(env.PURCHASE_AUTH_SECRET,`purchase-policy-v1:${payload}`);db.prepare('UPDATE purchase_control SET config_json=?,signature=?,tripped_at=NULL,trip_reason=NULL WHERE id=1').run(payload,signature);}
+ async function seal(){await(await safety.sealCheckout(env,order,[item])).run();}
+ return {db,env,order,item,product,configure,seal};
+}
+let passes=0;const pass=name=>{passes++;console.log(`PASS ${name}`)};
+async function scenario(name,fn){charges=0;chainValid=true;networkFailure=false;supplierProcessing=false;actualCost=1;existingLookup=false;tronResult='SUCCESS';tronMismatch=false;const f=fixture();try{await fn(f);pass(name)}finally{f.db.close()}}
+await scenario('PAID status alone cannot spend supplier funds',async f=>{await f.configure();await assert.rejects(()=>purchaseHstora(f.env,f.item,f.product,'idem'),/原始订单签名/);assert.equal(charges,0)});
+await scenario('disabled master switch blocks the actual POST',async f=>{await f.configure({enabled:false});await f.seal();await assert.rejects(()=>purchaseHstora(f.env,f.item,f.product,'idem'),/暂停/);assert.equal(charges,0)});
+await scenario('forged signature cannot authorize a purchase',async f=>{await f.configure();await f.seal();f.db.prepare("UPDATE purchase_order_snapshots SET signature='forged'").run();await assert.rejects(()=>purchaseHstora(f.env,f.item,f.product,'idem'));assert.equal(charges,0)});
+await scenario('changed paid order amount is detected',async f=>{await f.configure();await f.seal();f.db.prepare("UPDATE orders SET crypto_amount='1.000000'").run();await assert.rejects(()=>purchaseHstora(f.env,f.item,f.product,'idem'),/快照/);assert.equal(charges,0)});
+await scenario('changed order item quantity is detected',async f=>{await f.configure();await f.seal();f.db.prepare('UPDATE order_items SET quantity=100').run();await assert.rejects(()=>purchaseHstora(f.env,f.item,f.product,'idem'));assert.equal(charges,0)});
+await scenario('fake D1 payment receipt fails live chain verification',async f=>{await f.configure();await f.seal();chainValid=false;await assert.rejects(()=>purchaseHstora(f.env,f.item,f.product,'idem'),/链上付款/);assert.equal(charges,0)});
+await scenario('valid evidence and budget permit exactly one charge',async f=>{await f.configure();await f.seal();const r=await purchaseHstora(f.env,f.item,f.product,'idem');assert.equal(charges,1);assert.equal(r.items.length,1);await assert.rejects(()=>purchaseHstora(f.env,f.item,f.product,'idem'));assert.equal(charges,1)});
+await scenario('single purchase limit stops before POST',async f=>{await f.configure({single_micros:500000});await f.seal();await assert.rejects(()=>purchaseHstora(f.env,f.item,f.product,'idem'),/单笔/);assert.equal(charges,0)});
+await scenario('hour limit stops before POST',async f=>{await f.configure({hour_micros:500000});await f.seal();await assert.rejects(()=>purchaseHstora(f.env,f.item,f.product,'idem'),/小时/);assert.equal(charges,0)});
+await scenario('day limit stops before POST',async f=>{await f.configure({day_micros:500000});await f.seal();await assert.rejects(()=>purchaseHstora(f.env,f.item,f.product,'idem'),/每日/);assert.equal(charges,0)});
+await scenario('individual limit switches can be disabled without disabling proof checks',async f=>{await f.configure({single_enabled:false,single_micros:1,hour_enabled:false,hour_micros:1,day_enabled:false,day_micros:1});await f.seal();await purchaseHstora(f.env,f.item,f.product,'idem');assert.equal(charges,1)});
+await scenario('uncertain timeout holds budget and cannot repeat POST',async f=>{await f.configure();await f.seal();networkFailure=true;await assert.rejects(()=>purchaseHstora(f.env,f.item,f.product,'idem'));assert.equal(charges,1);assert.equal(f.db.prepare('SELECT status FROM supplier_spend_authorizations').get().status,'UNCERTAIN');await assert.rejects(()=>purchaseHstora(f.env,f.item,f.product,'idem'));assert.equal(charges,1)});
+await scenario('actual charge exceeding quote opens circuit and records alert',async f=>{await f.configure();await f.seal();actualCost=2;await purchaseHstora(f.env,f.item,f.product,'idem');assert(f.db.prepare('SELECT tripped_at FROM purchase_control').get().tripped_at);assert(f.db.prepare("SELECT count(*) n FROM purchase_security_alerts WHERE code='CIRCUIT_OPEN'").get().n)});
+await scenario('manual delivery waiting does not become a failure',async f=>{await f.configure();await f.seal();supplierProcessing=true;await assert.rejects(()=>purchaseHstora(f.env,f.item,f.product,'idem'),HstoraPendingError);assert.equal(f.db.prepare('SELECT status FROM supplier_spend_authorizations').get().status,'CONFIRMED');assert.equal(charges,1)});
+await scenario('tampering with budget JSON invalidates its signature',async f=>{await f.configure();await f.seal();f.db.prepare("UPDATE purchase_control SET config_json=json_set(config_json,'$.hour_enabled',json('false'))").run();await assert.rejects(()=>purchaseHstora(f.env,f.item,f.product,'idem'),/签名/);assert.equal(charges,0)});
+await scenario('parallel split authorizations cannot exceed paid quantity',async f=>{await f.configure();await f.seal();const r=await Promise.allSettled([safety.authorizePurchase(f.env,f.item,'part1','9097',1000000),safety.authorizePurchase(f.env,f.item,'part2','9097',1000000)]);assert.equal(r.filter(v=>v.status==='fulfilled').length,1)});
+async function secondItem(f){const second={...f.item,id:crypto.randomUUID()};f.db.prepare("INSERT INTO order_items(id,order_id,product_id,product_title,quantity,unit_price,currency,created_at) VALUES(?,?,?,'p',?,?,?,?)").run(second.id,second.order_id,'p',1,second.unit_price,second.currency,ts);await(await safety.sealCheckout(f.env,f.order,[f.item,second])).run();return second;}
+await scenario('parallel orders cannot overrun hourly budget',async f=>{await f.configure({hour_micros:1500000});const second=await secondItem(f);const r=await Promise.allSettled([safety.authorizePurchase(f.env,f.item,'part1','9097',1000000),safety.authorizePurchase(f.env,second,'part2','9097',1000000)]);assert.equal(r.filter(v=>v.status==='fulfilled').length,1);assert.equal(f.db.prepare('SELECT sum(cost_micros) n FROM supplier_spend_authorizations').get().n,1000000)});
+await scenario('rapid repeated purchases open the circuit before excess charge',async f=>{await f.configure({burst_count:1});const second=await secondItem(f);await safety.authorizePurchase(f.env,f.item,'part1','9097',1000000);await assert.rejects(()=>safety.authorizePurchase(f.env,second,'part2','9097',1000000),/短时间/);assert(f.db.prepare('SELECT tripped_at FROM purchase_control').get().tripped_at);assert.equal(charges,0)});
+await scenario('multiple failed supplier orders open the circuit',async f=>{await f.configure();await safety.recordSupplierFailure(f.env,'failed-1');await safety.recordSupplierFailure(f.env,'failed-2');await safety.recordSupplierFailure(f.env,'failed-3');assert(f.db.prepare('SELECT tripped_at FROM purchase_control').get().tripped_at)});
+await scenario('failure circuit can be disabled explicitly',async f=>{await f.configure({breaker_enabled:false});await safety.recordSupplierFailure(f.env,'failed-1');await safety.recordSupplierFailure(f.env,'failed-2');await safety.recordSupplierFailure(f.env,'failed-3');assert.equal(f.db.prepare('SELECT tripped_at FROM purchase_control').get().tripped_at,null)});
+await scenario('missing or reused signing key prevents procurement',async f=>{await f.configure();await f.seal();f.env.PURCHASE_AUTH_SECRET=f.env.JWT_SECRET;await assert.rejects(()=>purchaseHstora(f.env,f.item,f.product,'idem'),/密钥/);assert.equal(charges,0)});
+await scenario('paused procurement still retrieves already purchased delivery',async f=>{existingLookup=true;f.env.PURCHASE_AUTH_SECRET=undefined;const result=await purchaseHstora(f.env,f.item,f.product,'idem');assert.equal(result.orderId,'existing-upstream');assert.equal(charges,0)});
+await scenario('paused procurement can still wait for manual delivery',async f=>{existingLookup=true;supplierProcessing=true;await assert.rejects(()=>purchaseHstora(f.env,f.item,f.product,'idem'),HstoraPendingError);assert.equal(charges,0)});
+await scenario('scheduled retry uses the original order item rather than the job ID',async f=>{
+ existingLookup=true;
+ f.db.prepare("INSERT INTO product_supplier_sources(id,product_id,supplier_code,external_product_id,equivalence_confirmed,created_at,updated_at) VALUES('source1','p','hstora','9097',1,?,?)").run(ts,ts);
+ f.db.prepare("INSERT INTO fulfillment_jobs(id,order_item_id,supplier_code,idempotency_key,supplier_source_id,status,created_at,updated_at) VALUES('job-id',?,'hstora','retry-key','source1','PROCESSING',?,?)").run(f.item.id,ts-600,ts-600);
+ const {retryFulfillment}=await import('../src/supplier.ts');await retryFulfillment(f.env);
+ assert.equal(f.db.prepare("SELECT status FROM fulfillment_jobs WHERE id='job-id'").get().status,'SUCCEEDED');assert.equal(f.db.prepare('SELECT count(*) n FROM fulfillment_jobs').get().n,1);assert.equal(charges,0);
+});
+async function tronOrder(f){f.order.payment_method='usdt_trc20';f.order.wallet_address='T9yD14Nj9j7xAB4dbGeiX9h8unkKHxuWwb';f.db.prepare("UPDATE orders SET payment_method=?,wallet_address=?,txid=?").run(f.order.payment_method,f.order.wallet_address,'a'.repeat(64));f.db.prepare("UPDATE payment_events SET chain='usdt_trc20',txid=?").run('a'.repeat(64));await f.configure();await f.seal();}
+await scenario('successful solidified TRON evidence can authorize procurement',async f=>{await tronOrder(f);await purchaseHstora(f.env,f.item,f.product,'idem');assert.equal(charges,1)});
+await scenario('failed solidified TRON receipt cannot be overridden by an event',async f=>{await tronOrder(f);tronResult='REVERT';await assert.rejects(()=>purchaseHstora(f.env,f.item,f.product,'idem'));assert.equal(charges,0)});
+await scenario('TRON receipt must belong to the supplied transaction',async f=>{await tronOrder(f);tronMismatch=true;await assert.rejects(()=>purchaseHstora(f.env,f.item,f.product,'idem'));assert.equal(charges,0)});
+console.log(`${passes} procurement safety checks passed (all network mocked)`);

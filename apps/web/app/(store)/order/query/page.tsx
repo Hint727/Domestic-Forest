@@ -253,7 +253,7 @@ export default function OrderQueryPage() {
   }, [txidInput, t, doSearch, queryValue])
 
   return (
-    <div className="mx-auto flex w-full max-w-5xl flex-col gap-6 pb-10">
+    <div className="mx-auto flex w-full max-w-[1300px] flex-col gap-6 pb-10">
       {/* Header */}
       <div className="mb-1">
         <h1 className="text-3xl font-black tracking-tight text-foreground">{t("order.query")}</h1>

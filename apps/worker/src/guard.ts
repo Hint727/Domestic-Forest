@@ -1,5 +1,6 @@
 import type { Context } from "./types";
 import { fail, now, sha256 } from "./utils";
+import { adminActionGuard } from "./admin-actions";
 
 type Row = Record<string, any>;
 
@@ -12,6 +13,7 @@ async function increment(ctx: Context, scope: string, limit: number) {
   const device = ctx.request.headers.get("X-Device-Id")?.trim();
   const ip = ctx.request.headers.get("CF-Connecting-IP")?.trim();
   const identities = Array.from(new Set([
+    scope.startsWith("admin-reauth:") ? "account" : "",
     device ? `device:${device}` : "",
     ip ? `ip:${ip}` : "",
   ].filter(Boolean)));
@@ -37,12 +39,20 @@ async function verifyTurnstile(ctx: Context) {
   if (ip) form.set("remoteip", ip);
   const response = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", { method: "POST", body: form });
   if (!response.ok) return false;
-  const result = await response.json() as { success?: boolean };
-  return result.success === true;
+  const result = await response.json() as { success?: boolean; hostname?: string };
+  let hostname:string;
+  try { hostname=new URL(ctx.env.CORS_ALLOWED_ORIGIN).hostname; } catch { return false; }
+  return result.success === true && result.hostname === hostname;
 }
 
 export async function requestGuard(ctx: Context): Promise<Response | null> {
-  if (ctx.user?.role === "ADMIN") return null;
+  if (ctx.user?.role === "ADMIN" && ctx.url.pathname.startsWith("/api/admin/")) {
+    if(ctx.url.pathname === "/api/admin/security/reauth") {
+      if(!(await increment(ctx,`admin-reauth:${ctx.user.id}`,120)))return fail(10008,"验证尝试过多，请稍后重试",429);
+      return null;
+    }
+    return adminActionGuard(ctx);
+  }
   const values = await configs(ctx);
   const path = ctx.url.pathname;
 
@@ -62,6 +72,17 @@ export async function requestGuard(ctx: Context): Promise<Response | null> {
   ];
   const rule = rules.find(([pattern]) => pattern.test(path));
   if (!rule) return null;
+
+  // A changing guessed query credential must not create a fresh guessing budget.
+  if (["order-query","order-deliver"].includes(rule[1])) {
+    const payload=await ctx.request.clone().json().catch(()=>({})) as Row;
+    const email=String(payload.email || payload.emails?.[0] || "").trim().toLowerCase();
+    if(email) {
+      const key=await sha256(`guest-query-email:${email}`), windowId=Math.floor(now()/900);
+      const row=await ctx.env.DB.prepare("INSERT INTO request_limits(rate_key,window_id,request_count,updated_at) VALUES(?,?,1,?) ON CONFLICT(rate_key,window_id) DO UPDATE SET request_count=request_count+1,updated_at=excluded.updated_at RETURNING request_count").bind(key,windowId,now()).first<Row>();
+      if(Number(row?.request_count)>30)return fail(10008,"此查询凭据尝试过多，请 15 分钟后重试",429);
+    }
+  }
 
   if (values.device_rate_limit_enabled !== "false") {
     const limit = Math.max(1, Number(values[rule[2]] || rule[3]));

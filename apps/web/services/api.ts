@@ -42,6 +42,22 @@ import type {
 
 const API_BASE = "/api"
 
+export interface PurchasePolicy {
+  enabled:boolean; single_enabled:boolean; single_micros:number; hour_enabled:boolean; hour_micros:number;
+  day_enabled:boolean; day_micros:number; breaker_enabled:boolean; burst_count:number; burst_seconds:number; failure_count:number;
+}
+export interface PurchaseSafetyState {
+  config:PurchasePolicy; configured:boolean; secret_ready:boolean; tripped_at:number|null; trip_reason:string|null;
+  usage:{hour_micros:number;day_micros:number;uncertain_count:number|null};
+  alerts:Array<{code:string;message:string;order_id:string|null;created_at:number}>;
+}
+export const purchaseSafetyApi={
+  get:()=>request<PurchaseSafetyState>("/admin/security/purchase"),
+  balance:()=>request<{balance:number;pending_balance:number;currency:string}>("/admin/security/purchase/balance"),
+  save:(config:PurchasePolicy)=>request<PurchaseSafetyState>("/admin/security/purchase",{method:"PUT",body:JSON.stringify(config)}),
+  reset:(reason:string)=>request<PurchaseSafetyState>("/admin/security/purchase/reset",{method:"POST",body:JSON.stringify({reason})}),
+}
+
 // ============================================================
 // Error
 // ============================================================
@@ -205,7 +221,8 @@ async function fetchWithGetRetry(url: string, options: RequestInit): Promise<Res
 
 async function request<T>(
   path: string,
-  options: RequestInit = {}
+  options: RequestInit = {},
+  confirmed = false
 ): Promise<T> {
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
@@ -246,6 +263,14 @@ async function request<T>(
       handleUnauthorized()
     }
     const body = await res.json().catch(() => ({ code: res.status, message: res.statusText }))
+    if(body.code === 10011 && !confirmed && typeof window !== "undefined") {
+      const method=(options.method || "GET").toUpperCase()
+      const digest=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(`${method}\n${API_BASE}${path}\n${method==='GET'?'':String(options.body || "")}`))
+      const fingerprint=btoa(String.fromCharCode(...new Uint8Array(digest)))
+      const token=await new Promise<string | null>(resolve=>window.dispatchEvent(new CustomEvent("forest-admin-confirm",{detail:{action:`${method}:${API_BASE}${path.split("?")[0]}`,fingerprint,resolve}})))
+      if(token)return request<T>(path,{...options,headers:{...headers,"X-Admin-Action-Token":token}},true)
+      throw new ApiError(10011,"已取消敏感操作")
+    }
     throw new ApiError(body.code || res.status, body.message || res.statusText, body.params)
   }
 
@@ -363,7 +388,7 @@ export const orderApi = {
   getStatus: (orderId: string) =>
     request<{ order_id: string; status: OrderStatus; expires_at: string; remaining_seconds: number; payment_url?: string }>(`/orders/${orderId}/status`),
   refreshStatus: (orderId: string) =>
-    request<{ order_id: string; status: OrderStatus; expires_at: string; remaining_seconds: number; payment_url?: string; chain_check_status?: "MATCHED" | "NOT_FOUND" | "UNAVAILABLE" | "NOT_APPLICABLE"; chain_checked_at?: string }>(`/orders/${orderId}/refresh`, { method: "POST" }),
+    request<{ order_id: string; status: OrderStatus; expires_at: string; remaining_seconds: number; payment_url?: string; chain_check_status?: "MATCHED" | "NOT_FOUND" | "UNAVAILABLE" | "NOT_APPLICABLE" | "STOCK_REQUIRED"; chain_checked_at?: string }>(`/orders/${orderId}/refresh`, { method: "POST" }),
   query: (data: { order_id?: string; order_no?: string; query_name?: string; email?: string; order_ids?: string[]; emails?: string[] }) =>
     request<OrderBrief[]>("/orders/query", { method: "POST", body: JSON.stringify(data) }),
   deliver: (data: { order_ids: string[]; query_name?: string; email?: string }) =>
