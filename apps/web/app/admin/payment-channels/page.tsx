@@ -125,6 +125,18 @@ export default function AdminPaymentChannelsPage() {
     sort_order: "",
   })
   const [configData, setConfigData] = useState<Record<string, string>>({})
+  const [liveRate, setLiveRate] = useState<{rate:number;updatedAt:number}|null>(null)
+  useEffect(() => {
+    if (!showModal || configData.rate_mode !== "auto") { setLiveRate(null); return }
+    let active = true
+    const controller = new AbortController()
+    setLiveRate(null)
+    void fetch("/api/reference-rate", { signal: controller.signal }).then(r => r.json()).then(data => {
+      if (active && data.available && typeof data.rate === "number" && Number.isFinite(data.rate) && data.rate > 0) setLiveRate(data)
+    }).catch(() => undefined)
+    return () => { active = false; controller.abort() }
+  }, [showModal, configData.rate_mode])
+
   const [formErrors, setFormErrors] = useState<Record<string, boolean>>({})
   const providerBtnRef = useRef<HTMLButtonElement>(null)
   const channelNameRef = useRef<HTMLInputElement>(null)
@@ -221,7 +233,7 @@ export default function AdminPaymentChannelsPage() {
       channel_code: autoChannel?.code ?? "",
       channel_name: autoChannel?.name ?? "",
     }))
-    setConfigData({})
+    setConfigData(provider.type === "usdt" ? { mode: "direct", rate_mode: "auto", cny_per_usdt: "7.20" } : {})
     setProviderDropdownOpen(false)
     setFormErrors(prev => ({ ...prev, provider: false }))
   }
@@ -602,9 +614,23 @@ export default function AdminPaymentChannelsPage() {
                   </button>
                 )}
               </div>
+              {currentProvider.type === "usdt" && <div className="space-y-2 rounded-lg border border-border bg-background p-3">
+                <label className="flex flex-col gap-1 text-xs font-medium text-muted-foreground">汇率更新方式
+                  <select value={configData.rate_mode || "manual"} onChange={event => handleConfigChange("rate_mode",event.target.value)} className="h-9 rounded-md border border-input bg-background px-3 text-sm text-foreground">
+                    <option value="auto">自动更新（ExchangeRate-API，每日更新）</option>
+                    <option value="manual">手动设置</option>
+                  </select>
+                </label>
+                {configData.rate_mode === "auto" ? <>
+                  <p className="text-sm">{liveRate ? `当前参考汇率：1 USDT ≈ ￥${liveRate.rate.toFixed(4)}` : "暂未获取到自动汇率，下单时由服务器获取；获取失败使用下方备用汇率。"}</p>
+                  {liveRate && <p className="text-xs text-muted-foreground">数据更新时间：{new Date(liveRate.updatedAt).toLocaleString()}</p>}
+                  <p className="text-xs leading-5 text-muted-foreground">按 1 USDT ≈ 1 USD 换算，并非秒级 USDT 市场报价。人民币商品按下单时汇率换算；USDT 商品的 USDT 标价不变。订单创建后应付金额锁定，后续汇率变化不影响该订单。</p>
+                  <a href="https://www.exchangerate-api.com" target="_blank" rel="noopener noreferrer" className="text-xs text-primary underline">Rates By Exchange Rate API</a>
+                </> : <p className="text-xs text-muted-foreground">使用下方手动汇率；已有订单金额不会重新计算。</p>}
+              </div>}
               {currentProvider.configFields.map((field) => (
                 <div key={field.key} className="flex flex-col gap-1">
-                  <label className="text-xs font-medium text-muted-foreground">{field.label}</label>
+                  <label className="text-xs font-medium text-muted-foreground">{field.key === "cny_per_usdt" && configData.rate_mode === "auto" ? "备用汇率（自动获取失败时使用）" : field.label}</label>
                   <input
                     type={field.type === "password" && !showKeys ? "password" : "text"}
                     className="h-9 rounded-md border border-input bg-background px-3 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"

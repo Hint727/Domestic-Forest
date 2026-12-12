@@ -1,3 +1,4 @@
+import { resolvePaymentRate, paymentRateRecord } from "./payment-rate";
 import { sealCheckout, PurchaseSafetyBlocked } from "./purchase-safety";
 import { strongGuestCredential, expirePendingOrders, checkoutError, checkoutIp } from "./checkout-security";
 import type { Context } from "./types";
@@ -67,13 +68,14 @@ export async function createCartOrder(ctx: Context) {
     if (row.delivery_type === "API") { try { await requireSupplierStock(ctx.env,{ ...row, id: row.product_id },row.quantity,row.unit_price); } catch (error) { return fail(error instanceof PurchaseSafetyBlocked?60002:30002,`${row.title}：${error instanceof Error ? error.message : "供应商实时库存不足"}`,409); } }
     pricedItems.push(row);
   }
-  const config = JSON.parse(channel.config_data || "{}"), total = Number(pricedItems.reduce((sum, row) => sum + row.unit_price * row.quantity, 0).toFixed(6)), rate = Number(config.cny_per_usdt || ctx.env.CNY_PER_USDT || 7.2);
+  const config = JSON.parse(channel.config_data || "{}"), total = Number(pricedItems.reduce((sum, row) => sum + row.unit_price * row.quantity, 0).toFixed(6)), quote = await resolvePaymentRate(ctx.env,config), rate = quote.rate;
   if (!Number.isFinite(rate) || !(rate > 0) || !Number.isFinite(total) || total <= 0) return fail(50001, "USDT 汇率配置错误");
   const oid = id(), ts = now(), expires = ts + (await configNumber(ctx, "order_expire_minutes", 30)) * 60, statements = [];
   await expirePendingOrders(ctx);
   const cryptoAmount = await uniqueCryptoAmount(ctx, currency === "USDT" ? total : total / rate, String(config.wallet_address), oid, ts, expires);
   const fiatAmount = currency === "USDT" ? money(total * rate) : money(total);
   statements.push(ctx.env.DB.prepare("INSERT INTO orders(id,order_no,idempotency_key,owner_id,session_hash,email,query_name,query_name_hash,status,order_type,payment_method,wallet_address,crypto_amount,fiat_amount,expires_at,created_at,updated_at,checkout_ip_hash) VALUES(?,?,?,?,?,?,NULL,?,'PENDING','CART',?,?,?,?,?,?,?,?)").bind(oid, `F${Date.now()}${Math.floor(Math.random() * 900 + 100)}`, idem, ctx.user?.id || null, ctx.user ? null : ctx.sessionToken, email, queryNameHash, String(data.payment_method), String(config.wallet_address), cryptoAmount, fiatAmount, expires, ts, ts, await checkoutIp(ctx)));
+  statements.push(paymentRateRecord(ctx,oid,quote));
   for (const row of pricedItems) {
     row.order_item_id=id();
     statements.push(ctx.env.DB.prepare("INSERT INTO order_items(id,order_id,product_id,spec_id,product_title,spec_name,quantity,unit_price,currency,created_at) VALUES(?,?,?,?,?,?,?,?,?,?)").bind(row.order_item_id, oid, row.product_id, row.spec_id, row.title, row.spec_name, row.quantity, decimal(row.unit_price), currency, ts));

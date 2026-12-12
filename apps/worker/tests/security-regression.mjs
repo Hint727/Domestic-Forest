@@ -180,4 +180,41 @@ try{
  }
  pass('rate timeout, redirect and invalid response hide optional estimates without failing the page');
 }finally{globalThis.fetch=savedFetch;}
+const {resolvePaymentRate,validPaymentRateConfig}=await import('../src/payment-rate.ts');
+const fxFetch=globalThis.fetch;
+try{
+ globalThis.fetch=async()=>{throw new Error('Manual mode must not request rates')};
+ assert.equal((await resolvePaymentRate(env,{cny_per_usdt:'6.7'})).rate,6.7);
+ assert.equal((await resolvePaymentRate(env,{rate_mode:'auto',cny_per_usdt:'6.7'})).fallback,true);
+ pass('legacy manual channels stay unchanged and automatic failures use the configured backup rate');
+ assert.equal(validPaymentRateConfig({rate_mode:'auto',cny_per_usdt:'0'}),false);
+ assert.equal(validPaymentRateConfig({rate_mode:'untrusted',cny_per_usdt:'7'}),false);
+ assert.equal(validPaymentRateConfig({rate_mode:'auto',cny_per_usdt:'7'}),true);
+ pass('invalid payment rate mode and backup rate are rejected');
+ db.prepare("INSERT INTO products(id,title,base_price,currency,category_id,delivery_type,created_at,updated_at) VALUES('fx-product','fx-product','14','CNY','cat','LOCAL',?,?)").run(ts,ts);
+ for(let n=0;n<3;n++)db.prepare("INSERT INTO inventory(id,product_id,encrypted_content,content_iv,status,created_at) VALUES(?,'fx-product','x','y','AVAILABLE',?)").run(`fx-stock-${n}`,ts);
+ db.prepare("UPDATE payment_channels SET config_data=? WHERE id='pay-trc20'").run(JSON.stringify({rate_mode:'auto',cny_per_usdt:'6.7',wallet_address:'fx-wallet'}));
+ globalThis.fetch=async()=>Response.json(ratePayload);
+ const fxContext=ctx('/api/orders','POST',{product_id:'fx-product',payment_method:'usdt_trc20',email:'fx@example.test',query_name:'FxCheckout123456',quantity:1});fxContext.sessionToken='fx-direct';fxContext.request.headers.set('CF-Connecting-IP','198.51.100.20');
+ const fxResult=await createOrder(fxContext);assert.equal(fxResult.status,201,await fxResult.clone().text());const fxOrder=(await fxResult.json()).data.order;
+ const storedFx=db.prepare('SELECT * FROM orders WHERE id=?').get(fxOrder.id);
+ assert.equal(Math.floor(Number(storedFx.crypto_amount)),2);assert.equal(Number(storedFx.fiat_amount),14);
+ const logRate=JSON.parse(db.prepare("SELECT detail FROM operation_logs WHERE target_id=? AND action='ORDER_EXCHANGE_RATE'").get(fxOrder.id).detail);assert.equal(logRate.rate,7);assert.equal(logRate.fallback,false);
+ pass('direct CNY checkout uses server automatic FX and atomically records its rate snapshot');
+ db.prepare("INSERT INTO carts(id,owner_key,product_id,quantity,created_at,updated_at) VALUES('fx-cart','s:fx-cart-session','fx-product',1,?,?)").run(ts,ts);
+ const fxCart=ctx('/api/orders/from-cart','POST',{payment_method:'usdt_trc20',email:'fx-cart@example.test',query_name:'FxCheckout123456'});fxCart.sessionToken='fx-cart-session';fxCart.request.headers.set('CF-Connecting-IP','198.51.100.21');
+ const fxCartResult=await createCartOrder(fxCart);assert.equal(fxCartResult.status,201,await fxCartResult.clone().text());const fxCartOrder=(await fxCartResult.json()).data.order;
+ assert.equal(Math.floor(Number(db.prepare('SELECT crypto_amount FROM orders WHERE id=?').get(fxCartOrder.id).crypto_amount)),2);
+ pass('cart CNY checkout uses the same automatic payment exchange rate');
+ globalThis.fetch=async()=>Response.json({...ratePayload,rates:{CNY:8}});assert.equal((await resolvePaymentRate(env,{rate_mode:'auto',cny_per_usdt:'6.7'})).rate,8);
+ assert.equal(db.prepare('SELECT crypto_amount FROM orders WHERE id=?').get(fxOrder.id).crypto_amount,storedFx.crypto_amount);
+ pass('later exchange rate updates never rewrite an existing order payment amount');
+ db.prepare("UPDATE products SET base_price='2',currency='USDT' WHERE id='fx-product'").run();
+ const usdtFx=ctx('/api/orders','POST',{product_id:'fx-product',payment_method:'usdt_trc20',email:'fx-usdt@example.test',query_name:'FxCheckout123456',quantity:1});usdtFx.sessionToken='fx-usdt';usdtFx.request.headers.set('CF-Connecting-IP','198.51.100.22');
+ const usdtResult=await createOrder(usdtFx);assert.equal(usdtResult.status,201,await usdtResult.clone().text());const usdtOrder=(await usdtResult.json()).data.order;
+ const usdtStored=db.prepare('SELECT crypto_amount,fiat_amount FROM orders WHERE id=?').get(usdtOrder.id);
+ assert.equal(Math.floor(Number(usdtStored.crypto_amount)),2);assert.equal(Number(usdtStored.fiat_amount),16);
+ pass('automatic FX never converts a USDT product price a second time');
+
+}finally{globalThis.fetch=fxFetch;}
 db.close();console.log(`${count} security regression checks passed`);

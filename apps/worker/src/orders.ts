@@ -1,3 +1,4 @@
+import { resolvePaymentRate, paymentRateRecord } from "./payment-rate";
 import { sealCheckout, PurchaseSafetyBlocked } from "./purchase-safety";
 import { strongGuestCredential, expirePendingOrders, checkoutError, checkoutIp } from "./checkout-security";
 import type { Context } from "./types";
@@ -35,7 +36,7 @@ export async function createOrder(ctx: Context) {
   if (product.delivery_type === "API") { try { await requireSupplierStock(ctx.env,product,quantity,unitPrice); } catch (error) { return fail(error instanceof PurchaseSafetyBlocked?60002:30002,error instanceof Error ? error.message : "供应商实时库存不足",409); } }
   const pay = await channel(ctx, String(data.payment_method || "")); if (!pay) return fail(50001, "支付渠道不可用");
   if (!Number.isFinite(unitPrice) || unitPrice <= 0) return fail(30004, "商品价格配置异常");
-  const total = Number((unitPrice * quantity).toFixed(6)), rate = Number(pay.config.cny_per_usdt || ctx.env.CNY_PER_USDT || 7.2); if (!Number.isFinite(rate) || !(rate > 0)) return fail(50001, "USDT 汇率配置错误");
+  const total = Number((unitPrice * quantity).toFixed(6)), quote = await resolvePaymentRate(ctx.env,pay.config), rate = quote.rate; if (!Number.isFinite(rate) || !(rate > 0)) return fail(50001, "USDT 汇率配置错误");
   const currency = String(product.currency || "CNY").toUpperCase();
   const oid = id(), ts = now(), expires = ts + (await configNumber(ctx, "order_expire_minutes", 30)) * 60; const ownerId = ctx.user?.id || null; const sessionHash = ownerId ? null : ctx.sessionToken; const idem = String(data.idempotency_key || id());
   await expirePendingOrders(ctx);
@@ -43,6 +44,7 @@ export async function createOrder(ctx: Context) {
   const orderItemId=id();
   const fiatAmount = currency === "USDT" ? money(total * rate) : money(total);
   const statements = [ctx.env.DB.prepare("INSERT INTO orders(id,order_no,idempotency_key,owner_id,session_hash,email,query_name,query_name_hash,status,order_type,payment_method,wallet_address,crypto_amount,fiat_amount,expires_at,created_at,updated_at,checkout_ip_hash) VALUES(?,?,?,?,?,?,NULL,?,'PENDING','DIRECT',?,?,?,?,?,?,?,?)").bind(oid, `F${Date.now()}${Math.floor(Math.random()*900+100)}`, idem, ownerId, sessionHash, email, queryNameHash, String(data.payment_method), String(pay.config.wallet_address), cryptoAmount, fiatAmount, expires, ts, ts, await checkoutIp(ctx)), ctx.env.DB.prepare("INSERT INTO order_items(id,order_id,product_id,spec_id,product_title,spec_name,quantity,unit_price,currency,created_at) VALUES(?,?,?,?,?,?,?,?,?,?)").bind(orderItemId, oid, product.id, spec?.id || null, product.title, spec?.name || null, quantity, decimal(unitPrice), currency, ts)];
+  statements.push(paymentRateRecord(ctx,oid,quote));
   if(product.delivery_type === "API")statements.push(await sealCheckout(ctx.env,{id:oid,payment_method:String(data.payment_method),wallet_address:String(pay.config.wallet_address),crypto_amount:cryptoAmount,created_at:ts,expires_at:expires},[{id:orderItemId,product_id:product.id,spec_id:spec?.id||null,quantity,unit_price:decimal(unitPrice),currency}]));
   if (product.delivery_type === "LOCAL") {
     const reserved = await ctx.env.DB.prepare("UPDATE inventory SET status='RESERVED',order_id=?,reserved_at=? WHERE id IN (SELECT id FROM inventory WHERE product_id=? AND ((? IS NULL AND spec_id IS NULL) OR spec_id=?) AND status='AVAILABLE' LIMIT ?) AND status='AVAILABLE' RETURNING id").bind(oid, ts, product.id, spec?.id || null, spec?.id || null, quantity).all<Row>();

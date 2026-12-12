@@ -1,3 +1,4 @@
+import { validPaymentRateConfig } from "./payment-rate";
 import { settlePayment, recordPaymentFailure } from "./payment";
 import { hashPassword, PASSWORD_STORAGE_ITERATIONS } from "./auth";
 import type { Context } from "./types";
@@ -38,6 +39,7 @@ export async function createPayment(c:Context) {
   const config=d.config_data && typeof d.config_data==="object" ? d.config_data : {};
   if(["usdt_trc20","usdt_bep20"].includes(code)) {
     if(!String(config.wallet_address||"").trim())return fail(10001,"请填写收款钱包地址");
+    if(!validPaymentRateConfig(config))return fail(10001,"请选择自动或手动汇率，并填写大于 0 的备用汇率");
     const rate=Number(config.cny_per_usdt);
     if(!Number.isFinite(rate)||rate<=0)return fail(10001,"人民币兑 USDT 汇率必须大于 0");
   }
@@ -47,7 +49,7 @@ export async function createPayment(c:Context) {
   await audit(c,"CREATE","PAYMENT",actual?.id||pid,safeDetail(d));
   return json(null,201);
 }
-export async function updatePayment(c:Context){if(!allowed(c))return fail(10003,"无权访问",403);const d=await body<Row>(c.request),r=await c.env.DB.prepare("SELECT * FROM payment_channels WHERE id=?").bind(c.params.id).first<Row>();if(!r)return fail(10004,"支付渠道不存在",404);const before=JSON.parse(r.config_data||"{}") as Row,incoming=(d.config_data&&typeof d.config_data==="object"?d.config_data:{}) as Row,merged={...before};for(const[key,value]of Object.entries(incoming))if(value!=="••••••••"&&value!=="")merged[key]=value;await c.env.DB.prepare("UPDATE payment_channels SET channel_name=?,provider_type=?,config_data=?,is_enabled=?,sort_order=?,updated_at=? WHERE id=?").bind(d.channel_name??r.channel_name,d.provider_type??r.provider_type,JSON.stringify(merged),d.is_enabled===undefined?r.is_enabled:(d.is_enabled?1:0),Number(d.sort_order??r.sort_order),now(),r.id).run();await audit(c,"UPDATE","PAYMENT",r.id,safeDetail({...d,config_data:incoming}));return json(null);}
+export async function updatePayment(c:Context){if(!allowed(c))return fail(10003,"无权访问",403);const d=await body<Row>(c.request),r=await c.env.DB.prepare("SELECT * FROM payment_channels WHERE id=?").bind(c.params.id).first<Row>();if(!r)return fail(10004,"支付渠道不存在",404);const before=JSON.parse(r.config_data||"{}") as Row,incoming=(d.config_data&&typeof d.config_data==="object"?d.config_data:{}) as Row,merged={...before};for(const[key,value]of Object.entries(incoming))if(value!=="••••••••"&&value!=="")merged[key]=value;if(["usdt_trc20","usdt_bep20"].includes(r.channel_code)&&!validPaymentRateConfig(merged))return fail(10001,"请选择自动或手动汇率，并填写大于 0 的备用汇率");await c.env.DB.prepare("UPDATE payment_channels SET channel_name=?,provider_type=?,config_data=?,is_enabled=?,sort_order=?,updated_at=? WHERE id=?").bind(d.channel_name??r.channel_name,d.provider_type??r.provider_type,JSON.stringify(merged),d.is_enabled===undefined?r.is_enabled:(d.is_enabled?1:0),Number(d.sort_order??r.sort_order),now(),r.id).run();await audit(c,"UPDATE","PAYMENT",r.id,safeDetail({...d,config_data:incoming}));return json(null);}
 export async function deletePayment(c:Context){if(!allowed(c))return fail(10003,"无权访问",403);await c.env.DB.prepare("UPDATE payment_channels SET is_deleted=1,is_enabled=0,updated_at=? WHERE id=?").bind(now(),c.params.id).run();await audit(c,"DELETE","PAYMENT",c.params.id);return json(null);}
 
 export async function siteConfigs(c:Context){if(!allowed(c))return fail(10003,"无权访问",403);const rows=await c.env.DB.prepare("SELECT config_key,config_value,config_group FROM site_configs ORDER BY config_group,config_key").all<Row>();return json(rows.results||[]);}
