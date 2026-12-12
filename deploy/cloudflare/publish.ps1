@@ -33,6 +33,7 @@ $paths = @(
     'apps/web/components/admin/purchase-safety.tsx',
     'apps/web/next.config.mjs',
     'apps/web/services/api.ts',
+    'apps/web/types/index.ts',
     'apps/worker/.dev.vars.example',
     'apps/worker/src',
     'apps/worker/tests',

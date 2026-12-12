@@ -32,6 +32,7 @@ export default function AdminRiskPage() {
   })
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
+  const [toggling,setToggling] = useState(false)
   const [flaggedOrders, setFlaggedOrders] = useState<AdminOrderItem[]>([])
   const [flaggedTotal, setFlaggedTotal] = useState(0)
   const [flaggedPage, setFlaggedPage] = useState(1)
@@ -65,18 +66,25 @@ export default function AdminRiskPage() {
 
   // 开关即时保存（点击立即生效，无需手动保存）
   const handleToggle = async (key: "turnstile_enabled" | "device_rate_limit_enabled") => {
+    if (toggling || saving) return
     const newValue = !config[key]
-    setConfig({ ...config, [key]: newValue })
+    if (key === "turnstile_enabled" && newValue && config.turnstile_configured === false) {
+      toast.error(`请先完成 Turnstile 配置，缺少：${config.turnstile_missing?.join("、") || "站点密钥和服务端密钥"}`)
+      return
+    }
+    setToggling(true)
+    setConfig(prev => ({ ...prev, [key]: newValue }))
     try {
       await adminRiskApi.updateConfig({ [key]: newValue })
-    } catch {
-      // 保存失败 → 回滚 UI 状态
-      setConfig((prev) => ({ ...prev, [key]: !newValue }))
-      toast.error("保存失败，请重试")
-    }
+      toast.success(newValue ? "已开启" : "已关闭")
+    } catch (err) {
+      setConfig(prev => ({ ...prev, [key]: !newValue }))
+      toast.error(err instanceof Error ? err.message : "保存失败，请稍后重试")
+    } finally { setToggling(false) }
   }
 
   const handleSaveConfig = async () => {
+    if(toggling || saving)return
     setSaving(true)
     try {
       await adminRiskApi.updateConfig(config)
@@ -147,9 +155,10 @@ export default function AdminRiskPage() {
                 <button
                   type="button"
                   role="switch"
+                  disabled={toggling || saving}
                   aria-checked={config.turnstile_enabled}
                   className={cn(
-                    "relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors",
+                    "relative inline-flex h-6 w-11 shrink-0 cursor-pointer disabled:cursor-wait disabled:opacity-60 rounded-full border-2 border-transparent transition-colors",
                     config.turnstile_enabled ? "bg-primary" : "bg-input"
                   )}
                   onClick={() => handleToggle("turnstile_enabled")}
@@ -160,6 +169,13 @@ export default function AdminRiskPage() {
                   )} />
                 </button>
               </div>
+              {config.turnstile_configured === false && <div className="mt-4 rounded-lg border border-amber-500/30 bg-amber-500/5 p-3 text-xs leading-5 text-muted-foreground">
+                <p className="font-medium text-foreground">尚未完成 Turnstile 配置</p>
+                <p>缺少：{config.turnstile_missing?.join("、") || "Turnstile 密钥"}。开关保持关闭，避免访客无法登录或下单。</p>
+                <p>在 Cloudflare 创建 Turnstile 组件并添加网站域名；部署时将 Site Key 填入 GitHub 变量 FOREST_TURNSTILE_SITE_KEY，将 Secret Key 填入 GitHub 密钥 FOREST_TURNSTILE_SECRET，然后重新部署 API。</p>
+                <p>Secret Key 仅保存在服务端，请勿填进前端或发到聊天中。</p>
+                <a href="https://dash.cloudflare.com/?to=/:account/turnstile" target="_blank" rel="noopener noreferrer" className="text-primary underline">打开 Cloudflare Turnstile</a>
+              </div>}
             </div>
 
             {/* 通用限制 */}
@@ -231,9 +247,10 @@ export default function AdminRiskPage() {
                   <button
                     type="button"
                     role="switch"
+                  disabled={toggling || saving}
                     aria-checked={config.device_rate_limit_enabled}
                     className={cn(
-                      "relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors",
+                      "relative inline-flex h-6 w-11 shrink-0 cursor-pointer disabled:cursor-wait disabled:opacity-60 rounded-full border-2 border-transparent transition-colors",
                       config.device_rate_limit_enabled ? "bg-primary" : "bg-input"
                     )}
                     onClick={() => handleToggle("device_rate_limit_enabled")}

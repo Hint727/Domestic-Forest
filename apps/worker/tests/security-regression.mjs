@@ -217,4 +217,18 @@ try{
  pass('automatic FX never converts a USDT product price a second time');
 
 }finally{globalThis.fetch=fxFetch;}
+const {riskConfig,updateRisk}=await import('../src/admin-system.ts');
+const riskContext=ctx('/api/admin/risk-config','PUT',{turnstile_enabled:true});riskContext.user=admin.user;
+const missingResult=await updateRisk(riskContext),missingMessage=await missingResult.json();
+assert.equal(missingResult.status,400);assert.match(missingMessage.message,/TURNSTILE_SITE_KEY/);assert.match(missingMessage.message,/TURNSTILE_SECRET/);
+assert.notEqual(db.prepare("SELECT config_value FROM site_configs WHERE config_key='turnstile_enabled'").get()?.config_value,'true');
+pass('missing Turnstile configuration reports the exact fields and does not enable a broken challenge');
+const readyContext={...riskContext,env:{...env,TURNSTILE_SITE_KEY:'test-public-site-key',TURNSTILE_SECRET:'test-private-turnstile-secret'},request:new Request(riskContext.url,{method:'PUT',body:JSON.stringify({turnstile_enabled:true})})};
+assert.equal((await updateRisk(readyContext)).status,200);assert.equal(db.prepare("SELECT config_value FROM site_configs WHERE config_key='turnstile_enabled'").get().config_value,'true');
+const readiness=await(await riskConfig(readyContext)).json();assert.equal(readiness.data.turnstile_configured,true);assert.deepEqual(readiness.data.turnstile_missing,[]);assert.equal(JSON.stringify(readiness).includes('test-private-turnstile-secret'),false);
+pass('configured Turnstile can be enabled and configuration status never exposes the secret');
+const disableContext={...riskContext,request:new Request(riskContext.url,{method:'PUT',body:JSON.stringify({turnstile_enabled:false})})};
+assert.equal((await updateRisk(disableContext)).status,200);assert.equal(db.prepare("SELECT config_value FROM site_configs WHERE config_key='turnstile_enabled'").get().config_value,'false');
+pass('Turnstile can always be disabled even after a deployment loses its keys');
+const wrongType={...riskContext,request:new Request(riskContext.url,{method:'PUT',body:JSON.stringify({turnstile_enabled:'true'})})};assert.equal((await updateRisk(wrongType)).status,400);pass('Turnstile rejects incorrectly typed switch values');
 db.close();console.log(`${count} security regression checks passed`);

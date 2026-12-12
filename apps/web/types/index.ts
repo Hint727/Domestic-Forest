@@ -504,6 +504,8 @@ export interface OperationLog {
 // ============================================================
 
 export interface RiskConfig {
+  turnstile_configured?: boolean
+  turnstile_missing?: string[]
   // 人机验证
   turnstile_enabled: boolean
   // 设备指纹限流
