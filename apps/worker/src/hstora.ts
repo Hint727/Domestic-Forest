@@ -56,7 +56,10 @@ async function request(env: Env, method: "GET" | "POST", path: string, query = "
   if (!response.ok || !result?.success) {
     const ray = response.headers.get("CF-Ray");
     const fallback = response.status === 403 ? `HStora 安全防护拒绝了 Cloudflare Worker 请求${ray ? `（Ray ID: ${ray}）` : ""}` : `HStora 请求失败 (${response.status})`;
-    const message = String(result?.error?.message || result?.message || fallback);
+    const upstreamMessage = String(result?.error?.message || result?.message || fallback);
+    const message = /^product is not found or unavailable[.!]?$/i.test(upstreamMessage.trim())
+      ? "商品不存在或暂不可用，请核对 HStora 商品 ID 或稍后重试"
+      : upstreamMessage;
     throw new HstoraError(message, response.status);
   }
   return result.data as Row;

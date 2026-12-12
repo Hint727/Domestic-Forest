@@ -8,7 +8,6 @@ import { AdminSidebar } from "@/components/layout/admin-sidebar"
 import { useRequireAdmin } from "@/lib/hooks"
 import { useLocale, useSiteConfig } from "@/lib/context"
 import { cn } from "@/lib/utils"
-import { AdminActionConfirm } from "@/components/admin-action-confirm"
 import { PurchaseSafetyBanner } from "@/components/admin/purchase-safety"
 
 const pageNames: Record<string, [string, string]> = {
@@ -39,7 +38,6 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
 
   return (
     <div className="admin-shell min-h-screen">
-      <AdminActionConfirm />
       <AdminSidebar collapsed={sidebarCollapsed} onCollapsedChange={setSidebarCollapsed} />
       <main className={cn("min-h-screen min-w-0 transition-[margin] duration-200", sidebarCollapsed ? "md:ml-[76px]" : "md:ml-[248px]")}>
         <header className="admin-topbar sticky top-0 z-30 border-b border-border/70 bg-background/80 backdrop-blur-xl">

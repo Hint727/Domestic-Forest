@@ -13,7 +13,6 @@ async function increment(ctx: Context, scope: string, limit: number) {
   const device = ctx.request.headers.get("X-Device-Id")?.trim();
   const ip = ctx.request.headers.get("CF-Connecting-IP")?.trim();
   const identities = Array.from(new Set([
-    scope.startsWith("admin-reauth:") ? "account" : "",
     device ? `device:${device}` : "",
     ip ? `ip:${ip}` : "",
   ].filter(Boolean)));
@@ -47,10 +46,6 @@ async function verifyTurnstile(ctx: Context) {
 
 export async function requestGuard(ctx: Context): Promise<Response | null> {
   if (ctx.user?.role === "ADMIN" && ctx.url.pathname.startsWith("/api/admin/")) {
-    if(ctx.url.pathname === "/api/admin/security/reauth") {
-      if(!(await increment(ctx,`admin-reauth:${ctx.user.id}`,120)))return fail(10008,"验证尝试过多，请稍后重试",429);
-      return null;
-    }
     return adminActionGuard(ctx);
   }
   const values = await configs(ctx);

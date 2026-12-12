@@ -26,7 +26,6 @@ $paths = @(
     '.github/workflows/deploy-cloudflare-web.yml',
     'apps/web/app',
     'apps/web/components/layout',
-    'apps/web/components/admin-action-confirm.tsx',
     'apps/web/components/admin/purchase-safety.tsx',
     'apps/web/next.config.mjs',
     'apps/web/services/api.ts',
@@ -42,10 +41,13 @@ $paths = @(
     'deploy/cloudflare/prepare-procurement.mjs'
 )
 Invoke-Checked { git add -- @paths }
+if (& git ls-files -- apps/web/components/admin-action-confirm.tsx) {
+    Invoke-Checked { git add -u -- apps/web/components/admin-action-confirm.tsx }
+}
 $staged = @(& git -c core.quotepath=false diff --cached --name-only)
 if ($LASTEXITCODE -ne 0) { throw 'Cannot inspect staged files.' }
 foreach ($file in $staged) {
-    $permitted = $false
+    $permitted = $file -eq 'apps/web/components/admin-action-confirm.tsx'
     foreach ($path in $paths) {
         if ($file -eq $path -or $file.StartsWith($path + '/',[System.StringComparison]::Ordinal)) { $permitted = $true; break }
     }

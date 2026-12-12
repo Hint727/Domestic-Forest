@@ -221,8 +221,7 @@ async function fetchWithGetRetry(url: string, options: RequestInit): Promise<Res
 
 async function request<T>(
   path: string,
-  options: RequestInit = {},
-  confirmed = false
+  options: RequestInit = {}
 ): Promise<T> {
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
@@ -263,14 +262,6 @@ async function request<T>(
       handleUnauthorized()
     }
     const body = await res.json().catch(() => ({ code: res.status, message: res.statusText }))
-    if(body.code === 10011 && !confirmed && typeof window !== "undefined") {
-      const method=(options.method || "GET").toUpperCase()
-      const digest=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(`${method}\n${API_BASE}${path}\n${method==='GET'?'':String(options.body || "")}`))
-      const fingerprint=btoa(String.fromCharCode(...new Uint8Array(digest)))
-      const token=await new Promise<string | null>(resolve=>window.dispatchEvent(new CustomEvent("forest-admin-confirm",{detail:{action:`${method}:${API_BASE}${path.split("?")[0]}`,fingerprint,resolve}})))
-      if(token)return request<T>(path,{...options,headers:{...headers,"X-Admin-Action-Token":token}},true)
-      throw new ApiError(10011,"已取消敏感操作")
-    }
     throw new ApiError(body.code || res.status, body.message || res.statusText, body.params)
   }
 

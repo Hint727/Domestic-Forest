@@ -7,7 +7,6 @@ export const dynamic = "force-dynamic"
 const BACKEND_URL = process.env.BACKEND_URL || "http://localhost:8083"
 const TOKEN_COOKIE = "forest_auth"
 const SESSION_COOKIE = "forest_session"
-const ACTION_COOKIE = "forest_admin_action"
 const PUBLIC_CACHE_CONTROL = "public, max-age=0, s-maxage=60, stale-while-revalidate=300"
 
 function isPublicCacheable(method: string, pathname: string) {
@@ -44,16 +43,10 @@ async function proxy(request: NextRequest, context: { params: Promise<{ path: st
   const cacheable = isPublicCacheable(method, pathname)
   const target = new URL(`/api/${pathname}${request.nextUrl.search}`, BACKEND_URL)
   const headers = new Headers()
-  for (const name of ["content-type", "x-device-id", "x-turnstile-token", "x-admin-action-token", "user-agent", "cf-connecting-ip"]) {
+  for (const name of ["content-type", "x-device-id", "x-turnstile-token", "user-agent", "cf-connecting-ip"]) {
     const value = request.headers.get(name)
     if (value) headers.set(name, value)
   }
-  // Keep the one-use approval across the browser -> Web -> API boundary.
-  // The API still binds it to the exact body, action and authenticated session.
-  const actionEligible = pathname.startsWith("admin/") && pathname !== "admin/security/reauth"
-    && (!["GET", "HEAD", "OPTIONS"].includes(method) || /^admin\/card-keys\/(list|by-order)(\/|$)/.test(pathname))
-  const actionToken = actionEligible ? (headers.get("x-admin-action-token") || request.cookies.get(ACTION_COOKIE)?.value) : null
-  if (actionToken) headers.set("x-admin-action-token", actionToken)
   if (!cacheable) {
     const token = request.cookies.get(TOKEN_COOKIE)?.value
     if (token) headers.set("authorization", `Bearer ${token}`)
@@ -73,13 +66,6 @@ async function proxy(request: NextRequest, context: { params: Promise<{ path: st
   const responseBody = await upstream.arrayBuffer()
   let outgoingBody: BodyInit = responseBody
   let loginToken: string | null = null
-  let approvalToken: string | null = null
-  if (pathname === "admin/security/reauth" && upstream.ok) {
-    try {
-      const payload = JSON.parse(new TextDecoder().decode(responseBody))
-      if (payload.code === 0 && typeof payload.data?.token === "string") approvalToken = payload.data.token
-    } catch { /* preserve the upstream validation error */ }
-  }
 
   if ((pathname === "auth/login" || pathname === "auth/register") && upstream.ok) {
     try {
@@ -96,8 +82,6 @@ async function proxy(request: NextRequest, context: { params: Promise<{ path: st
   response.headers.set("x-forest-cache", cacheable ? "EDGE" : "BYPASS")
   const sessionToken = upstream.headers.get("x-session-token")
   const secureCookie = request.nextUrl.protocol === "https:"
-  if (approvalToken) response.cookies.set(ACTION_COOKIE, approvalToken, { httpOnly: true, secure: secureCookie, sameSite: "strict", path: "/api/admin", maxAge: 120 })
-  else if (actionToken || pathname === "auth/logout" || upstream.status === 401) response.cookies.set(ACTION_COOKIE, "", { httpOnly: true, secure: secureCookie, sameSite: "strict", path: "/api/admin", maxAge: 0 })
   if (sessionToken) response.cookies.set(SESSION_COOKIE, sessionToken, { httpOnly: true, secure: secureCookie, sameSite: "lax", path: "/", maxAge: 2592000 })
   if (loginToken) response.cookies.set(TOKEN_COOKIE, loginToken, { httpOnly: true, secure: secureCookie, sameSite: "lax", path: "/", maxAge: 86400 })
   if (pathname === "auth/logout" || upstream.status === 401) response.cookies.set(TOKEN_COOKIE, "", { httpOnly: true, secure: secureCookie, sameSite: "lax", path: "/", maxAge: 0 })

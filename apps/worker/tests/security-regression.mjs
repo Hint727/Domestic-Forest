@@ -12,7 +12,7 @@ const {settlePayment}=await import('../src/payment.ts');
 const {uniqueCryptoAmount}=await import('../src/payment-amount.ts');
 const {createOrder,refreshStatus}=await import('../src/orders.ts');
 const {strongGuestCredential,expirePendingOrders}=await import('../src/checkout-security.ts');
-const {ownerOnly,adminActionGuard,reauthenticateAdmin}=await import('../src/admin-actions.ts');
+const {ownerOnly,adminActionGuard}=await import('../src/admin-actions.ts');
 const {hashPassword}=await import('../src/auth.ts');
 const {requestGuard}=await import('../src/guard.ts');
 const {sha256}=await import('../src/utils.ts');
@@ -59,14 +59,12 @@ assert(!strongGuestCredential('Twitter123'));assert(!strongGuestCredential('abcd
 const userPassword=await hashPassword('test-secret-password',env.JWT_SECRET);
 db.prepare("INSERT INTO users(id,username,email,password_hash,password_salt,is_super_admin,role,created_at,updated_at) VALUES('owner','owner','owner@example.test',?,?,1,'ADMIN',?,?)").run(userPassword.hash,userPassword.salt,ts,ts);
 const admin=ctx('/api/admin/site-config','POST');admin.user={id:'owner',username:'owner',role:'ADMIN',is_super_admin:1,session_id:'session'};
-assert.equal((await adminActionGuard(admin)).status,403);
-const reauth=ctx('/api/admin/security/reauth','POST',{action:'POST:/api/admin/site-config',fingerprint:await sha256('POST\n/api/admin/site-config\n{}'),password:'test-secret-password'});reauth.user=admin.user;
-const response=await reauthenticateAdmin(reauth);assert.equal(response.status,200);const token=(await response.json()).data.token;
-admin.request.headers.set('X-Admin-Action-Token',token);
-const other={...admin,url:new URL('https://example.test/api/admin/risk-config')};assert.equal((await adminActionGuard(other)).status,403);
-const tampered={...admin,request:new Request(admin.url,{method:'POST',headers:admin.request.headers,body:'{"wallet":"changed"}'})};assert.equal((await adminActionGuard(tampered)).status,403);
-assert.equal(await adminActionGuard(admin),null);assert.equal((await adminActionGuard(admin)).status,403);pass('reauthentication token is single-use and action/session bound');
-pass('changing the request body invalidates the confirmation token');
+assert.equal(await adminActionGuard(admin),null);
+assert.equal((await adminActionGuard({...admin,user:null})).status,403);pass('admin operations require login without a second password prompt');
+const ownerActions=[['POST','payment-channels'],['PUT','site-config'],['PUT','risk-config'],['POST','administrators'],['DELETE','users/user1'],['POST','txid-reviews/review1/approve'],['PUT','security/purchase'],['POST','security/purchase/reset'],['POST','orders/order1/mark-paid'],['GET','card-keys/list'],['GET','card-keys/by-order/order1'],['DELETE','products/local'],['DELETE','products/local/specs/spec1'],['DELETE','categories/category1']];
+for(const [method,path] of ownerActions){const action=ctx(`/api/admin/${path}`,method);action.user=admin.user;assert.equal(await adminActionGuard(action),null);assert.equal((await adminActionGuard({...action,user:{...admin.user,is_super_admin:0}})).status,403);}
+pass('all formerly protected owner operations work without password tokens and still reject ordinary administrators');
+const mfaSetup=ctx('/api/admin/security/mfa/setup','POST');mfaSetup.user=admin.user;assert.equal(await adminActionGuard(mfaSetup),null);pass('two-step verification setup no longer requires an extra password confirmation');
 assert(ownerOnly('/api/admin/orders/order1/mark-paid','POST'));assert(ownerOnly('/api/admin/site-config','GET'));
 const ordinary={...admin,user:{...admin.user,is_super_admin:0}};assert.equal((await adminActionGuard(ordinary)).status,403);pass('ordinary administrators cannot override finance permissions');
 for(let i=0;i<10;i++){const c=ctx('/api/orders/deliver','POST',{email:'victim@example.test',query_name:`guess-${i}`});c.request.headers.set('CF-Connecting-IP',`192.0.2.${i+2}`);await requestGuard(c);}
@@ -89,11 +87,6 @@ assert.equal(db.prepare("SELECT count(*) n FROM payment_events WHERE order_id='r
 const {deliver}=await import('../src/orders.ts');
 const foreign=ctx('/api/orders/deliver','POST',{order_ids:[late.id]});foreign.user={id:'owner',username:'owner',role:'ADMIN',is_super_admin:0};
 assert.deepEqual((await (await deliver(foreign)).json()).data,[]);pass('customer delivery route cannot bypass admin secret-access permissions');
-const failAuth=ctx('/api/admin/security/reauth','POST',{action:'POST:/api/admin/site-config',fingerprint:await sha256('POST\n/api/admin/site-config\n{}'),password:'wrong-password'});failAuth.user=admin.user;
-assert.equal((await reauthenticateAdmin(failAuth)).status,403);pass('incorrect password cannot mint an action token');
-db.prepare("UPDATE users SET totp_enabled=1 WHERE id='owner'").run();
-const mfaAuth=ctx('/api/admin/security/reauth','POST',{action:'POST:/api/admin/site-config',fingerprint:await sha256('POST\n/api/admin/site-config\n{}'),password:'test-secret-password'});mfaAuth.user=admin.user;
-assert.equal((await reauthenticateAdmin(mfaAuth)).status,403);pass('enabled MFA cannot be bypassed with password-only reauthentication');
 const {paymentChannels}=await import('../src/public.ts');
 const {updatePayment}=await import('../src/admin-system.ts');
 db.prepare("UPDATE payment_channels SET config_data=? WHERE id='pay-trc20'").run(JSON.stringify({key:'test-gateway-secret',wallet_address:'wallet',cny_per_usdt:'7.2'}));
@@ -116,22 +109,20 @@ class ProxyResponse extends Response {
  static json(value,options){return new ProxyResponse(JSON.stringify(value),options)}
 }
 const {createPayment}=await import('../src/admin-system.ts');
+const {deleteProduct}=await import('../src/admin-catalog.ts');
 const cookieJar=new Map();let approvalCookie=null,confirmations=0,stripApprovalHeader=false,proxyRequests=0;
 db.prepare("UPDATE users SET totp_enabled=0 WHERE id='owner'").run();
 const apiBinding={async fetch(input,init){
  const url=new URL(String(input)),request=new Request(url,init),c={...admin,url,request,params:{}};
  const block=await requestGuard(c);if(block)return block;
- if(url.pathname==='/api/admin/security/reauth')return reauthenticateAdmin(c);
+ if(init.method==='DELETE'&&/^\/api\/admin\/products\/[^/]+$/.test(url.pathname)){c.params.id=decodeURIComponent(url.pathname.split('/').at(-1));return deleteProduct(c);}
  if(url.pathname==='/api/admin/payment-channels')return createPayment(c);
  c.params.id=url.pathname.split('/').at(-1);return updatePayment(c);
 }};
 const proxy=compile('apps/web/app/api/[...path]/route.ts',{'next/server':{NextResponse:ProxyResponse},'@opennextjs/cloudflare':{getCloudflareContext:async()=>({env:{FOREST_API:apiBinding}})}});
 const previousFetch=globalThis.fetch;
 globalThis.localStorage={removeItem(){}};
-globalThis.window={dispatchEvent(event){confirmations++;void(async()=>{
- const result=await(await fetch('/api/admin/security/reauth',{method:'POST',body:JSON.stringify({...event.detail,password:'test-secret-password'})})).json();
- assert.equal(result.code,0);event.detail.resolve(result.data.token);
- })().catch(error=>event.detail.resolve(null));return true;}};
+globalThis.window={dispatchEvent(){confirmations++;throw new Error('Unexpected operation-password dialog');}};
 globalThis.fetch=async(path,init={})=>{
  proxyRequests++;const url=new URL(path,'https://example.test');const headers=new Headers(init.headers);
  if(stripApprovalHeader)headers.delete('X-Admin-Action-Token');
@@ -154,5 +145,17 @@ try {
  pass('real browser and Web proxy restore a deleted chain payment channel with MFA disabled');
  const unauthorized={...admin,url:new URL('https://example.test/api/admin/payment-channels'),request:new Request('https://example.test/api/admin/payment-channels',{method:'POST',body:'{}'}),user:{...admin.user,is_super_admin:0}};
  assert.equal((await adminActionGuard(unauthorized)).status,403);pass('payment changes still reject non-owner administrators');
+ const beforeOrders=db.prepare('SELECT count(*) n FROM orders').get().n;
+ const beforeItems=db.prepare('SELECT count(*) n FROM order_items').get().n;
+ const beforeInventory=db.prepare('SELECT count(*) n FROM inventory').get().n;
+ await browserApi.adminProductApi.delete('local');
+ assert.deepEqual({...db.prepare("SELECT is_deleted,is_enabled FROM products WHERE id='local'").get()},{is_deleted:1,is_enabled:0});
+ assert.equal(confirmations,0);pass('product delete works through the browser and proxy without another password confirmation');
+ assert.equal(db.prepare('SELECT count(*) n FROM orders').get().n,beforeOrders);
+ assert.equal(db.prepare('SELECT count(*) n FROM order_items').get().n,beforeItems);
+ assert.equal(db.prepare('SELECT count(*) n FROM inventory').get().n,beforeInventory);
+ pass('product soft delete preserves orders, order items and inventory records');
+ const blockedDelete={...admin,url:new URL('https://example.test/api/admin/products/local'),request:new Request('https://example.test/api/admin/products/local',{method:'DELETE'}),user:{...admin.user,is_super_admin:0}};
+ assert.equal((await adminActionGuard(blockedDelete)).status,403);pass('ordinary administrators still cannot delete products');
 }finally{globalThis.fetch=previousFetch;delete globalThis.window;delete globalThis.localStorage;}
 db.close();console.log(`${count} security regression checks passed`);

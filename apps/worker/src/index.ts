@@ -14,14 +14,12 @@ import { refreshAllSupplierStocks } from "./supplier-inventory";
 import { checkHstoraProduct, hstoraBalance } from "./hstora";
 import { requestGuard } from "./guard";
 import { getPurchaseSafety, updatePurchaseSafety, resetPurchaseBreaker } from "./purchase-safety";
-import { reauthenticateAdmin } from "./admin-actions";
 
 const router = new Router();
 router.on("GET","/api/admin/security/purchase",getPurchaseSafety);
 router.on("GET","/api/admin/security/purchase/balance",hstoraBalance);
 router.on("PUT","/api/admin/security/purchase",updatePurchaseSafety);
 router.on("POST","/api/admin/security/purchase/reset",resetPurchaseBreaker);
-router.on("POST","/api/admin/security/reauth",reauthenticateAdmin);
 router.on("POST","/api/admin/administrators",createAdministrator);
 router.on("GET", "/api/health", async () => json({ status: "ok", runtime: "cloudflare-workers" }));
 router.on("GET", "/api/auth/captcha", captcha);
