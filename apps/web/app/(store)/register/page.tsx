@@ -24,7 +24,7 @@ export default function RegisterPage() {
   const [captchaId, setCaptchaId] = useState("")
   const [captchaImage, setCaptchaImage] = useState("")
   const [captchaLoading, setCaptchaLoading] = useState(false)
-  const { turnstileToken, setTurnstileToken, handleTurnstileReset } = useTurnstile()
+  const { turnstileToken, setTurnstileToken, handleTurnstileReset, handleTurnstileError, turnstileVersion } = useTurnstile()
 
   const fetchCaptcha = useCallback(async () => {
     setCaptchaLoading(true)
@@ -76,7 +76,7 @@ export default function RegisterPage() {
     }
     setIsLoading(true)
     try {
-      setTurnstileHeaders(turnstileToken)
+      setTurnstileHeaders(turnstileToken,"register")
       await withMockFallback(
         () => authApi.register({
           username: form.username.trim(),
@@ -219,7 +219,7 @@ export default function RegisterPage() {
               </p>
             </div>
 
-            <Turnstile onSuccess={setTurnstileToken} onError={handleTurnstileReset} className="mb-1" />
+            <Turnstile scene="register" resetKey={turnstileVersion} onSuccess={setTurnstileToken} onError={handleTurnstileError} className="mb-1" />
 
             {/* Submit */}
             <button

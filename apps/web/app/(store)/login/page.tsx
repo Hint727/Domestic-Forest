@@ -25,7 +25,7 @@ export default function LoginPage() {
   const [isLoading, setIsLoading] = useState(false)
   const [mfaRequired, setMfaRequired] = useState(false)
   const [mfaCode, setMfaCode] = useState("")
-  const { turnstileToken, setTurnstileToken, handleTurnstileReset } = useTurnstile()
+  const { turnstileToken, setTurnstileToken, handleTurnstileReset, handleTurnstileError, turnstileVersion } = useTurnstile()
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -33,7 +33,7 @@ export default function LoginPage() {
 
     setIsLoading(true)
     try {
-      setTurnstileHeaders(turnstileToken)
+      setTurnstileHeaders(turnstileToken,"login")
       const result = await withMockFallback(
         () => authApi.login({ account: account.trim(), password, mfa_code: mfaRequired ? mfaCode.trim() : undefined }),
         () => mockLogin()
@@ -153,7 +153,7 @@ export default function LoginPage() {
               </label>
             </div>
 
-            <Turnstile onSuccess={setTurnstileToken} onError={handleTurnstileReset} className="mb-1" />
+            <Turnstile scene="login" resetKey={turnstileVersion} onSuccess={setTurnstileToken} onError={handleTurnstileError} className="mb-1" />
 
             {/* Submit */}
             <button

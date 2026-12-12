@@ -4,6 +4,7 @@ import React, { useState, useEffect, useCallback } from "react"
 import { usePathname } from "next/navigation"
 import { Wrench, Mail, X, Info, Megaphone } from "lucide-react"
 import ReactMarkdown from "react-markdown"
+import { TurnstileGate } from "@/components/shared/turnstile-gate"
 import { StoreHeader } from "@/components/layout/store-header"
 import { RmbRateProvider } from "@/components/store/rmb-reference"
 import { StoreFooter } from "@/components/layout/store-footer"
@@ -168,6 +169,7 @@ export function StoreShell({ siteName, children }: StoreShellProps) {
 
   return (
     <RmbRateProvider><div className="storefront-shell flex min-h-screen flex-col">
+      <TurnstileGate />
       <VisitTracker />
       {isMaintenance && isAdmin && <MaintenanceAdminBanner />}
       <AnnouncementBar />

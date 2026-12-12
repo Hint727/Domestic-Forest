@@ -504,6 +504,13 @@ export interface OperationLog {
 // ============================================================
 
 export interface RiskConfig {
+  turnstile_login_enabled?: boolean
+  turnstile_register_enabled?: boolean
+  turnstile_order_enabled?: boolean
+  turnstile_query_enabled?: boolean
+  turnstile_deliver_enabled?: boolean
+  turnstile_refresh_enabled?: boolean
+  turnstile_txid_enabled?: boolean
   turnstile_configured?: boolean
   turnstile_missing?: string[]
   // 人机验证

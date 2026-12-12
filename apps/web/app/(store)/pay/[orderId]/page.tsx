@@ -19,13 +19,14 @@ import {
 import { QRCodeSVG } from "qrcode.react"
 import { toast } from "sonner"
 import { useLocale, useCart, useSiteConfig } from "@/lib/context"
-import { orderApi } from "@/services/api"
+import { PaymentTurnstile } from "@/components/shared/turnstile-gate"
+import { hasTurnstileToken, orderApi } from "@/services/api"
 import type { OrderStatus } from "@/types"
 import { cn, detectPaymentDevice, isMobileDevice } from "@/lib/utils"
 import { PaymentIcon, getPaymentLabel, getPaymentBrandColor, getPaymentScanHint } from "@/components/shared/payment-icon"
 
 const POLL_INTERVAL = 3000 // 3 seconds
-const CHAIN_POLL_INTERVAL = 15000 // USDT 直接收款每 15 秒主动查链，避免冲击公共 RPC
+const CHAIN_POLL_INTERVAL = 60000 // 每分钟自动查款，避免耗尽查询限额
 const MANUAL_REFRESH_COOLDOWN = 10 // 10 seconds
 
 export default function PaymentPage({ params }: { params: Promise<{ orderId: string }> }) {
@@ -162,8 +163,9 @@ export default function PaymentPage({ params }: { params: Promise<{ orderId: str
   useEffect(() => {
     if (!verified || status !== "PENDING" || !isUsdtPayment) return
     const detect = async () => {
+      if ((config as unknown as {turnstile_site_key?:string;turnstile_scenes?:{refresh?:boolean}})?.turnstile_site_key && (config as unknown as {turnstile_scenes?:{refresh?:boolean}}).turnstile_scenes?.refresh !== false && !hasTurnstileToken("refresh")) return
       try {
-        const result = await orderApi.refreshStatus(orderId)
+        const result = await orderApi.refreshStatus(orderId, true)
         setChainCheckStatus(result.chain_check_status || null)
         setChainCheckedAt(result.chain_checked_at || new Date().toISOString())
         if (result.remaining_seconds !== undefined) setTimeLeft(result.remaining_seconds)
@@ -171,7 +173,8 @@ export default function PaymentPage({ params }: { params: Promise<{ orderId: str
           setStatus(result.status)
           if (result.status === "PAID" || result.status === "DELIVERED") refreshCart()
         }
-      } catch {
+      } catch (error) {
+        if ((error as {code?:number})?.code === 10009) return
         setChainCheckStatus("UNAVAILABLE")
         setChainCheckedAt(new Date().toISOString())
       }
@@ -179,7 +182,7 @@ export default function PaymentPage({ params }: { params: Promise<{ orderId: str
     detect()
     const timer = setInterval(detect, CHAIN_POLL_INTERVAL)
     return () => clearInterval(timer)
-  }, [verified, status, orderId, isUsdtPayment, refreshCart])
+  }, [verified, status, orderId, isUsdtPayment, refreshCart, config])
 
   // Manual refresh cooldown
   useEffect(() => {
@@ -340,6 +343,7 @@ export default function PaymentPage({ params }: { params: Promise<{ orderId: str
   // Pending state
   return (
     <div className="mx-auto flex max-w-lg flex-col items-center gap-6 py-8">
+      {status === "PENDING" && isUsdtPayment && <PaymentTurnstile />}
       {/* 外层卡片框 — 标题/倒计时/品牌卡/订单信息统一收纳 */}
       <div className="flex w-full flex-col items-center gap-4 rounded-xl border border-border bg-card p-6 shadow-sm">
 

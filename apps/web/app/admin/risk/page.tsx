@@ -65,9 +65,9 @@ export default function AdminRiskPage() {
   useEffect(() => { if (tab === "flagged") fetchFlaggedOrders() }, [tab, fetchFlaggedOrders])
 
   // 开关即时保存（点击立即生效，无需手动保存）
-  const handleToggle = async (key: "turnstile_enabled" | "device_rate_limit_enabled") => {
+  const handleToggle = async (key: "turnstile_enabled" | "device_rate_limit_enabled" | "turnstile_login_enabled" | "turnstile_register_enabled" | "turnstile_order_enabled" | "turnstile_query_enabled" | "turnstile_deliver_enabled" | "turnstile_refresh_enabled" | "turnstile_txid_enabled") => {
     if (toggling || saving) return
-    const newValue = !config[key]
+    const newValue = !(config[key] ?? (key.startsWith("turnstile_") && key !== "turnstile_enabled"))
     if (key === "turnstile_enabled" && newValue && config.turnstile_configured === false) {
       toast.error(`请先完成 Turnstile 配置，缺少：${config.turnstile_missing?.join("、") || "站点密钥和服务端密钥"}`)
       return
@@ -169,6 +169,16 @@ export default function AdminRiskPage() {
                   )} />
                 </button>
               </div>
+              <fieldset disabled={toggling || saving} className="mt-4 border-t border-border pt-4 disabled:opacity-50">
+                <legend className="px-1 text-sm font-medium">需要验证的操作</legend>
+                <p className="mb-3 text-xs text-muted-foreground">各项即时保存。总开关关闭时设置不生效，但会保留你的选择。</p>
+                <div className="grid gap-3 sm:grid-cols-2">{([
+                  ["turnstile_login_enabled","登录"],["turnstile_register_enabled","注册"],
+                  ["turnstile_order_enabled","提交订单（直接购买及购物车）"],["turnstile_query_enabled","查询订单"],
+                  ["turnstile_deliver_enabled","领取卡密"],["turnstile_refresh_enabled","查款（手动刷新及自动查款）"],
+                  ["turnstile_txid_enabled","提交交易哈希（TXID）"],
+                ] as const).map(([key,label])=><label key={key} className="flex items-center gap-2 text-sm"><input type="checkbox" checked={config[key] !== false} onChange={()=>void handleToggle(key)} className="h-4 w-4 accent-primary"/>{label}</label>)}</div>
+              </fieldset>
               {config.turnstile_configured === false && <div className="mt-4 rounded-lg border border-amber-500/30 bg-amber-500/5 p-3 text-xs leading-5 text-muted-foreground">
                 <p className="font-medium text-foreground">尚未完成 Turnstile 配置</p>
                 <p>缺少：{config.turnstile_missing?.join("、") || "Turnstile 密钥"}。开关保持关闭，避免访客无法登录或下单。</p>

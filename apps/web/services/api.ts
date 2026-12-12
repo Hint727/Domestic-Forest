@@ -165,16 +165,23 @@ if (typeof window !== "undefined") {
 // ============================================================
 
 let pendingTurnstileToken: string | null = null
+let pendingTurnstileAt = 0
+let pendingTurnstileScene: string | undefined
 
 /** 设置 Turnstile token（在调用受保护 API 前由页面组件调用） */
-export function setTurnstileHeaders(token: string) {
+export function setTurnstileHeaders(token: string, scene?: string) {
+  if(!token && scene && pendingTurnstileScene && scene !== pendingTurnstileScene)return
+  pendingTurnstileScene = scene
   pendingTurnstileToken = token
+  pendingTurnstileAt = Date.now()
 }
 
 /** 消费并清除 Turnstile token（request 内部使用） */
-function consumeTurnstileToken(): string | null {
-  const t = pendingTurnstileToken
+function consumeTurnstileToken(scene?: string): string | null {
+  if(pendingTurnstileScene && pendingTurnstileScene !== scene)return null
+  const t = Date.now() - pendingTurnstileAt < 280000 ? pendingTurnstileToken : null
   pendingTurnstileToken = null
+  if (t && typeof window !== "undefined") window.dispatchEvent(new Event("forest-turnstile-consumed"))
   return t
 }
 
@@ -199,6 +206,7 @@ async function fetchWithGetRetry(url: string, options: RequestInit): Promise<Res
     const externalSignal = options.signal
     const abortFromExternal = () => controller.abort(externalSignal?.reason)
     externalSignal?.addEventListener("abort", abortFromExternal, { once: true })
+    if(externalSignal?.aborted)controller.abort(externalSignal.reason)
 
     try {
       const response = await fetch(url, { ...options, signal: controller.signal })
@@ -219,9 +227,42 @@ async function fetchWithGetRetry(url: string, options: RequestInit): Promise<Res
   throw new TypeError("API request failed")
 }
 
+export function hasTurnstileToken(scene?: string) { return !!pendingTurnstileToken && (!scene || !pendingTurnstileScene || pendingTurnstileScene === scene) && Date.now() - pendingTurnstileAt < 280000 }
+function turnstileScene(path: string, method: string): string | undefined {
+  if(method !== "POST")return undefined
+  const route=path.split("?")[0]
+  if(route === "/auth/login")return "login"
+  if(route === "/auth/register")return "register"
+  if(route === "/orders" || route === "/orders/from-cart")return "order"
+  if(route === "/orders/query")return "query"
+  if(route === "/orders/deliver")return "deliver"
+  if(/^\/orders\/[^/]+\/refresh$/.test(route))return "refresh"
+  if(/^\/orders\/[^/]+\/txid-verify$/.test(route))return "txid"
+  return undefined
+}
+function askTurnstile(signal?: AbortSignal | null, siteKey?: string): Promise<string | null> {
+  return new Promise(resolve => {
+    const id = crypto.randomUUID()
+    let finished = false, accepted = false
+    const cancel = () => { done(null); window.dispatchEvent(new CustomEvent("forest-turnstile-cancel",{detail:{id}})) }
+    const done = (token: string | null) => {
+      if (finished) return
+      finished = true; clearTimeout(timer); signal?.removeEventListener("abort",cancel); resolve(token)
+    }
+    const timer = setTimeout(cancel, 180000)
+    if(signal?.aborted){done(null);return}
+    signal?.addEventListener("abort",cancel,{once:true})
+    window.dispatchEvent(new CustomEvent("forest-turnstile-required",{detail:{id,siteKey,resolve:done,accept:()=>{accepted=true}}}))
+    // Fail clearly if the page has no verification host instead of waiting forever.
+    if(!accepted)done(null)
+  })
+}
+
 async function request<T>(
   path: string,
-  options: RequestInit = {}
+  options: RequestInit = {},
+  verifiedRetry = false,
+  background = false
 ): Promise<T> {
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
@@ -229,6 +270,10 @@ async function request<T>(
   }
 
   // 始终发送 session token（购物车等功能需要：JWT 无效/过期时作为身份回退）
+  const suppliedToken = headers["X-Turnstile-Token"]
+  const scene = turnstileScene(path, (options.method || "GET").toUpperCase())
+  const turnstileToken = scene && !suppliedToken ? consumeTurnstileToken(scene) : null
+  if (turnstileToken) headers["X-Turnstile-Token"] = turnstileToken
   const sessionToken = getSessionToken()
   if (sessionToken) {
     headers["X-Session-Token"] = sessionToken
@@ -241,10 +286,6 @@ async function request<T>(
   }
 
   // Turnstile token — 如果有 pending token 则发送（单次消费）
-  const turnstileToken = consumeTurnstileToken()
-  if (turnstileToken) {
-    headers["X-Turnstile-Token"] = turnstileToken
-  }
 
   const res = await fetchWithGetRetry(`${API_BASE}${path}`, {
     ...options,
@@ -262,6 +303,11 @@ async function request<T>(
       handleUnauthorized()
     }
     const body = await res.json().catch(() => ({ code: res.status, message: res.statusText }))
+    if (body.code === 10009 && !verifiedRetry && !background && typeof window !== "undefined") {
+      const token = await askTurnstile(options.signal, body.params?.site_key)
+      if (!token) throw new ApiError(10009,"请完成人机验证后再操作")
+      return request<T>(path, { ...options, headers: { ...headers, "X-Turnstile-Token": token } }, true)
+    }
     throw new ApiError(body.code || res.status, body.message || res.statusText, body.params)
   }
 
@@ -378,8 +424,8 @@ export const orderApi = {
     request<CreateOrderResult>("/orders/from-cart", { method: "POST", body: JSON.stringify(data) }),
   getStatus: (orderId: string) =>
     request<{ order_id: string; status: OrderStatus; expires_at: string; remaining_seconds: number; payment_url?: string }>(`/orders/${orderId}/status`),
-  refreshStatus: (orderId: string) =>
-    request<{ order_id: string; status: OrderStatus; expires_at: string; remaining_seconds: number; payment_url?: string; chain_check_status?: "MATCHED" | "NOT_FOUND" | "UNAVAILABLE" | "NOT_APPLICABLE" | "STOCK_REQUIRED"; chain_checked_at?: string }>(`/orders/${orderId}/refresh`, { method: "POST" }),
+  refreshStatus: (orderId: string, background = false) =>
+    request<{ order_id: string; status: OrderStatus; expires_at: string; remaining_seconds: number; payment_url?: string; chain_check_status?: "MATCHED" | "NOT_FOUND" | "UNAVAILABLE" | "NOT_APPLICABLE" | "STOCK_REQUIRED"; chain_checked_at?: string }>(`/orders/${orderId}/refresh`, { method: "POST" }, false, background),
   query: (data: { order_id?: string; order_no?: string; query_name?: string; email?: string; order_ids?: string[]; emails?: string[] }) =>
     request<OrderBrief[]>("/orders/query", { method: "POST", body: JSON.stringify(data) }),
   deliver: (data: { order_ids: string[]; query_name?: string; email?: string }) =>

@@ -1,3 +1,4 @@
+import { turnstileSceneForRule, turnstileSceneEnabled } from "./turnstile-policy";
 import type { Context } from "./types";
 import { fail, now, sha256 } from "./utils";
 import { adminActionGuard } from "./admin-actions";
@@ -5,7 +6,7 @@ import { adminActionGuard } from "./admin-actions";
 type Row = Record<string, any>;
 
 async function configs(ctx: Context) {
-  const rows = await ctx.env.DB.prepare("SELECT config_key,config_value FROM site_configs WHERE config_key IN ('maintenance_enabled','device_rate_limit_enabled','turnstile_enabled','device_order_limit_per_hour','device_txid_limit_per_hour','device_query_limit_per_hour','device_login_limit_per_hour','device_register_limit_per_hour')").all<Row>();
+  const rows = await ctx.env.DB.prepare("SELECT config_key,config_value FROM site_configs WHERE config_key LIKE 'turnstile_%' OR config_key IN ('maintenance_enabled','device_rate_limit_enabled','turnstile_enabled','device_order_limit_per_hour','device_txid_limit_per_hour','device_query_limit_per_hour','device_login_limit_per_hour','device_register_limit_per_hour')").all<Row>();
   return Object.fromEntries((rows.results || []).map(row => [row.config_key, row.config_value])) as Record<string, string>;
 }
 
@@ -36,12 +37,13 @@ async function verifyTurnstile(ctx: Context) {
   form.set("response", token);
   const ip = ctx.request.headers.get("CF-Connecting-IP");
   if (ip) form.set("remoteip", ip);
-  const response = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", { method: "POST", body: form });
-  if (!response.ok) return false;
-  const result = await response.json() as { success?: boolean; hostname?: string };
-  let hostname:string;
-  try { hostname=new URL(ctx.env.CORS_ALLOWED_ORIGIN).hostname; } catch { return false; }
-  return result.success === true && result.hostname === hostname;
+  try {
+    const response = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", { method: "POST", body: form, signal: AbortSignal.timeout(8000), redirect: "manual" });
+    if (!response.ok) return false;
+    const result = await response.json() as { success?: boolean; hostname?: string };
+    const hostname = new URL(ctx.env.CORS_ALLOWED_ORIGIN).hostname;
+    return result.success === true && result.hostname === hostname;
+  } catch { return false; }
 }
 
 export async function requestGuard(ctx: Context): Promise<Response | null> {
@@ -85,7 +87,8 @@ export async function requestGuard(ctx: Context): Promise<Response | null> {
   }
 
   // 获取图片验证码本身只做频率限制，否则会形成“先通过验证才能获取验证码”的死循环。
-  if (rule[1] !== "captcha" && values.turnstile_enabled === "true" && !(await verifyTurnstile(ctx))) {
+  const scene = turnstileSceneForRule(rule[1]);
+  if (scene && values.turnstile_enabled === "true" && turnstileSceneEnabled(values,scene) && !(await verifyTurnstile(ctx))) {
     return fail(10009, "人机验证失败或尚未配置", 403);
   }
   return null;

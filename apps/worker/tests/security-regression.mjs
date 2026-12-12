@@ -100,7 +100,7 @@ const {createRequire}=await import('node:module');
 const require=createRequire(import.meta.url),tsCompiler=require('../../web/node_modules/typescript');
 function compile(file,dependencies={}){
  const source=readFileSync(new URL(file,root),'utf8');
- const code=tsCompiler.transpileModule(source,{compilerOptions:{module:tsCompiler.ModuleKind.CommonJS,target:tsCompiler.ScriptTarget.ES2022,esModuleInterop:true}}).outputText;
+ const code=tsCompiler.transpileModule(source,{compilerOptions:{module:tsCompiler.ModuleKind.CommonJS,target:tsCompiler.ScriptTarget.ES2022,jsx:tsCompiler.JsxEmit.ReactJSX,esModuleInterop:true}}).outputText;
  const module={exports:{}};new Function('require','module','exports',code)(name=>{if(name in dependencies)return dependencies[name];throw new Error(`No dependency ${name} in isolated test`);},module,module.exports);return module.exports;
 }
 class ProxyResponse extends Response {
@@ -231,4 +231,141 @@ const disableContext={...riskContext,request:new Request(riskContext.url,{method
 assert.equal((await updateRisk(disableContext)).status,200);assert.equal(db.prepare("SELECT config_value FROM site_configs WHERE config_key='turnstile_enabled'").get().config_value,'false');
 pass('Turnstile can always be disabled even after a deployment loses its keys');
 const wrongType={...riskContext,request:new Request(riskContext.url,{method:'PUT',body:JSON.stringify({turnstile_enabled:'true'})})};assert.equal((await updateRisk(wrongType)).status,400);pass('Turnstile rejects incorrectly typed switch values');
+// Execute the actual client retry path with mocked Cloudflare proofs.
+const challengeFetch=globalThis.fetch;
+globalThis.localStorage={removeItem(){}};
+let prompted=0,protectedCalls=0,consumedTokens=0,cancelProof=false,forceRejection=false;
+globalThis.window={dispatchEvent(event){
+ if(event.type==='forest-turnstile-required'){prompted++;event.detail.resolve(cancelProof?null:`fresh-proof-${prompted}`)}
+ if(event.type==='forest-turnstile-consumed')consumedTokens++;
+ return true;
+}};
+const challengeApi=compile('apps/web/services/api.ts');
+globalThis.fetch=async(url,options={})=>{
+ if(String(url).endsWith('/status'))return Response.json({code:0,data:{status:'PENDING'}});
+ protectedCalls++;
+ const token=new Headers(options.headers).get('X-Turnstile-Token');
+ return token&&!forceRejection?Response.json({code:0,data:[]}):Response.json({code:10009,message:'人机验证失败或尚未完成'},{status:403});
+};
+try{
+ for(const operation of [()=>challengeApi.orderApi.create({}),()=>challengeApi.orderApi.createFromCart({}),()=>challengeApi.orderApi.query({}),()=>challengeApi.orderApi.deliver({order_ids:[]}),()=>challengeApi.orderApi.refreshStatus('order1'),()=>challengeApi.orderApi.submitTxid('order1','test-txid')])await operation();
+ assert.equal(prompted,6);assert.equal(protectedCalls,12);pass('all protected storefront actions obtain a fresh proof and retry only after validation');
+ const beforePrompts=prompted;await assert.rejects(()=>challengeApi.orderApi.refreshStatus('order1',true));assert.equal(prompted,beforePrompts);pass('background chain polling never opens a verification dialog');
+ cancelProof=true;await assert.rejects(()=>challengeApi.orderApi.query({}),/请完成人机验证/);cancelProof=false;pass('cancelled verification stops the original operation');
+ forceRejection=true;const beforeLoop=protectedCalls;await assert.rejects(()=>challengeApi.orderApi.query({}));assert.equal(protectedCalls-beforeLoop,2);forceRejection=false;pass('rejected proof cannot cause an infinite verification retry loop');
+ challengeApi.setTurnstileHeaders('single-use-inline-proof');await challengeApi.orderApi.getStatus('order1');assert.equal(challengeApi.hasTurnstileToken(),true);
+ await challengeApi.orderApi.refreshStatus('order1',true);assert.equal(challengeApi.hasTurnstileToken(),false);assert.equal(consumedTokens,1);pass('ordinary status polling preserves the proof and chain refresh consumes it exactly once');
+}finally{globalThis.fetch=challengeFetch;delete globalThis.window;delete globalThis.localStorage;}
+const {TurnstileChallenges}=compile('apps/web/components/shared/turnstile-challenges.ts');
+const proofResults=[],queueChanges=[];
+const proofQueue=new TurnstileChallenges(id=>queueChanges.push(id));
+proofQueue.enqueue({id:'query',resolve:token=>proofResults.push(['query',token])});
+proofQueue.enqueue({id:'delivery',resolve:token=>proofResults.push(['delivery',token])});
+assert.equal(proofQueue.complete('query','proof-query'),true);assert.equal(proofQueue.activeId,'delivery');
+assert.equal(proofQueue.complete('query','stale-proof'),false);assert.deepEqual(proofResults,[['query','proof-query']]);
+proofQueue.cancel('query');assert.equal(proofQueue.activeId,'delivery');
+proofQueue.complete('delivery','proof-delivery');assert.deepEqual(proofResults,[['query','proof-query'],['delivery','proof-delivery']]);
+assert.deepEqual(queueChanges,['query','delivery',null]);pass('back-to-back validation remounts per request and ignores stale callbacks or old timeouts');
+const queuedCancel=new TurnstileChallenges(()=>{}),cancelResults=[];
+queuedCancel.enqueue({id:'first',resolve:token=>cancelResults.push(['first',token])});queuedCancel.enqueue({id:'second',resolve:token=>cancelResults.push(['second',token])});
+queuedCancel.cancel('second');assert.equal(queuedCancel.activeId,'first');queuedCancel.clear();assert.deepEqual(cancelResults,[['second',null],['first',null]]);pass('cancelling a queued request cannot close another request verification');
+// Actual client -> actual Next proxy -> actual Worker guard -> mocked Siteverify.
+const integrationFetch=globalThis.fetch;
+let integrationQueue;const usedProofs=new Set(),completedActions=[];
+const guardEnv={...env,TURNSTILE_SITE_KEY:'test-site',TURNSTILE_SECRET:'test-secret'};
+db.prepare("INSERT INTO site_configs(config_key,config_value,config_group,updated_at) VALUES('turnstile_enabled','true','risk',?) ON CONFLICT(config_key) DO UPDATE SET config_value='true'").run(ts);
+db.prepare("INSERT INTO site_configs(config_key,config_value,config_group,updated_at) VALUES('device_rate_limit_enabled','false','risk',?) ON CONFLICT(config_key) DO UPDATE SET config_value='false'").run(ts);
+const guardedBinding={async fetch(input,init){const request=new Request(input,init),url=new URL(request.url),c={env:guardEnv,request,url,user:null,params:{},sessionToken:'integration-session'};const blocked=await requestGuard(c);if(blocked)return blocked;completedActions.push({path:url.pathname,body:await request.text()});return Response.json({code:0,data:[]});}};
+const guardedProxy=compile('apps/web/app/api/[...path]/route.ts',{'next/server':{NextResponse:ProxyResponse},'@opennextjs/cloudflare':{getCloudflareContext:async()=>({env:{FOREST_API:guardedBinding}})}});
+globalThis.localStorage={removeItem(){}};
+globalThis.window={dispatchEvent(event){if(event.type==='forest-turnstile-required')integrationQueue.enqueue(event.detail);else if(event.type==='forest-turnstile-cancel')integrationQueue.cancel(event.detail.id);return true;}};
+integrationQueue=new TurnstileChallenges(id=>{if(id)setImmediate(()=>integrationQueue.complete(id,`proof-${id}`));});
+globalThis.fetch=async(input,options={})=>{
+ if(String(input)==='https://challenges.cloudflare.com/turnstile/v0/siteverify'){
+  const proof=options.body.get('response'),fresh=!!proof&&!usedProofs.has(proof);usedProofs.add(proof);
+  return Response.json({success:fresh,hostname:'example.test'});
+ }
+ const url=new URL(String(input),'https://example.test'),request=new Request(url,options);request.nextUrl=url;request.cookies={get:()=>undefined};
+ return guardedProxy[(options.method||'GET').toUpperCase()](request,{params:Promise.resolve({path:url.pathname.slice(5).split('/')})});
+};
+try{
+ const client=compile('apps/web/services/api.ts');
+ await client.orderApi.query({order_ids:['test-order']});await client.orderApi.deliver({order_ids:['test-order']});
+ await Promise.all([client.orderApi.query({order_ids:['parallel-query']}),client.orderApi.submitTxid('test-order','test-txid')]);
+ assert.equal(completedActions.length,4);assert.equal(usedProofs.size,4);
+ assert.deepEqual(JSON.parse(completedActions[0].body),{order_ids:['test-order']});assert.deepEqual(JSON.parse(completedActions[1].body),{order_ids:['test-order']});
+ pass('fresh successful proofs survive the real proxy and Worker guard, continuing sequential and concurrent operations exactly once');
+ const guardedRequest=()=>{const c=ctx('/api/orders/query','POST',{});c.env=guardEnv;c.request.headers.set('X-Turnstile-Token','fresh-timeout-proof');return c;};
+ globalThis.fetch=async()=>{throw new Error('simulated verification timeout')};
+ const unavailable=await requestGuard(guardedRequest());assert.equal(unavailable.status,403);assert.equal((await unavailable.json()).code,10009);
+ globalThis.fetch=async()=>Response.json({success:true,hostname:'untrusted.example'});
+ assert.equal((await requestGuard(guardedRequest())).status,403);
+ pass('verification timeout is bounded and wrong-host proofs remain rejected without executing the action');
+
+}finally{integrationQueue.clear();globalThis.fetch=integrationFetch;delete globalThis.window;delete globalThis.localStorage;}
+const {turnstileScenes,publicTurnstileScenes}=await import('../src/turnstile-policy.ts');
+const sceneRoutes={login:['/api/auth/login'],register:['/api/auth/register'],order:['/api/orders','/api/orders/from-cart'],query:['/api/orders/query'],deliver:['/api/orders/deliver'],refresh:['/api/orders/example/refresh'],txid:['/api/orders/example/txid-verify']};
+function sceneSetting(key,value){db.prepare("INSERT INTO site_configs(config_key,config_value,config_group,updated_at) VALUES(?,?,'risk',?) ON CONFLICT(config_key) DO UPDATE SET config_value=excluded.config_value").run(key,String(value),ts);}
+sceneSetting('turnstile_enabled',true);
+for(const [scene,key] of Object.entries(turnstileScenes)){
+ for(const setting of Object.values(turnstileScenes))sceneSetting(setting,true);
+ for(const route of sceneRoutes[scene]){
+  const sceneContext=ctx(route,'POST',{});sceneContext.env=guardEnv;
+  assert.equal((await requestGuard(sceneContext)).status,403);
+  sceneSetting(key,false);assert.equal(await requestGuard(sceneContext),null);
+  sceneSetting(key,true);
+ }
+}
+pass('each of seven independent scenes gates only its own routes, including both checkout routes');
+sceneSetting('turnstile_refresh_enabled',false);sceneSetting('turnstile_deliver_enabled',false);
+const masterContext={...readyContext,request:new Request(readyContext.url,{method:'PUT',body:JSON.stringify({turnstile_enabled:false})})};
+assert.equal((await updateRisk(masterContext)).status,200);
+for(const routes of Object.values(sceneRoutes))for(const route of routes){const c=ctx(route,'POST',{});c.env=guardEnv;assert.equal(await requestGuard(c),null);}
+masterContext.request=new Request(masterContext.url,{method:'PUT',body:JSON.stringify({turnstile_enabled:true})});assert.equal((await updateRisk(masterContext)).status,200);
+assert.equal(db.prepare("SELECT config_value FROM site_configs WHERE config_key='turnstile_refresh_enabled'").get().config_value,'false');
+assert.equal(db.prepare("SELECT config_value FROM site_configs WHERE config_key='turnstile_deliver_enabled'").get().config_value,'false');
+pass('master switch disables all scenes and preserves individual selections when enabled again');
+const sceneConfig=(await(await riskConfig(readyContext)).json()).data;assert.equal(sceneConfig.turnstile_refresh_enabled,false);assert.equal(sceneConfig.turnstile_login_enabled,true);
+assert.equal(publicTurnstileScenes({turnstile_refresh_enabled:'false'}).refresh,false);assert.equal(publicTurnstileScenes({}).login,true);
+const malformedScene={...readyContext,request:new Request(readyContext.url,{method:'PUT',body:JSON.stringify({turnstile_login_enabled:'false'})})};assert.equal((await updateRisk(malformedScene)).status,400);
+pass('scene settings persist with consistent defaults and reject string booleans');
+// Run the actual hook/component logic with a small deterministic React host.
+let hookSlots=[],hookIndex=0,effectJobs=[];
+const equalDeps=(a,b)=>a&&b&&a.length===b.length&&a.every((v,i)=>v===b[i]);
+const hookReact={
+ useState(initial){const i=hookIndex++;if(!hookSlots[i])hookSlots[i]={value:typeof initial==='function'?initial():initial};return [hookSlots[i].value,value=>{hookSlots[i].value=typeof value==='function'?value(hookSlots[i].value):value}];},
+ useRef(initial){const i=hookIndex++;return hookSlots[i]||(hookSlots[i]={current:initial});},
+ useCallback(fn,deps){const i=hookIndex++;if(!hookSlots[i]||!equalDeps(hookSlots[i].deps,deps))hookSlots[i]={fn,deps};return hookSlots[i].fn;},
+ useEffect(fn,deps){const i=hookIndex++,previous=hookSlots[i];if(!previous||!equalDeps(previous.deps,deps))effectJobs.push(()=>{previous?.cleanup?.();hookSlots[i]={deps,cleanup:fn()}});},
+};
+const jsxHost={jsx(type,props){if(props?.ref)props.ref.current={};return {type,props}},jsxs(type,props){if(props?.ref)props.ref.current={};return {type,props}}};
+let widgetConfig={turnstile_site_key:'site-for-test',turnstile_scenes:{login:true}},widgetRenders=0,widgetOptions=[],widgetSuccess=0,widgetErrors=0;
+globalThis.window={turnstile:{render(container,options){widgetRenders++;widgetOptions.push(options);return `widget-${widgetRenders}`},remove(){},reset(){throw new Error('A global reset must never occur')}}};
+const widgetModule=compile('apps/web/components/shared/turnstile.tsx',{'react':hookReact,'react/jsx-runtime':jsxHost,'@/lib/context':{useSiteConfig:()=>({config:widgetConfig}),useTheme:()=>({resolvedTheme:'light'})}});
+function hookRender(fn){hookIndex=0;const result=fn();const jobs=effectJobs;effectJobs=[];jobs.forEach(job=>job());return result;}
+try{
+ let formHook=hookRender(()=>widgetModule.useTurnstile());formHook.setTurnstileToken('valid-proof');formHook=hookRender(()=>widgetModule.useTurnstile());const oldVersion=formHook.turnstileVersion;
+ formHook.handleTurnstileError();formHook=hookRender(()=>widgetModule.useTurnstile());assert.equal(formHook.turnstileToken,'');assert.equal(formHook.turnstileVersion,oldVersion);
+ formHook.handleTurnstileReset();formHook=hookRender(()=>widgetModule.useTurnstile());assert.equal(formHook.turnstileVersion,oldVersion+1);
+ pass('inline verification errors clear the proof without automatically resetting or looping');
+ hookSlots=[];effectJobs=[];
+ const props={scene:'login',onSuccess:()=>widgetSuccess++,onError:()=>widgetErrors++};
+ hookRender(()=>widgetModule.Turnstile(props));await Promise.resolve();await Promise.resolve();assert.equal(widgetRenders,1);
+ const originalOptions=widgetOptions[0];assert.equal(originalOptions.retry,'never');assert.equal(originalOptions['refresh-expired'],'manual');assert.equal(originalOptions['refresh-timeout'],'manual');
+ originalOptions['error-callback']();hookRender(()=>widgetModule.Turnstile(props));await Promise.resolve();assert.equal(widgetRenders,1);assert.equal(widgetErrors,1);
+ widgetConfig.turnstile_scenes.login=false;assert.equal(hookRender(()=>widgetModule.Turnstile(props)),null);
+ originalOptions.callback('late-proof');originalOptions['error-callback']();assert.equal(widgetSuccess,0);assert.equal(widgetErrors,1);
+ pass('failed widgets never auto-recreate and callbacks from disabled or unmounted widgets are ignored');
+ widgetConfig.turnstile_scenes.login=true;hookRender(()=>widgetModule.Turnstile({...props,resetKey:1}));await Promise.resolve();await Promise.resolve();assert.equal(widgetRenders,2);
+ pass('an explicit widget retry recreates only its own instance');
+}finally{for(const slot of hookSlots)slot?.cleanup?.();delete globalThis.window;}
+const scopedFetch=globalThis.fetch;let refreshProofs=0,queryProofs=0;
+globalThis.localStorage={removeItem(){}};globalThis.window={dispatchEvent(){return true}};
+globalThis.fetch=async(url,options={})=>{const proof=new Headers(options.headers).get('X-Turnstile-Token');if(String(url).endsWith('/refresh')){if(proof)refreshProofs++;}else if(proof)queryProofs++;return Response.json({code:0,data:[]});};
+try{
+ const isolated=compile('apps/web/services/api.ts');isolated.setTurnstileHeaders('refresh-only-proof','refresh');
+ await isolated.orderApi.query({});assert.equal(queryProofs,0);assert.equal(isolated.hasTurnstileToken('refresh'),true);
+ await isolated.orderApi.refreshStatus('example',true);assert.equal(refreshProofs,1);assert.equal(isolated.hasTurnstileToken('refresh'),false);
+ pass('an unrelated query cannot consume the payment page chain-check proof');
+}finally{globalThis.fetch=scopedFetch;delete globalThis.window;delete globalThis.localStorage;}
 db.close();console.log(`${count} security regression checks passed`);

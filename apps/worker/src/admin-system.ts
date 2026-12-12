@@ -1,3 +1,4 @@
+import { turnstileSceneDefaults, turnstileScenes } from "./turnstile-policy";
 import { validPaymentRateConfig } from "./payment-rate";
 import { settlePayment, recordPaymentFailure } from "./payment";
 import { hashPassword, PASSWORD_STORAGE_ITERATIONS } from "./auth";
@@ -66,7 +67,7 @@ export async function updateConfigs(c:Context){
 export async function maintenance(c:Context){if(!allowed(c))return fail(10003,"无权访问",403);const d=await body<Row>(c.request);await c.env.DB.prepare("INSERT INTO site_configs(config_key,config_value,config_group,updated_at) VALUES('maintenance_enabled',?,'site',?) ON CONFLICT(config_key) DO UPDATE SET config_value=excluded.config_value,updated_at=excluded.updated_at").bind(d.enabled?"true":"false",now()).run();await audit(c,"UPDATE","MAINTENANCE",undefined,{enabled:Boolean(d.enabled)});return json(null);}
 
 export async function logs(c:Context){if(!allowed(c))return fail(10003,"无权访问",403);const p=page(c.url),action=c.url.searchParams.get("action"),target=c.url.searchParams.get("target_type"),params:unknown[]=[];let where="1=1";if(action){where+=" AND (lower(action)=lower(?) OR lower(target_type)=lower(?))";params.push(action,action)}if(target){where+=" AND lower(target_type)=lower(?)";params.push(target)}const rows=await c.env.DB.prepare(`SELECT * FROM operation_logs WHERE ${where} ORDER BY created_at DESC LIMIT ? OFFSET ?`).bind(...params,p.pageSize,p.offset).all<Row>(),count=await c.env.DB.prepare(`SELECT COUNT(*) n FROM operation_logs WHERE ${where}`).bind(...params).first<Row>();return json(paginated((rows.results||[]).map(r=>({...r,created_at:iso(r.created_at)})),Number(count?.n||0),p.page,p.pageSize));}
-const riskDefaults:Row={turnstile_enabled:false,device_rate_limit_enabled:true,device_order_limit_per_hour:20,device_txid_limit_per_hour:10,txid_submit_limit_per_order:5,device_query_limit_per_hour:60,device_login_limit_per_hour:20,device_register_limit_per_hour:10,rate_limit_per_second:10,login_attempt_limit:10,max_purchase_per_user:100,max_pending_orders_per_ip:10,max_pending_orders_per_user:10,order_expire_minutes:30};
+const riskDefaults:Row={...turnstileSceneDefaults,turnstile_enabled:false,device_rate_limit_enabled:true,device_order_limit_per_hour:20,device_txid_limit_per_hour:10,txid_submit_limit_per_order:5,device_query_limit_per_hour:60,device_login_limit_per_hour:20,device_register_limit_per_hour:10,rate_limit_per_second:10,login_attempt_limit:10,max_purchase_per_user:100,max_pending_orders_per_ip:10,max_pending_orders_per_user:10,order_expire_minutes:30};
 function turnstileReadiness(c:Context) {
   const missing=[];
   if(!c.env.TURNSTILE_SITE_KEY?.trim())missing.push("TURNSTILE_SITE_KEY");
@@ -82,7 +83,7 @@ export async function riskConfig(c:Context){
 export async function updateRisk(c:Context){
   if(!allowed(c))return fail(10003,"无权访问",403);
   const d=await body<Row>(c.request),readiness=turnstileReadiness(c);
-  if(d.turnstile_enabled!==undefined&&typeof d.turnstile_enabled!=="boolean")return fail(10001,"人机验证开关必须为开启或关闭");
+  for(const key of ["turnstile_enabled",...Object.values(turnstileScenes)])if(d[key]!==undefined&&typeof d[key]!=="boolean")return fail(10001,"人机验证开关必须为开启或关闭");
   if(d.turnstile_enabled===true&&!readiness.turnstile_configured)return fail(10001,`人机验证尚未配置完整，缺少 ${readiness.turnstile_missing.join("、")}。请完成 Cloudflare Turnstile 配置后再开启。`,400);
   const stmts=[];for(const[k,v]of Object.entries(d))if(k in riskDefaults)stmts.push(c.env.DB.prepare("INSERT INTO site_configs(config_key,config_value,config_group,updated_at) VALUES(?,?,'risk',?) ON CONFLICT(config_key) DO UPDATE SET config_value=excluded.config_value,updated_at=excluded.updated_at").bind(k,String(v),now()));
   if(stmts.length)await c.env.DB.batch(stmts);await audit(c,"UPDATE","RISK_CONFIG",undefined,d);return json(null);
