@@ -63,19 +63,16 @@ jobs:
           TURNSTILE_SECRET: ${{ secrets.FOREST_TURNSTILE_SECRET }}
         run: |
           jq -n --arg jwt "$JWT_SECRET" --arg inventory "$INVENTORY_SECRET" --arg username "$ADMIN_USERNAME" --arg email "$ADMIN_EMAIL" --arg password "$ADMIN_PASSWORD" --arg turnstile "$TURNSTILE_SECRET" '{JWT_SECRET:$jwt,INVENTORY_SECRET:$inventory,ADMIN_USERNAME:$username,ADMIN_EMAIL:$email,ADMIN_PASSWORD:$password,TURNSTILE_SECRET:$turnstile}' | pnpm wrangler secret bulk --config wrangler.ci.jsonc
-      - name: Upload independent procurement signing secret
+      - name: Prepare procurement protection automatically
         working-directory: apps/worker
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_DEPLOY_TOKEN || secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           PURCHASE_AUTH_SECRET: ${{ secrets.FOREST_PURCHASE_AUTH_SECRET }}
-        run: |
-          if [ -n "$PURCHASE_AUTH_SECRET" ]; then
-            if [ "${#PURCHASE_AUTH_SECRET}" -lt 48 ]; then echo "Procurement signing secret is too short"; exit 1; fi
-            jq -n '{PURCHASE_AUTH_SECRET:env.PURCHASE_AUTH_SECRET}' | pnpm wrangler secret bulk --config wrangler.ci.jsonc
-          else
-            echo "Procurement signing secret not configured; new supplier purchases will remain blocked."
-          fi
+          JWT_SECRET: ${{ secrets.FOREST_JWT_SECRET }}
+          INVENTORY_SECRET: ${{ secrets.FOREST_INVENTORY_SECRET }}
+          HSTORA_API_SECRET: ${{ secrets.FOREST_HSTORA_API_SECRET }}
+        run: node --experimental-transform-types ../../deploy/cloudflare/prepare-procurement.mjs
       - name: Upload optional HStora secrets
         working-directory: apps/worker
         env:

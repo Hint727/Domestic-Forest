@@ -102,4 +102,57 @@ const masked=channels.find(c=>c.id==='pay-trc20').config_data.key;assert.notEqua
 const edit=ctx('/api/admin/payment-channels/pay-trc20','PUT',{config_data:{key:masked},channel_name:'Updated'});edit.user=admin.user;edit.params.id='pay-trc20';
 assert.equal((await updatePayment(edit)).status,200);
 assert.equal(JSON.parse(db.prepare("SELECT config_data FROM payment_channels WHERE id='pay-trc20'").get().config_data).key,'test-gateway-secret');pass('gateway secrets are masked on reads and preserved on masked edits');
+// Exercise the shipped browser client and Next proxy, not only the API guard.
+const {createRequire}=await import('node:module');
+const require=createRequire(import.meta.url),tsCompiler=require('../../web/node_modules/typescript');
+function compile(file,dependencies={}){
+ const source=readFileSync(new URL(file,root),'utf8');
+ const code=tsCompiler.transpileModule(source,{compilerOptions:{module:tsCompiler.ModuleKind.CommonJS,target:tsCompiler.ScriptTarget.ES2022,esModuleInterop:true}}).outputText;
+ const module={exports:{}};new Function('require','module','exports',code)(name=>{if(name in dependencies)return dependencies[name];throw new Error(`No dependency ${name} in isolated test`);},module,module.exports);return module.exports;
+}
+class ProxyResponse extends Response {
+ cookieChanges=[];
+ cookies={set:(name,value,options)=>{this.cookieChanges.push({name,value,...options})}};
+ static json(value,options){return new ProxyResponse(JSON.stringify(value),options)}
+}
+const {createPayment}=await import('../src/admin-system.ts');
+const cookieJar=new Map();let approvalCookie=null,confirmations=0,stripApprovalHeader=false,proxyRequests=0;
+db.prepare("UPDATE users SET totp_enabled=0 WHERE id='owner'").run();
+const apiBinding={async fetch(input,init){
+ const url=new URL(String(input)),request=new Request(url,init),c={...admin,url,request,params:{}};
+ const block=await requestGuard(c);if(block)return block;
+ if(url.pathname==='/api/admin/security/reauth')return reauthenticateAdmin(c);
+ if(url.pathname==='/api/admin/payment-channels')return createPayment(c);
+ c.params.id=url.pathname.split('/').at(-1);return updatePayment(c);
+}};
+const proxy=compile('apps/web/app/api/[...path]/route.ts',{'next/server':{NextResponse:ProxyResponse},'@opennextjs/cloudflare':{getCloudflareContext:async()=>({env:{FOREST_API:apiBinding}})}});
+const previousFetch=globalThis.fetch;
+globalThis.localStorage={removeItem(){}};
+globalThis.window={dispatchEvent(event){confirmations++;void(async()=>{
+ const result=await(await fetch('/api/admin/security/reauth',{method:'POST',body:JSON.stringify({...event.detail,password:'test-secret-password'})})).json();
+ assert.equal(result.code,0);event.detail.resolve(result.data.token);
+ })().catch(error=>event.detail.resolve(null));return true;}};
+globalThis.fetch=async(path,init={})=>{
+ proxyRequests++;const url=new URL(path,'https://example.test');const headers=new Headers(init.headers);
+ if(stripApprovalHeader)headers.delete('X-Admin-Action-Token');
+ const request=new Request(url,{...init,headers});request.nextUrl=url;request.cookies={get:name=>cookieJar.has(name)?{value:cookieJar.get(name)}:undefined};
+ const response=await proxy[(init.method||'GET').toUpperCase()](request,{params:Promise.resolve({path:url.pathname.slice(5).split('/')})});
+ for(const cookie of response.cookieChanges){if(cookie.name==='forest_admin_action'&&cookie.value)approvalCookie=cookie;if(cookie.maxAge===0)cookieJar.delete(cookie.name);else cookieJar.set(cookie.name,cookie.value);}
+ return response;
+};
+const browserApi=compile('apps/web/services/api.ts');
+try {
+ stripApprovalHeader=true;
+ await browserApi.adminPaymentApi.update('pay-trc20',{channel_name:'Proxy verified edit'});
+ assert.equal(db.prepare("SELECT channel_name FROM payment_channels WHERE id='pay-trc20'").get().channel_name,'Proxy verified edit');
+ assert.equal(confirmations,1);assert.equal(proxyRequests,3);
+ assert.equal(approvalCookie.httpOnly,true);assert.equal(approvalCookie.sameSite,'strict');assert.equal(approvalCookie.secure,true);assert.equal(cookieJar.has('forest_admin_action'),false);
+ pass('real browser and Web proxy save a payment edit after one password confirmation even if a custom header is lost');
+ db.prepare("UPDATE payment_channels SET is_deleted=1 WHERE channel_code='usdt_bep20'").run();
+ await browserApi.adminPaymentApi.create({channel_code:'usdt_bep20',channel_name:'Proxy verified add',provider_type:'usdt',config_data:{wallet_address:'0x'+'1'.repeat(40),cny_per_usdt:'7.2'},is_enabled:true});
+ assert.equal(db.prepare("SELECT is_deleted FROM payment_channels WHERE channel_code='usdt_bep20'").get().is_deleted,0);assert.equal(confirmations,2);
+ pass('real browser and Web proxy restore a deleted chain payment channel with MFA disabled');
+ const replay={...admin,request:new Request(admin.url,{method:'POST',headers:{'X-Admin-Action-Token':approvalCookie.value},body:'{}'})};
+ assert.equal((await adminActionGuard(replay)).status,403);pass('proxy approval cookie cannot replay an already completed change');
+}finally{globalThis.fetch=previousFetch;delete globalThis.window;delete globalThis.localStorage;}
 db.close();console.log(`${count} security regression checks passed`);

@@ -84,4 +84,20 @@ async function tronOrder(f){f.order.payment_method='usdt_trc20';f.order.wallet_a
 await scenario('successful solidified TRON evidence can authorize procurement',async f=>{await tronOrder(f);await purchaseHstora(f.env,f.item,f.product,'idem');assert.equal(charges,1)});
 await scenario('failed solidified TRON receipt cannot be overridden by an event',async f=>{await tronOrder(f);tronResult='REVERT';await assert.rejects(()=>purchaseHstora(f.env,f.item,f.product,'idem'));assert.equal(charges,0)});
 await scenario('TRON receipt must belong to the supplied transaction',async f=>{await tronOrder(f);tronMismatch=true;await assert.rejects(()=>purchaseHstora(f.env,f.item,f.product,'idem'));assert.equal(charges,0)});
+// Deployment setup must restore normal first-run use without overriding an owner's choices.
+const {preparePolicy}=await import('../../../deploy/cloudflare/prepare-procurement.mjs');
+const initial={config_json:'{}',signature:null,tripped_at:null},setupKey='deployment-only-test-key-'.repeat(4);
+const initialPlan=preparePolicy(initial,[],{},()=>setupKey);
+assert.equal(JSON.parse(initialPlan.payload).enabled,true);assert.equal(initialPlan.upload,true);pass('first deployment automatically initializes enabled procurement with an independent key');
+const policyRow={config_json:initialPlan.payload,signature:initialPlan.signature,tripped_at:null};
+assert.equal(preparePolicy(policyRow,[{name:'PURCHASE_AUTH_SECRET'}],{}).initialize,false);pass('repeat deployment preserves the existing server key without exposing it');
+assert.throws(()=>preparePolicy(policyRow,[],{}),/missing/);pass('a missing existing key is never silently replaced');
+assert.throws(()=>preparePolicy(policyRow,[{name:'PURCHASE_AUTH_SECRET'}],{PURCHASE_AUTH_SECRET:'different-'.repeat(8)}),/does not match/);pass('deployment rejects accidental signing key rotation');
+const disabledPayload=JSON.stringify({...safety.defaultPurchasePolicy,enabled:false});
+const disabledRow={config_json:disabledPayload,signature:await hmac(setupKey,`purchase-policy-v1:${disabledPayload}`),tripped_at:123};
+const preserved=preparePolicy(disabledRow,[{name:'PURCHASE_AUTH_SECRET'}],{PURCHASE_AUTH_SECRET:setupKey});
+assert.equal(preserved.initialize,false);assert.equal(disabledRow.tripped_at,123);pass('owner-disabled procurement and active circuit remain unchanged during deployment');
+assert.throws(()=>preparePolicy({...initial,config_json:'{"enabled":false}'},[],{},()=>setupKey),/refusing/);pass('unsigned edited configuration is not auto-enabled');
+assert.throws(()=>preparePolicy(initial,[],{PURCHASE_AUTH_SECRET:setupKey,JWT_SECRET:setupKey}),/Invalid independent/);pass('deployment rejects a reused authentication key');
+assert.throws(()=>preparePolicy(initial,[{name:'PURCHASE_AUTH_SECRET'}],{}),/existing procurement key once/);pass('existing uninitialized key is preserved instead of rotated');
 console.log(`${passes} procurement safety checks passed (all network mocked)`);

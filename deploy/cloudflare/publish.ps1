@@ -38,7 +38,8 @@ $paths = @(
     'deploy/cloudflare/security-preflight.sql',
     'deploy/cloudflare/SECURITY-0019.md',
     'deploy/cloudflare/SECURITY-0020.md',
-    'deploy/cloudflare/publish.ps1'
+    'deploy/cloudflare/publish.ps1',
+    'deploy/cloudflare/prepare-procurement.mjs'
 )
 Invoke-Checked { git add -- @paths }
 $staged = @(& git -c core.quotepath=false diff --cached --name-only)

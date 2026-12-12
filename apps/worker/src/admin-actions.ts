@@ -26,10 +26,11 @@ export async function adminActionGuard(ctx: Context) {
   if(ownerOnly(path,method) && !ctx.user?.is_super_admin)return fail(10003,"此操作仅限超级管理员",403);
   if(!sensitiveAction(path,method))return null;
   const token=ctx.request.headers.get("X-Admin-Action-Token") || "";
+  if(!token)return fail(10011,"操作验证未传到服务器，请刷新页面后重新保存",403,{reason:"missing_action_token"});
   const hash=await sha256(token);
   const fingerprint=await sha256(`${method}\n${path}${ctx.url.search}\n${method==='GET'?'':await ctx.request.clone().text()}`);
   const consumed=await ctx.env.DB.prepare("DELETE FROM admin_action_tokens WHERE token_hash=? AND session_id=? AND action=? AND expires_at>? RETURNING token_hash").bind(hash,ctx.user!.session_id,`${method}:${path}:${fingerprint}`,now()).first();
-  return consumed ? null : fail(10011,"请重新验证身份后执行此操作",403);
+  return consumed ? null : fail(10011,"本次操作验证已失效，请重新保存并确认",403,{reason:"invalid_action_token"});
 }
 
 export async function reauthenticateAdmin(ctx: Context) {
