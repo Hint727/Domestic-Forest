@@ -1,3 +1,4 @@
+import { purchaseEllaix } from "./ellaix";
 import { PurchaseSafetyBlocked, purchaseAlert, recordSupplierFailure } from "./purchase-safety";
 import type { Env } from "./types";
 import { purchaseHstora, HstoraPendingError } from "./hstora";
@@ -90,16 +91,18 @@ export async function fulfillItem(env: Env, item: Row, product: Row) {
   try {
     if (supplier === "hstora" && Number(product.split_purchase_enabled) === 1) return await fulfillSplitHstora(env,item,product,job,idem);
     let result = null;
-    if (supplier === "hstora") {
+    if (supplier === "hstora" || supplier === "ellaix") {
       const pinned = job.supplier_source_id ? await env.DB.prepare("SELECT * FROM product_supplier_sources WHERE id=? AND product_id=?").bind(job.supplier_source_id,product.id).first<Row>() : null;
       const options = pinned ? [pinned] : await liveSupplierOptions(env, product, Number(item.quantity), Number(item.unit_price));
       const selected = options[0];
-      if (!selected) throw new Error(job.supplier_source_id ? "已选货源当前不可采购，为避免重复采购不会自动切换，请稍后重试或人工处理" : "所有已确认的 HStora 货源均库存不足、接口异常或无利润");
-      if (!job.supplier_source_id) {
+      if (!selected) throw new Error(job.supplier_source_id ? "已选货源当前不可采购，为避免重复采购不会自动切换，请稍后重试或人工处理" : "所有已确认的供应货源均库存不足、接口异常或无利润");
+      if (!job.supplier_source_id && !String(selected.id).startsWith("legacy-")) {
         job.supplier_source_id = selected.id;
         await env.DB.prepare("UPDATE fulfillment_jobs SET supplier_source_id=?,updated_at=? WHERE id=?").bind(selected.id,now(),job.id).run();
       }
-      result = await purchaseHstora(env,item,{ ...product, external_product_id: selected.external_product_id },`${idem}-${selected.id}`,String(selected.id),selected.remote);
+      result = supplier === "ellaix"
+        ? await purchaseEllaix(env,item,{...product,external_product_id:selected.external_product_id},`${idem}-${selected.id}`)
+        : await purchaseHstora(env,item,{ ...product, external_product_id: selected.external_product_id },`${idem}-${selected.id}`,String(selected.id),selected.remote);
     } else if (supplier === "generic") result = await purchaseGeneric(env,item,product,idem);
     if (!result) throw new Error(`不支持的供应商：${supplier || "未配置"}`);
     await saveDelivery(env, item, String(job.id), result.orderId, result.items);

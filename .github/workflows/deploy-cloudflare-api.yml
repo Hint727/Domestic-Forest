@@ -51,10 +51,11 @@ jobs:
           D1_DATABASE_ID: ${{ vars.CLOUDFLARE_D1_DATABASE_ID }}
           FOREST_WEB_URL: ${{ vars.FOREST_WEB_URL }}
           TURNSTILE_SITE_KEY: ${{ vars.FOREST_TURNSTILE_SITE_KEY }}
+          ELLAIX_CURRENCY: ${{ vars.FOREST_ELLAIX_CURRENCY }}
           QINIU_BUCKET: ${{ vars.FOREST_QINIU_BUCKET }}
           QINIU_PUBLIC_BASE_URL: ${{ vars.FOREST_QINIU_PUBLIC_BASE_URL }}
           QINIU_UPLOAD_URL: ${{ vars.FOREST_QINIU_UPLOAD_URL }}
-        run: jq --arg id "$D1_DATABASE_ID" --arg origin "$FOREST_DEPLOY_ORIGIN" --arg turnstile "$TURNSTILE_SITE_KEY" --arg bucket "$QINIU_BUCKET" --arg public_url "$QINIU_PUBLIC_BASE_URL" --arg upload_url "${QINIU_UPLOAD_URL:-https://upload.qiniup.com}" '.d1_databases[0].database_id=$id | .vars.CORS_ALLOWED_ORIGIN=$origin | .vars.TURNSTILE_SITE_KEY=$turnstile | .vars.QINIU_BUCKET=$bucket | .vars.QINIU_PUBLIC_BASE_URL=$public_url | .vars.QINIU_UPLOAD_URL=$upload_url' wrangler.jsonc > wrangler.ci.jsonc
+        run: jq --arg id "$D1_DATABASE_ID" --arg origin "$FOREST_DEPLOY_ORIGIN" --arg ellaix_currency "${ELLAIX_CURRENCY:-USDT}" --arg turnstile "$TURNSTILE_SITE_KEY" --arg bucket "$QINIU_BUCKET" --arg public_url "$QINIU_PUBLIC_BASE_URL" --arg upload_url "${QINIU_UPLOAD_URL:-https://upload.qiniup.com}" '.d1_databases[0].database_id=$id | .vars.CORS_ALLOWED_ORIGIN=$origin | .vars.TURNSTILE_SITE_KEY=$turnstile | .vars.ELLAIX_CURRENCY=$ellaix_currency | .vars.QINIU_BUCKET=$bucket | .vars.QINIU_PUBLIC_BASE_URL=$public_url | .vars.QINIU_UPLOAD_URL=$upload_url' wrangler.jsonc > wrangler.ci.jsonc
       - name: Apply D1 schema
         working-directory: apps/worker
         env:
@@ -89,7 +90,22 @@ jobs:
           JWT_SECRET: ${{ secrets.FOREST_JWT_SECRET }}
           INVENTORY_SECRET: ${{ secrets.FOREST_INVENTORY_SECRET }}
           HSTORA_API_SECRET: ${{ secrets.FOREST_HSTORA_API_SECRET }}
+          ELLAIX_APP_KEY: ${{ secrets.FOREST_ELLAIX_APP_KEY }}
         run: node --experimental-transform-types ../../deploy/cloudflare/prepare-procurement.mjs
+      - name: Upload optional ELLAIXSHOP secrets
+        working-directory: apps/worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_DEPLOY_TOKEN || secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          ELLAIX_APP_ID: ${{ secrets.FOREST_ELLAIX_APP_ID }}
+          ELLAIX_APP_KEY: ${{ secrets.FOREST_ELLAIX_APP_KEY }}
+        run: |
+          if [ -n "$ELLAIX_APP_ID" ] && [ -n "$ELLAIX_APP_KEY" ]; then
+            jq -n --arg app_id "$ELLAIX_APP_ID" --arg app_key "$ELLAIX_APP_KEY" '{ELLAIX_APP_ID:$app_id,ELLAIX_APP_KEY:$app_key}' | pnpm wrangler secret bulk --config wrangler.ci.jsonc
+          elif [ -n "$ELLAIX_APP_ID" ] || [ -n "$ELLAIX_APP_KEY" ]; then
+            echo "Configure both FOREST_ELLAIX_APP_ID and FOREST_ELLAIX_APP_KEY."
+            exit 1
+          fi
       - name: Upload optional HStora secrets
         working-directory: apps/worker
         env:

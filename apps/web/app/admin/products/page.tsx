@@ -1,5 +1,9 @@
 "use client"
 
+import { EllaixCatalog } from "@/components/admin/ellaix-catalog"
+
+
+
 import { useState, useEffect, useCallback, useRef, type RefObject } from "react"
 import { Plus, Search, Edit, Trash2, Upload, X, AlertCircle, ChevronDown, EyeOff, Eye, KeyRound, Loader2, ImagePlus, BadgePercent, Boxes, CircleCheckBig, PackageOpen, RotateCcw, ShoppingBag, FileText, PackagePlus, Save, Settings2, Tags, Truck } from "lucide-react"
 import { toast } from "sonner"
@@ -266,10 +270,10 @@ export default function AdminProductsPage() {
       return
     }
     if (formData.delivery_type === "API" && formData.supplier_code === "hstora" && !/^\d+$/.test(formData.external_product_id.trim())) {
-      toast.error("请先检测并选择有效的 HStora 商品")
+      toast.error("请先检测并选择有效的供应商商品")
       return
     }
-    if (formData.delivery_type === "API" && supplierSources.length === 0) { toast.error("请至少检测并添加一个 HStora 供应货源"); return }
+    if (formData.delivery_type === "API" && supplierSources.length === 0) { toast.error("请至少检测并添加一个供应货源"); return }
     if (formData.delivery_type === "API" && supplierSources.some((source,index) => index > 0 && !Boolean(source.equivalence_confirmed))) { toast.error("请确认所有备用货源与主货源的交付内容完全一致"); return }
 
     if (Object.keys(errors).length > 0) {
@@ -431,31 +435,32 @@ export default function AdminProductsPage() {
     setSupplierSources([])
   }
 
-  const handleCheckHstoraProduct = async () => {
-    const productRef = formData.external_product_id.trim()
-    if (!productRef) { toast.error("请输入 HStora 商品 ID 或商品链接"); return }
+  const handleCheckHstoraProduct = async (value?: unknown) => {
+    const productRef = typeof value === "string" ? value : formData.external_product_id.trim()
+    if (!productRef) { toast.error("请输入供应商商品编码或 HStora 商品链接"); return }
     setSupplierChecking(true)
     setHstoraProduct(null)
     try {
-      const product = await adminProductApi.checkHstoraProduct(productRef)
+      const platform=formData.supplier_code
+      const product = await (platform === "ellaix" ? adminProductApi.checkEllaixProduct(productRef) : adminProductApi.checkHstoraProduct(productRef))
       setHstoraProduct(product)
       setSupplierSources(current => {
-        const existing = current.findIndex(source => source.external_product_id === product.id && source.supplier_code === "hstora")
-        const next: SupplierSource = { supplier_code: "hstora", external_product_id: product.id, display_name: product.name, priority: existing >= 0 ? Number(current[existing].priority) : (current.length + 1) * 10, is_enabled: true, equivalence_confirmed: existing === 0 || current.length === 0, cached_stock: product.stock_available ?? 0, cached_price: product.price, currency: product.currency, delivery_type: product.delivery_type, last_checked_at: Math.floor(Date.now() / 1000), last_error: product.integration_warning || null }
+        const existing = current.findIndex(source => source.external_product_id === product.id && source.supplier_code === platform)
+        const next: SupplierSource = { supplier_code: platform, external_product_id: product.id, display_name: product.name, priority: existing >= 0 ? Number(current[existing].priority) : (current.length + 1) * 10, is_enabled: true, equivalence_confirmed: existing === 0 || current.length === 0, cached_stock: product.stock_available ?? 0, cached_price: product.price, currency: product.currency, delivery_type: product.delivery_type, last_checked_at: Math.floor(Date.now() / 1000), last_error: product.integration_warning || null }
         if (existing >= 0) return current.map((source,index) => index === existing ? { ...source, ...next, equivalence_confirmed: source.equivalence_confirmed } : source)
         return [...current,next]
       })
       setFormData(current => ({
         ...current,
-        supplier_code: "hstora",
+        supplier_code: platform,
         external_product_id: supplierSources.length ? current.external_product_id : product.id,
         title: current.title.trim() ? current.title : product.name,
         description: current.description.trim() ? current.description : (product.short_description || product.description),
         detail_md: current.detail_md.trim() ? current.detail_md : (product.description || product.short_description),
       }))
-      toast.success("HStora 商品检测成功，已填充空白的商品资料")
+      toast.success("供应商商品检测成功，已填充空白的商品资料")
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "HStora 商品检测失败")
+      toast.error(error instanceof Error ? error.message : "供应商商品检测失败")
     } finally {
       setSupplierChecking(false)
     }
@@ -470,7 +475,7 @@ export default function AdminProductsPage() {
       detail_md: hstoraProduct.description || hstoraProduct.short_description || current.detail_md,
     }))
     setFormErrors(previous => ({ ...previous, title: false }))
-    toast.success("已重新同步 HStora 标题、简介和详情；售价与图片未修改")
+    toast.success("已重新同步供应商标题、简介和详情；售价与图片未修改")
   }
 
   const handleImport = async () => {
@@ -863,16 +868,16 @@ export default function AdminProductsPage() {
                   <div className="mt-1 grid gap-3 rounded-xl border border-border bg-muted/20 p-4 sm:grid-cols-2">
                     <div className="flex flex-col gap-1.5">
                       <label className="text-xs font-medium text-foreground">供应平台</label>
-                      <select className="h-9 rounded-lg border border-input bg-background px-3 text-sm" value={formData.supplier_code} onChange={(e) => { setFormData({ ...formData, supplier_code: e.target.value, external_product_id: "" }); setHstoraProduct(null) }}>
+                      <select className="h-9 rounded-lg border border-input bg-background px-3 text-sm" disabled={supplierChecking} value={formData.supplier_code} onChange={(e) => { setFormData({ ...formData, supplier_code: e.target.value, external_product_id: "", split_purchase_enabled: false }); setSupplierSources([]); setHstoraProduct(null) }}>
                         <option value="hstora">HStora</option>
-                        <option value="generic">通用 API</option>
+                        <option value="ellaix">ELLAIXSHOP（异次元店铺）</option>
                       </select>
                     </div>
                     <div className="flex flex-col gap-1.5">
-                      <label className="text-xs font-medium text-foreground">{formData.supplier_code === "hstora" ? "HStora 商品 ID 或链接" : "供应商商品 ID"}</label>
+                      <label className="text-xs font-medium text-foreground">{formData.supplier_code === "hstora" ? "HStora 商品 ID 或链接" : "ELLAIXSHOP 商品编码"}</label>
                       <div className="flex gap-2">
-                        <input className="h-9 min-w-0 flex-1 rounded-lg border border-input bg-background px-3 text-sm" value={formData.external_product_id} onChange={(e) => { setFormData({ ...formData, external_product_id: e.target.value }); setHstoraProduct(null) }} placeholder={formData.supplier_code === "hstora" ? "例如 381 或完整商品链接" : "供应商平台中的商品编号"} />
-                        {formData.supplier_code === "hstora" && (
+                        <input className="h-9 min-w-0 flex-1 rounded-lg border border-input bg-background px-3 text-sm" value={formData.external_product_id} onChange={(e) => { setFormData({ ...formData, external_product_id: e.target.value }); setHstoraProduct(null) }} placeholder={formData.supplier_code === "hstora" ? "例如 381 或完整商品链接" : "请从下方商品目录选择，或输入商品编码"} />
+                        {["hstora","ellaix"].includes(formData.supplier_code) && (
                           <button type="button" disabled={supplierChecking} onClick={handleCheckHstoraProduct} className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg border border-primary px-3 text-sm font-medium text-primary disabled:opacity-50">
                             {supplierChecking && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
                             检测商品
@@ -880,6 +885,7 @@ export default function AdminProductsPage() {
                         )}
                       </div>
                     </div>
+                    {formData.supplier_code === "ellaix" && <EllaixCatalog onSelect={code=>{setFormData(current=>({...current,external_product_id:code}));void handleCheckHstoraProduct(code)}} busy={supplierChecking} />}
                     {hstoraProduct && (
                       <div className="col-span-2 rounded-lg border border-emerald-500/30 bg-emerald-500/5 p-3 text-xs">
                         <div className="font-semibold text-foreground">{hstoraProduct.name}</div>
@@ -892,7 +898,7 @@ export default function AdminProductsPage() {
                         {hstoraProduct.integration_warning && <p className="mt-2 text-sm text-destructive">{hstoraProduct.integration_warning}</p>}
                         <div className="mt-2 flex flex-wrap items-center gap-3">
                           <button type="button" onClick={handleSyncHstoraContent} className="font-medium text-primary hover:underline">重新同步标题与介绍</button>
-                          <a className="text-primary hover:underline" href={hstoraProduct.product_url} target="_blank" rel="noopener noreferrer">打开 HStora 商品页面</a>
+                          <a className="text-primary hover:underline" href={hstoraProduct.product_url} target="_blank" rel="noopener noreferrer">打开供应商网站</a>
                         </div>
                       </div>
                     )}
@@ -900,7 +906,7 @@ export default function AdminProductsPage() {
                       <div className="col-span-2 space-y-2 rounded-lg border border-border bg-background p-3">
                         <div className="flex items-center justify-between">
                           <span className="text-xs font-semibold text-foreground">已配置货源（按优先级自动选择）</span>
-                          <label className="flex items-center gap-2 text-[11px] font-medium text-foreground"><input type="checkbox" checked={formData.split_purchase_enabled} onChange={event => setFormData(current => ({ ...current, split_purchase_enabled: event.target.checked }))} />允许跨货源拆单采购</label>
+                          <label className="flex items-center gap-2 text-[11px] font-medium text-foreground"><input type="checkbox" disabled={formData.supplier_code === "ellaix"} checked={formData.split_purchase_enabled} onChange={event => setFormData(current => ({ ...current, split_purchase_enabled: event.target.checked }))} />允许跨货源拆单采购</label>
                         </div>
                         <p className="text-[11px] text-muted-foreground">{formData.split_purchase_enabled ? "前台显示已启用且已确认货源的库存总和；订单会按优先级拆分，最多 10 个子采购。" : "前台仅显示单个货源可独立履约的最高库存；库存不足时整单切换货源。"}</p>
                         {supplierSources.map((source,index) => (

@@ -508,6 +508,13 @@ export const adminProductApi = {
       stock_available: number | null; stock_raw: unknown; integration_warning: string; delivery_type: string; product_url: string; updated_at: string | null;
       price_tiers: Array<{ min_quantity: number; unit_price: number }>;
     }>("/admin/suppliers/hstora/product-check", { method: "POST", body: JSON.stringify({ product_ref: productRef }) }),
+  checkEllaixProduct: (productRef: string) =>
+    request<{
+      id: string; name: string; short_description: string; description: string; price: number; currency: string;
+      stock_available: number | null; stock_raw: unknown; integration_warning: string; delivery_type: string; product_url: string; updated_at: string | null;
+      price_tiers: Array<{ min_quantity: number; unit_price: number }>;
+    }>("/admin/suppliers/ellaix/product-check", { method: "POST", body: JSON.stringify({ product_ref: productRef }) }),
+  ellaixCatalog: () => request<Array<{id:string;name:string;children:Array<{code:string;name:string;price:string|number;stock:number|null}>}>>("/admin/suppliers/ellaix/catalog"),
   create: (data: {
     title: string; description?: string; detail_md?: string; cover_url?: string;
     base_price: number; currency?: string; category_id: string; low_stock_threshold?: number;

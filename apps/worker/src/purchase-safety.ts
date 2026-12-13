@@ -9,7 +9,7 @@ type Policy=typeof defaultPurchasePolicy;
 
 export function purchaseSecretReady(env:Env) {
   const s=env.PURCHASE_AUTH_SECRET;
-  return Boolean(s && s.length>=48 && ![env.JWT_SECRET,env.INVENTORY_SECRET,env.HSTORA_API_SECRET].includes(s));
+  return Boolean(s && s.length>=48 && ![env.JWT_SECRET,env.INVENTORY_SECRET,env.HSTORA_API_SECRET,env.ELLAIX_APP_KEY].includes(s));
 }
 function secret(env:Env) { if(!purchaseSecretReady(env))throw new PurchaseSafetyBlocked("采购签名密钥未配置或未独立设置，已阻止新增采购");return env.PURCHASE_AUTH_SECRET!; }
 export function usdMicros(value:unknown) {
@@ -74,15 +74,16 @@ export async function checkPurchaseEvidence(env:Env,item:Row) {
   return {allowed_quantity:original.quantity,allowed_item_micros:credit};
 }
 
-export async function authorizePurchase(env:Env,item:Row,externalId:string,productRef:string,costMicros:number) {
+export async function authorizePurchase(env:Env,item:Row,externalId:string,productRef:string,costMicros:number,supplier = "hstora") {
   try {
+    if (!["hstora","ellaix"].includes(supplier)) throw new PurchaseSafetyBlocked("不支持的采购供应商");
     await assertNewPurchaseEnabled(env);
     const allowance=await checkPurchaseEvidence(env,item),state=await policy(env);
     // An uncertain POST is never reissued automatically, even after an upstream lookup 404.
     if(await env.DB.prepare("SELECT external_order_id FROM supplier_spend_authorizations WHERE external_order_id=?").bind(externalId).first())throw new PurchaseSafetyBlocked("此采购已提交或结果待核对，不会重复扣款；请先核对供应商订单");
     if(!Number.isSafeInteger(costMicros)||costMicros<=0)throw new PurchaseSafetyBlocked("采购报价异常");
-    await env.DB.prepare("INSERT INTO supplier_spend_authorizations(external_order_id,order_id,order_item_id,supplier,product_ref,quantity,cost_micros,allowed_quantity,allowed_item_micros,policy_json,policy_signature,status,created_at,updated_at) VALUES(?,?,?,'hstora',?,?,?,?,?,?,?,'RESERVED',?,?)")
-      .bind(externalId,item.order_id,item.id,productRef,Number(item.quantity),costMicros,allowance.allowed_quantity,allowance.allowed_item_micros,state.row!.config_json,state.row!.signature,now(),now()).run();
+    await env.DB.prepare("INSERT INTO supplier_spend_authorizations(external_order_id,order_id,order_item_id,supplier,product_ref,quantity,cost_micros,allowed_quantity,allowed_item_micros,policy_json,policy_signature,status,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,'RESERVED',?,?)")
+      .bind(externalId,item.order_id,item.id,supplier,productRef,Number(item.quantity),costMicros,allowance.allowed_quantity,allowance.allowed_item_micros,state.row!.config_json,state.row!.signature,now(),now()).run();
   } catch(error) {
     const raw=String(error),reason=raw.includes('PURCHASE_SINGLE_LIMIT')?'单笔采购额度已超限':raw.includes('PURCHASE_HOUR_LIMIT')?'每小时采购总额已超限':raw.includes('PURCHASE_DAY_LIMIT')?'每日采购总额已超限':raw.includes('PURCHASE_EXCEEDS_PAID_ITEM')?'采购超过该商品实付款或数量':raw.includes('PURCHASE_BURST')?'短时间内连续采购超过阈值':error instanceof PurchaseSafetyBlocked?error.message:'采购授权失败，已停止新增采购';
     await purchaseAlert(env,'PURCHASE_BLOCKED',reason,item.order_id);

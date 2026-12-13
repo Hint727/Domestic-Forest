@@ -1,3 +1,4 @@
+import { getEllaixProduct, ellaixQuote, ellaixUsd, ellaixStock, ellaixReference } from "./ellaix";
 import { assertNewPurchaseEnabled } from "./purchase-safety";
 import type { Env } from "./types";
 import { getHstoraProduct, hstoraStock } from "./hstora";
@@ -21,12 +22,13 @@ export async function supplierSources(env: Env, product: Row, includeDisabled = 
 
 export async function refreshSource(env: Env, source: Row) {
   try {
-    if (String(source.supplier_code).toLowerCase() !== "hstora") throw new Error("该供应商暂不支持库存同步");
-    const remote = await getHstoraProduct(env, String(source.external_product_id));
+    const supplier=String(source.supplier_code).toLowerCase();
+    if (!["hstora","ellaix"].includes(supplier)) throw new Error("该供应商暂不支持库存同步");
+    const remote = supplier === "ellaix" ? await getEllaixProduct(env,String(source.external_product_id)) : await getHstoraProduct(env,String(source.external_product_id));
 
     const snapshot = {
       ...source,
-      cached_stock: hstoraStock(remote),
+      cached_stock: supplier === "ellaix" ? ellaixStock(remote.stock_available) : hstoraStock(remote),
       cached_price: Number(remote.price || 0), currency: String(remote.currency || "USD"),
       delivery_type: String(remote.delivery_type || ""), last_checked_at: now(), last_error: null,
       remote,
@@ -56,6 +58,15 @@ export async function liveSupplierOptions(env: Env, product: Row, quantity: numb
     const snapshot = await refreshSource(env, source);
     const remote = snapshot.remote;
     if (String(remote?.delivery_type).toLowerCase()==="manual" && Number(product.manual_delivery_confirmed)!==1) continue;
+    if (String(source.supplier_code).toLowerCase()==="ellaix") {
+      if (!remote) continue;
+      try {
+        const q=await ellaixQuote(env,String(source.external_product_id),quantity,remote);
+        const cost=ellaixUsd(env,q.total,q.currency)/1e6/quantity;
+        if (cost>0 && saleUsd>cost) checked.push({...snapshot,cost,allocatable:quantity});
+      } catch { /* An unavailable or misconfigured upstream must never be offered at checkout. */ }
+      continue;
+    }
     if (!remote || !["auto","manual"].includes(String(remote.delivery_type || "").toLowerCase()) || String(remote.currency || "USD").toUpperCase() !== "USD") continue;
     const allocatable = Math.min(quantity,hstoraStock(remote)); let cost = Number(remote.price || 0);
     const tiers = (Array.isArray(remote.price_tiers) ? remote.price_tiers : []).slice().sort((a: Row,b: Row) => Number(a.min_quantity)-Number(b.min_quantity));
@@ -84,7 +95,12 @@ export async function syncProductSources(env: Env, productId: string, rawSources
     equivalence_confirmed: index === 0 || source.equivalence_confirmed === true,
   }));
   if (!normalized.length) throw new Error("API 商品至少需要一个供应货源");
-  if (normalized.some(source => source.supplier_code !== "hstora" || !/^\d{1,18}$/.test(source.external_product_id))) throw new Error("HStora 货源商品 ID 必须为 1 至 18 位数字");
+  for (const source of normalized) {
+    if(source.supplier_code==="ellaix") source.external_product_id=ellaixReference(source.external_product_id);
+    else if(source.supplier_code!=="hstora" || !/^\d{1,18}$/.test(source.external_product_id)) throw new Error("请选择支持的供应商；HStora 商品 ID 必须为 1 至 18 位数字");
+  }
+  if(normalized.some(source=>source.supplier_code!==normalized[0].supplier_code)) throw new Error("同一个商品的备用货源须来自同一平台，请为不同平台分别建立商品");
+  if(splitPurchaseEnabled && normalized[0].supplier_code==="ellaix") throw new Error("ELLAIXSHOP 暂不支持跨货源拆单，请关闭拆单采购");
   if (normalized.some((source,index) => index > 0 && !source.equivalence_confirmed)) throw new Error("备用货源必须确认交付内容与主货源完全一致");
   const seen = new Set<string>();
   if (normalized.some(source => { const key = `${source.supplier_code}:${source.external_product_id}`; if (seen.has(key)) return true; seen.add(key); return false; })) throw new Error("同一个供应货源不能重复添加");

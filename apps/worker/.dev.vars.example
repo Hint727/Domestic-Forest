@@ -8,3 +8,9 @@ ADMIN_PASSWORD=首次部署使用的至少16位随机密码
 SUPPLIER_GENERIC_BASE_URL=
 SUPPLIER_GENERIC_API_KEY=
 SUPPLIER_GENERIC_API_SECRET=
+
+# ELLAIXSHOP: server-only credentials, never commit actual values.
+ELLAIX_APP_ID=
+ELLAIX_APP_KEY=
+# Must match upstream balance/quote currency: CNY, USD or USDT.
+ELLAIX_CURRENCY=

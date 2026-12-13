@@ -9,7 +9,7 @@ const safety=await import('../src/purchase-safety.ts');
 const {purchaseHstora,HstoraPendingError,getHstoraProduct}=await import('../src/hstora.ts');
 const {hmac}=await import('../src/utils.ts');
 const root=new URL('../../../',import.meta.url),ts=Math.floor(Date.now()/1000);
-const migrations=['0001_product_currency.sql','0002_order_item_currency.sql','0003_request_limits.sql','0004_inventory_dedup.sql','0006_inventory_reservation_time.sql','0007_product_supplier_sources.sql','0008_split_supplier_purchases.sql','0012_order_query_name.sql','0013_secure_order_query.sql','0017_manual_delivery_confirmation.sql','0018_super_admin.sql','0019_checkout_security.sql','0020_purchase_safety.sql'];
+const migrations=['0001_product_currency.sql','0002_order_item_currency.sql','0003_request_limits.sql','0004_inventory_dedup.sql','0006_inventory_reservation_time.sql','0007_product_supplier_sources.sql','0008_split_supplier_purchases.sql','0012_order_query_name.sql','0013_secure_order_query.sql','0017_manual_delivery_confirmation.sql','0018_super_admin.sql','0019_checkout_security.sql','0020_purchase_safety.sql','0021_ellaix_purchases.sql'];
 let charges=0,chainValid=true,networkFailure=false,supplierProcessing=false,actualCost=1,existingLookup=false,tronResult='SUCCESS',tronMismatch=false,supplierRedirect=false;
 const wallet='0x'+'1'.repeat(40),tx='0x'+'a'.repeat(64);
 globalThis.fetch=async(input,init={})=>{
@@ -116,4 +116,84 @@ assert.equal(preserved.initialize,false);assert.equal(disabledRow.tripped_at,123
 assert.throws(()=>preparePolicy({...initial,config_json:'{"enabled":false}'},[],{},()=>setupKey),/refusing/);pass('unsigned edited configuration is not auto-enabled');
 assert.throws(()=>preparePolicy(initial,[],{PURCHASE_AUTH_SECRET:setupKey,JWT_SECRET:setupKey}),/Invalid independent/);pass('deployment rejects a reused authentication key');
 assert.throws(()=>preparePolicy(initial,[{name:'PURCHASE_AUTH_SECRET'}],{}),/existing procurement key once/);pass('existing uninitialized key is preserved instead of rotated');
+
+// ELLAIXSHOP protocol + procurement tests. All upstream requests are mocked.
+const {createHash}=await import('node:crypto');
+const ellaix=await import('../src/ellaix.ts');
+const signed=ellaix.ellaixSignedForm({z:'',sku:{地区:'美国 + 台湾'},num:2,code:'abc',sign:'ignored'},'7','secret');
+const expectedSignature=createHash('md5').update('app_id=7&code=abc&num=2&sku[地区]=美国 + 台湾&key=secret').digest('hex');
+assert.equal(signed.get('sign'),expectedSignature);assert.equal(signed.has('z'),false);assert.equal(signed.has('app_key'),false);
+assert.equal(ellaix.ellaixSignedForm({code:'abc'},'7','a+b%21').get('sign'),createHash('md5').update('app_id=7&code=abc&key=a b!').digest('hex'));
+pass('ELLAIXSHOP signature matches PHP sorting, nested UTF-8 SKU, empty fields and key urldecode semantics');
+for(const stock of [null,undefined,'','infinite',-1,1.5])assert.throws(()=>ellaix.ellaixStock(stock));
+assert.equal(ellaix.ellaixStock('15'),15);
+assert.throws(()=>ellaix.ellaixRef('https://attacker.invalid/product'));
+pass('ELLAIXSHOP unknown stock and arbitrary URLs are rejected rather than shown as available');
+const previousFetch=globalThis.fetch;
+let ellaixCharges=0,ellaixTimeout=false,ellaixManual=false,ellaixDelivered=true,ellaixActual=1,ellaixRedirect=false,ellaixStock=10,ellaixWidgets=null,ellaixMinimum=1,ellaixMaximum=0;
+globalThis.fetch=async(input,init={})=>{
+ if(!String(input).startsWith('https://ellaixshop.com/'))return previousFetch(input,init);
+ assert.equal(init.redirect,'manual');assert.equal(init.method,'POST');
+ const form=new URLSearchParams(init.body),sig=form.get('sign');assert.ok(sig);assert.equal(form.has('app_key'),false);
+ if(ellaixRedirect)return new Response(null,{status:302,headers:{Location:'https://untrusted.invalid'}});
+ const action=String(input).split('/').pop();
+ const ok=data=>Response.json({code:200,data});
+ if(action==='items')return ok([{id:1,name:'测试分类',children:[{code:'code-1',name:'中文商品',user_price:'1',stock:10}]}]);
+ if(action==='item')return ok({code:'code-1',name:'中文商品',description:'详情',stock:ellaixStock,delivery_way:ellaixManual?1:0,minimum:ellaixMinimum,maximum:ellaixMaximum,widget:ellaixWidgets});
+ if(action==='stock')return ok({stock:ellaixStock});
+ if(action==='inventoryState')return ok([]);
+ if(action==='valuation')return ok({price:String(Number(form.get('num'))),currency_code:'USDT'});
+ if(action==='trade'){
+  ellaixCharges++;assert.ok(form.get('request_no'));assert.equal(form.get('shared_code'),'code-1');
+  if(ellaixTimeout)throw Error('simulated timeout after dispatch');
+  return ok({tradeNo:'trade-test',amount:ellaixActual*Number(form.get('num')),secret:ellaixDelivered?'delivery-card':'等待发货'});
+ }
+ if(action==='query'){assert.equal(form.get('tradeNo'),'trade-test');return ok({status:1,secret:ellaixDelivered?'delivery-card':'等待发货'});}
+ throw Error('Unexpected ELLAIXSHOP action');
+};
+async function ellaixScenario(name,fn){ellaixCharges=0;ellaixTimeout=false;ellaixManual=false;ellaixDelivered=true;ellaixActual=1;ellaixRedirect=false;ellaixStock=10;ellaixWidgets=null;ellaixMinimum=1;ellaixMaximum=0;await scenario(name,async f=>{
+ Object.assign(f.env,{ELLAIX_APP_ID:'7',ELLAIX_APP_KEY:'mock-key',ELLAIX_CURRENCY:'USDT',CNY_PER_USDT:'7.2'});
+ Object.assign(f.product,{supplier_code:'ellaix',external_product_id:'code-1',delivery_type:'API'});
+ f.db.prepare("UPDATE products SET supplier_code='ellaix',external_product_id='code-1' WHERE id='p'").run();
+ await f.configure();await fn(f);
+});}
+try{
+ await ellaixScenario('ELLAIXSHOP PAID status alone cannot authorize a charge',async f=>{await assert.rejects(()=>ellaix.purchaseEllaix(f.env,f.item,f.product,'ellaix-idem'));assert.equal(ellaixCharges,0)});
+ await ellaixScenario('ELLAIXSHOP verified paid order buys once and repeated retrieval never buys again',async f=>{
+  await f.seal();assert.equal((await ellaix.purchaseEllaix(f.env,f.item,f.product,'ellaix-idem')).items[0],'delivery-card');
+  assert.equal((await ellaix.purchaseEllaix(f.env,f.item,f.product,'ellaix-idem')).orderId,'trade-test');assert.equal(ellaixCharges,1);
+  assert.equal(f.db.prepare('SELECT supplier FROM supplier_spend_authorizations').get().supplier,'ellaix');
+ });
+ await ellaixScenario('ELLAIXSHOP forged chain payment cannot spend the supplier balance',async f=>{await f.seal();chainValid=false;await assert.rejects(()=>ellaix.purchaseEllaix(f.env,f.item,f.product,'ellaix-idem'));assert.equal(ellaixCharges,0)});
+ await ellaixScenario('ELLAIXSHOP uncertain POST holds its budget and never repeats the charge',async f=>{
+  await f.seal();ellaixTimeout=true;await assert.rejects(()=>ellaix.purchaseEllaix(f.env,f.item,f.product,'ellaix-idem'));
+  ellaixTimeout=false;await assert.rejects(()=>ellaix.purchaseEllaix(f.env,f.item,f.product,'ellaix-idem'));assert.equal(ellaixCharges,1);
+  assert.equal(f.db.prepare('SELECT status FROM supplier_spend_authorizations').get().status,'UNCERTAIN');
+ });
+ await ellaixScenario('ELLAIXSHOP manual delivery waits and can finish while new procurement is paused',async f=>{
+  await f.seal();ellaixManual=true;ellaixDelivered=false;f.product.manual_delivery_confirmed=1;
+  await assert.rejects(()=>ellaix.purchaseEllaix(f.env,f.item,f.product,'ellaix-idem'),HstoraPendingError);assert.equal(ellaixCharges,1);
+  await f.configure({enabled:false});ellaixDelivered=true;
+  assert.equal((await ellaix.purchaseEllaix(f.env,f.item,f.product,'ellaix-idem')).items[0],'delivery-card');assert.equal(ellaixCharges,1);
+ });
+ await ellaixScenario('ELLAIXSHOP required buyer data and quantity limits fail before procurement',async f=>{
+  await f.seal();ellaixWidgets=[{name:'account'}];await assert.rejects(()=>ellaix.purchaseEllaix(f.env,f.item,f.product,'ellaix-idem'));
+  ellaixWidgets=null;ellaixMinimum=2;await assert.rejects(()=>ellaix.purchaseEllaix(f.env,f.item,f.product,'ellaix-idem'));assert.equal(ellaixCharges,0);
+ });
+ await ellaixScenario('ELLAIXSHOP redirects do not leak merchant credentials or dispatch a charge',async f=>{
+  ellaixRedirect=true;await assert.rejects(()=>ellaix.getEllaixProduct(f.env,'code-1'));assert.equal(ellaixCharges,0);
+ });
+ await ellaixScenario('ELLAIXSHOP overcharge opens the shared procurement circuit',async f=>{
+  await f.seal();ellaixActual=2;await ellaix.purchaseEllaix(f.env,f.item,f.product,'ellaix-idem');assert.ok(f.db.prepare('SELECT tripped_at FROM purchase_control').get().tripped_at);
+ });
+ await ellaixScenario('ELLAIXSHOP single purchase limit blocks before an upstream charge',async f=>{
+  await f.seal();await f.configure({single_micros:500000});await assert.rejects(()=>ellaix.purchaseEllaix(f.env,f.item,f.product,'ellaix-idem'));assert.equal(ellaixCharges,0);
+ });
+ await ellaixScenario('ELLAIXSHOP stock cache and the real fulfillment pipeline work without changing HStora',async f=>{
+  await f.seal();const snapshot=await refreshSource(f.env,{id:'legacy-p',supplier_code:'ellaix',external_product_id:'code-1'});assert.equal(snapshot.cached_stock,10);
+  const {fulfillItem}=await import('../src/supplier.ts');await fulfillItem(f.env,f.item,f.product);
+  assert.equal(f.db.prepare('SELECT status FROM fulfillment_jobs').get().status,'SUCCEEDED');assert.equal(ellaixCharges,1);
+ });
+}finally{globalThis.fetch=previousFetch;}
+
 console.log(`${passes} procurement safety checks passed (all network mocked)`);

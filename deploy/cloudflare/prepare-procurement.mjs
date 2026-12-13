@@ -13,7 +13,7 @@ export function preparePolicy(row,names,env,generate=()=>randomBytes(48).toStrin
   if(!row)throw new Error('Procurement migration is missing.');
   const existing=names.some(s=>s.name==='PURCHASE_AUTH_SECRET');
   let key=env.PURCHASE_AUTH_SECRET;
-  const validate=()=>{if(!key||key.length<48||[env.JWT_SECRET,env.INVENTORY_SECRET,env.HSTORA_API_SECRET].includes(key))throw new Error('Invalid independent procurement key. Existing configuration was not changed.');};
+  const validate=()=>{if(!key||key.length<48||[env.JWT_SECRET,env.INVENTORY_SECRET,env.HSTORA_API_SECRET,env.ELLAIX_APP_KEY].includes(key))throw new Error('Invalid independent procurement key. Existing configuration was not changed.');};
   if(row.signature){
     if(key){validate();if(sign(key,row.config_json)!==row.signature)throw new Error('Key does not match the existing procurement configuration. Refusing to rotate it.');}
     else if(!existing)throw new Error('Existing procurement key is missing. Restore it rather than replacing it.');

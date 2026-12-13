@@ -22,6 +22,9 @@ export interface Env {
   SUPPLIER_GENERIC_BASE_URL?: string;
   SUPPLIER_GENERIC_API_KEY?: string;
   SUPPLIER_GENERIC_API_SECRET?: string;
+  ELLAIX_APP_ID?: string;
+  ELLAIX_APP_KEY?: string;
+  ELLAIX_CURRENCY?: string;
   HSTORA_API_KEY?: string;
   HSTORA_API_SECRET?: string;
   QINIU_ACCESS_KEY?: string;

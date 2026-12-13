@@ -1,3 +1,4 @@
+import { checkEllaixProduct, ellaixCatalog } from "./ellaix";
 import type { AuthUser, Env } from "./types";
 import { Router } from "./router";
 import { cors, fail, id, json, now } from "./utils";
@@ -53,6 +54,8 @@ router.on("GET", "/api/admin/categories", ctx => categories(ctx, true));
 router.on("GET", "/api/admin/products", ctx => productList(ctx, true));
 router.on("GET", "/api/admin/products/:id", ctx => productDetail(ctx, true));
 router.on("POST", "/api/admin/suppliers/hstora/product-check", checkHstoraProduct);
+router.on("POST", "/api/admin/suppliers/ellaix/product-check", checkEllaixProduct);
+router.on("GET", "/api/admin/suppliers/ellaix/catalog", ellaixCatalog);
 router.on("GET", "/api/admin/payment-channels", ctx => paymentChannels(ctx, true));
 router.on("GET", "/api/admin/dashboard", dashboard);
 router.on("GET", "/api/admin/dashboard/sales-trend", salesTrend);
