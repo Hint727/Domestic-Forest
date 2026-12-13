@@ -18,6 +18,7 @@ if ($LASTEXITCODE -ne 0 -or $branch -ne 'main') { throw 'Switch to the intended 
 
 Invoke-Checked { node deploy/cloudflare/check-domestic-target.mjs }
 Invoke-Checked { python deploy/cloudflare/verify-domestic-db.py }
+Invoke-Checked { python deploy/cloudflare/audit-domestic-schema.py }
 Invoke-Checked { git diff --check }
 Invoke-Checked { node --experimental-transform-types apps/worker/tests/security-regression.mjs }
 Invoke-Checked { node --experimental-transform-types apps/worker/tests/purchase-safety-regression.mjs }
@@ -34,6 +35,7 @@ $paths = @(
     'deploy/cloudflare/domestic-migrations',
     'deploy/cloudflare/check-domestic-target.mjs',
     'deploy/cloudflare/verify-domestic-db.py',
+    'deploy/cloudflare/audit-domestic-schema.py',
     '.github/workflows/deploy-cloudflare-api.yml',
     '.github/workflows/deploy-cloudflare-web.yml',
     'apps/web/app',

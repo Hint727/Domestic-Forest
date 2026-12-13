@@ -50,6 +50,7 @@ jobs:
         run: pnpm typecheck
       - name: Security regression checks
         run: |
+          python3 deploy/cloudflare/audit-domestic-schema.py
           node --experimental-transform-types apps/worker/tests/security-regression.mjs
           node --experimental-transform-types apps/worker/tests/purchase-safety-regression.mjs
           node --experimental-transform-types apps/worker/tests/domestic-settings-regression.mjs

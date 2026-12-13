@@ -2,7 +2,7 @@
 // Run: node --experimental-transform-types apps/worker/tests/security-regression.mjs
 import { registerHooks } from 'node:module';
 import { DatabaseSync } from 'node:sqlite';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import assert from 'node:assert/strict';
 registerHooks({ resolve(specifier,context,nextResolve) {
   try { return nextResolve(specifier,context); }
@@ -18,9 +18,12 @@ const {requestGuard}=await import('../src/guard.ts');
 const {sha256}=await import('../src/utils.ts');
 const db=new DatabaseSync(':memory:');
 const root=new URL('../../../',import.meta.url);
-db.exec(readFileSync(new URL('deploy/cloudflare/schema.sql',root),'utf8'));
-for(const migration of ['0001_product_currency.sql','0002_order_item_currency.sql','0003_request_limits.sql','0006_inventory_reservation_time.sql','0008_split_supplier_purchases.sql','0012_order_query_name.sql','0013_secure_order_query.sql','0017_manual_delivery_confirmation.sql','0018_super_admin.sql','0019_checkout_security.sql'])
-  db.exec(readFileSync(new URL(`deploy/cloudflare/migrations/${migration}`,root),'utf8'));
+const domesticMigrations=new URL('deploy/cloudflare/domestic-migrations/',root);
+for(const migration of readdirSync(domesticMigrations).filter(f=>f.endsWith('.sql')).sort())
+  db.exec(readFileSync(new URL(migration,domesticMigrations),'utf8'));
+// Explicit synthetic payment fixtures; production domestic migrations seed no wallets.
+for(const [id,code] of [['pay-trc20','usdt_trc20'],['pay-bep20','usdt_bep20']])
+ db.prepare("INSERT INTO payment_channels(id,channel_code,channel_name,config_data,created_at,updated_at) VALUES(?,?,?,?,1,1)").run(id,code,code,JSON.stringify({mode:'direct',wallet_address:'mock-wallet',cny_per_usdt:'7.20'}));
 const D1={prepare(sql){let args=[];return {bind(...values){args=values;return this},async run(){const result=db.prepare(sql).run(...args);return {meta:{changes:Number(result.changes)}}},async first(){return db.prepare(sql).get(...args)||null},async all(){return {results:db.prepare(sql).all(...args)}}}},async batch(statements){db.exec('BEGIN');try{const values=[];for(const s of statements)values.push(await s.run());db.exec('COMMIT');return values}catch(error){db.exec('ROLLBACK');throw error}}};
 const ts=Math.floor(Date.now()/1000);
 const env={DB:D1,JWT_SECRET:'s'.repeat(64),INVENTORY_SECRET:'i'.repeat(64),CORS_ALLOWED_ORIGIN:'https://example.test'};

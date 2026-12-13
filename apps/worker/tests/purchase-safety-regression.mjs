@@ -2,14 +2,15 @@
 // node --experimental-transform-types apps/worker/tests/purchase-safety-regression.mjs
 import {registerHooks} from 'node:module';
 import {DatabaseSync} from 'node:sqlite';
-import {readFileSync} from 'node:fs';
+import {readFileSync,readdirSync} from 'node:fs';
 import assert from 'node:assert/strict';
 registerHooks({resolve(specifier,context,next){try{return next(specifier,context)}catch(e){if(specifier.startsWith('.')&&!/\.[a-z]+$/.test(specifier))return next(`${specifier}.ts`,context);throw e}}});
 const safety=await import('../src/purchase-safety.ts');
 const {purchaseHstora,HstoraPendingError,getHstoraProduct}=await import('../src/hstora.ts');
 const {hmac}=await import('../src/utils.ts');
 const root=new URL('../../../',import.meta.url),ts=Math.floor(Date.now()/1000);
-const migrations=['0001_product_currency.sql','0002_order_item_currency.sql','0003_request_limits.sql','0004_inventory_dedup.sql','0006_inventory_reservation_time.sql','0007_product_supplier_sources.sql','0008_split_supplier_purchases.sql','0012_order_query_name.sql','0013_secure_order_query.sql','0017_manual_delivery_confirmation.sql','0018_super_admin.sql','0019_checkout_security.sql','0020_purchase_safety.sql','0021_ellaix_purchases.sql'];
+const migrationDir=new URL('deploy/cloudflare/domestic-migrations/',root);
+const migrations=readdirSync(migrationDir).filter(f=>f.endsWith('.sql')).sort();
 let charges=0,chainValid=true,networkFailure=false,supplierProcessing=false,actualCost=1,existingLookup=false,tronResult='SUCCESS',tronMismatch=false,supplierRedirect=false;
 const wallet='0x'+'1'.repeat(40),tx='0x'+'a'.repeat(64);
 globalThis.fetch=async(input,init={})=>{
@@ -36,8 +37,8 @@ globalThis.fetch=async(input,init={})=>{
   throw new Error('Unexpected network destination in isolated test');
 };
 function fixture(){
- const db=new DatabaseSync(':memory:');db.exec(readFileSync(new URL('deploy/cloudflare/schema.sql',root),'utf8'));
- for(const m of migrations)db.exec(readFileSync(new URL(`deploy/cloudflare/migrations/${m}`,root),'utf8'));
+ const db=new DatabaseSync(':memory:');
+ for(const m of migrations)db.exec(readFileSync(new URL(m,migrationDir),'utf8'));
  const DB={prepare(sql){let args=[];return{bind(...a){args=a;return this},async first(){return db.prepare(sql).get(...args)||null},async all(){return{results:db.prepare(sql).all(...args)}},async run(){const r=db.prepare(sql).run(...args);return{meta:{changes:Number(r.changes)}}}}},async batch(statements){db.exec('BEGIN');try{const out=[];for(const s of statements)out.push(await s.run());db.exec('COMMIT');return out}catch(e){db.exec('ROLLBACK');throw e}}};
  const env={DB,JWT_SECRET:'j'.repeat(64),INVENTORY_SECRET:'i'.repeat(64),PURCHASE_AUTH_SECRET:'p'.repeat(64),HSTORA_API_KEY:'mock-only',HSTORA_API_SECRET:'mock-only-secret',BSC_CONFIRMATIONS:'12'};
  db.prepare("INSERT INTO categories(id,name,created_at,updated_at) VALUES('c','c',?,?)").run(ts,ts);
