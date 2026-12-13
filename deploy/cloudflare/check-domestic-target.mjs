@@ -6,7 +6,11 @@ const read = p => JSON.parse(readFileSync(`${root}/${p}`, 'utf8'));
 const api = read('apps/worker/wrangler.jsonc'), web = read('apps/web/wrangler.jsonc');
 const assert = (v, message) => { if (!v) throw Error(message); };
 const remote = execFileSync('git', ['remote','get-url','origin'], {cwd:root,encoding:'utf8'}).trim();
-assert(['https://github.com/Hint727/Domestic-Forest.git','git@github.com:Hint727/Domestic-Forest.git'].includes(remote), 'Remote must be Hint727/Domestic-Forest');
+// actions/checkout can omit the optional .git suffix.
+assert(/^(?:https:\/\/github\.com\/|git@github\.com:)Hint727\/Domestic-Forest(?:\.git)?$/i.test(remote), 'Remote must be Hint727/Domestic-Forest');
+if (process.env.GITHUB_ACTIONS === 'true') {
+  assert(process.env.GITHUB_REPOSITORY?.toLowerCase() === 'hint727/domestic-forest', 'Actions must run in Hint727/Domestic-Forest');
+}
 assert(api.name === 'domestic-forest-api' && web.name === 'domestic-forest-web', 'Wrong Worker names');
 assert(api.d1_databases[0].database_name === 'domestic-forest-db', 'Wrong D1 name');
 assert(api.d1_databases[0].migrations_dir.endsWith('/domestic-migrations'), 'Wrong migration directory');
