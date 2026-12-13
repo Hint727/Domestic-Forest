@@ -303,7 +303,7 @@ async function request<T>(
       handleUnauthorized()
     }
     const body = await res.json().catch(() => ({ code: res.status, message: res.statusText }))
-    if (body.code === 10009 && !verifiedRetry && !background && typeof window !== "undefined") {
+    if (body.code === 10009 && body.params?.retryable !== false && !verifiedRetry && !background && typeof window !== "undefined") {
       const token = await askTurnstile(options.signal, body.params?.site_key)
       if (!token) throw new ApiError(10009,"请完成人机验证后再操作")
       return request<T>(path, { ...options, headers: { ...headers, "X-Turnstile-Token": token } }, true)
@@ -774,6 +774,7 @@ const ERROR_CODE_I18N: Record<number, string> = {
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export function getApiErrorMessage(err: unknown, t: (key: any) => string): string {
   if (err instanceof ApiError) {
+    if (err.code === 10009 && err.params?.reason) return err.message
     if (err.code === 10001 && ["username", "email", "password"].includes(String(err.params?.field))) return err.message
     const i18nKey = ERROR_CODE_I18N[err.code]
     if (i18nKey) {

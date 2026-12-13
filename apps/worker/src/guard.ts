@@ -28,22 +28,34 @@ async function increment(ctx: Context, scope: string, limit: number) {
   return allowed;
 }
 
-async function verifyTurnstile(ctx: Context) {
-  if (!ctx.env.TURNSTILE_SECRET) return false;
-  const token = ctx.request.headers.get("X-Turnstile-Token");
-  if (!token) return false;
-  const form = new FormData();
-  form.set("secret", ctx.env.TURNSTILE_SECRET);
-  form.set("response", token);
-  const ip = ctx.request.headers.get("CF-Connecting-IP");
-  if (ip) form.set("remoteip", ip);
+type TurnstileCheck = {ok:boolean;reason?:string;message?:string;retryable?:boolean;expected_hostname?:string;actual_hostname?:string};
+async function verifyTurnstile(ctx: Context):Promise<TurnstileCheck> {
+  const reject=(reason:string,message:string,retryable=false):TurnstileCheck=>({ok:false,reason,message,retryable});
+  const secret=ctx.env.TURNSTILE_SECRET?.trim();
+  if(!secret)return reject("missing_secret","人机验证服务端密钥尚未配置，请联系管理员");
+  const token=ctx.request.headers.get("X-Turnstile-Token")?.trim();
+  if(!token)return reject("missing_token","请先完成人机验证",true);
+  if(token.length>2048)return reject("invalid_token","人机验证结果无效，请重新验证",true);
+  let expected:string;
+  try{expected=new URL(ctx.env.CORS_ALLOWED_ORIGIN.trim()).hostname.toLowerCase().replace(/\.$/,"")}catch{return reject("invalid_origin","网站域名配置无效，请管理员核对 FOREST_WEB_URL 后重新部署 API")}
+  const form=new FormData();form.set("secret",secret);form.set("response",token);
+  const ip=ctx.request.headers.get("CF-Connecting-IP");if(ip)form.set("remoteip",ip);
   try {
-    const response = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", { method: "POST", body: form, signal: AbortSignal.timeout(8000), redirect: "manual" });
-    if (!response.ok) return false;
-    const result = await response.json() as { success?: boolean; hostname?: string };
-    const hostname = new URL(ctx.env.CORS_ALLOWED_ORIGIN).hostname;
-    return result.success === true && result.hostname === hostname;
-  } catch { return false; }
+    const response=await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify",{method:"POST",body:form,signal:AbortSignal.timeout(8000),redirect:"manual"});
+    if(!response.ok)return reject("verify_http_error","人机验证服务暂时不可用，请稍后重试");
+    const result=await response.json() as {success?:boolean;hostname?:string;"error-codes"?:string[]};
+    if(result.success!==true){
+      const codes=Array.isArray(result["error-codes"])?result["error-codes"]:[];
+      if(codes.some(code=>["invalid-input-secret","missing-input-secret"].includes(code)))return reject("invalid_secret","人机验证服务端密钥无效，请管理员核对 Secret Key，并确认与 Site Key 来自同一组件");
+      if(codes.includes("timeout-or-duplicate"))return reject("expired_or_used_token","人机验证结果已过期或已使用，请重新验证",true);
+      if(codes.includes("invalid-input-response"))return reject("invalid_response","人机验证结果无效；若重新验证仍失败，请核对 Site Key 和 Secret Key 是否来自同一组件",true);
+      if(codes.includes("internal-error"))return reject("verify_service_error","人机验证服务暂时异常，请稍后重试");
+      return reject("verification_rejected","人机验证未通过，请重新验证",true);
+    }
+    const actual=String(result.hostname||"").toLowerCase().replace(/\.$/,"");
+    if(actual!==expected)return {...reject("hostname_mismatch","验证成功，但网站域名与服务器配置不一致，请管理员核对 FOREST_WEB_URL"),expected_hostname:expected,actual_hostname:actual};
+    return {ok:true};
+  } catch {return reject("verify_network_error","人机验证服务连接失败或超时，请稍后重试")}
 }
 
 export async function requestGuard(ctx: Context): Promise<Response | null> {
@@ -88,8 +100,12 @@ export async function requestGuard(ctx: Context): Promise<Response | null> {
 
   // 获取图片验证码本身只做频率限制，否则会形成“先通过验证才能获取验证码”的死循环。
   const scene = turnstileSceneForRule(rule[1]);
-  if (scene && values.turnstile_enabled === "true" && turnstileSceneEnabled(values,scene) && !(await verifyTurnstile(ctx))) {
-    return fail(10009, "人机验证失败或尚未配置", 403);
+  if(scene && values.turnstile_enabled === "true" && turnstileSceneEnabled(values,scene)) {
+    const check=await verifyTurnstile(ctx);
+    if(!check.ok){
+      if(check.reason!=="missing_token")console.warn(JSON.stringify({event:"TURNSTILE_REJECTED",reason:check.reason,scene,path,expected_hostname:check.expected_hostname,actual_hostname:check.actual_hostname}));
+      return fail(10009,check.message || "人机验证未通过",403,{reason:check.reason,retryable:check.retryable===true,site_key:ctx.env.TURNSTILE_SITE_KEY || "",scene,...(check.reason==="hostname_mismatch"?{expected_hostname:check.expected_hostname,actual_hostname:check.actual_hostname}:{})});
+    }
   }
   return null;
 }

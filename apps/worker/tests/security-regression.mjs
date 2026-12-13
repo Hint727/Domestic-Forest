@@ -368,4 +368,22 @@ try{
  await isolated.orderApi.refreshStatus('example',true);assert.equal(refreshProofs,1);assert.equal(isolated.hasTurnstileToken('refresh'),false);
  pass('an unrelated query cannot consume the payment page chain-check proof');
 }finally{globalThis.fetch=scopedFetch;delete globalThis.window;delete globalThis.localStorage;}
+const diagnosticsFetch=globalThis.fetch;
+try{
+ const diagnosticContext=()=>{const c=ctx('/api/orders/query','POST',{});c.env={...guardEnv,TURNSTILE_SECRET:'  test-secret  '};c.request.headers.set('X-Turnstile-Token','private-test-proof');return c;};
+ const cases=[['invalid-input-secret','invalid_secret',false],['timeout-or-duplicate','expired_or_used_token',true],['invalid-input-response','invalid_response',true],['internal-error','verify_service_error',false]];
+ for(const [code,reason,retryable] of cases){
+  globalThis.fetch=async(input,options)=>{assert.equal(options.body.get('secret'),'test-secret');return Response.json({success:false,'error-codes':[code]});};
+  const result=await(await requestGuard(diagnosticContext())).json();assert.equal(result.params.reason,reason);assert.equal(result.params.retryable,retryable);assert.equal(JSON.stringify(result).includes('private-test-proof'),false);assert.equal(JSON.stringify(result).includes('test-secret'),false);
+ }
+ pass('Turnstile preserves precise failure causes without returning secret keys or proofs');
+ globalThis.fetch=async()=>Response.json({success:true,hostname:'EXAMPLE.TEST.'});assert.equal(await requestGuard(diagnosticContext()),null);
+ globalThis.fetch=async()=>Response.json({success:true,hostname:'other.example'});const mismatch=await(await requestGuard(diagnosticContext())).json();assert.equal(mismatch.params.reason,'hostname_mismatch');assert.equal(mismatch.params.retryable,false);
+ pass('hostname checks normalize DNS case but still reject a different site');
+ let diagnosticPrompts=0;globalThis.localStorage={removeItem(){}};globalThis.window={dispatchEvent(){diagnosticPrompts++;return true;}};
+ globalThis.fetch=async()=>Response.json({code:10009,message:'人机验证服务端密钥无效',params:{reason:'invalid_secret',retryable:false}},{status:403});
+ const diagnosticClient=compile('apps/web/services/api.ts');let diagnosticError;try{await diagnosticClient.orderApi.create({})}catch(error){diagnosticError=error;}
+ assert.equal(diagnosticPrompts,0);assert.equal(diagnosticClient.getApiErrorMessage(diagnosticError,()=> 'generic translated error'),'人机验证服务端密钥无效');
+ pass('configuration failures are displayed precisely and cannot reopen another verification dialog');
+}finally{globalThis.fetch=diagnosticsFetch;delete globalThis.window;delete globalThis.localStorage;}
 db.close();console.log(`${count} security regression checks passed`);
