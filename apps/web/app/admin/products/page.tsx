@@ -1,6 +1,7 @@
 "use client"
 
 import { EllaixCatalog } from "@/components/admin/ellaix-catalog"
+import { RmbRateProvider, RmbReference } from "@/components/store/rmb-reference"
 
 
 
@@ -15,6 +16,8 @@ import { useLocale } from "@/lib/context"
 import { adminProductApi, adminCategoryApi, adminCardKeyApi, currencyApi, withMockFallback } from "@/services/api"
 import { mockCategories } from "@/lib/mock-data"
 import type { ProductDetail, Category, CurrencyItem, SupplierSource } from "@/types"
+
+const validPriceInput = (value: string) => /^\d*(?:\.\d{0,6})?$/.test(value)
 
 const ATTRIBUTE_OPTIONS = [
   ["region","国家/地区"],["account_age","注册年份/号龄"],["followers","粉丝区间"],["email_type","邮箱类型"],
@@ -173,6 +176,11 @@ export default function AdminProductsPage() {
   }, [])
 
   useEffect(() => { fetchProducts() }, [fetchProducts])
+
+  const primarySource = supplierSources[0]
+  const checkedPrice = hstoraProduct?.id === formData.external_product_id ? hstoraProduct : null
+  const cachedPrice = primarySource?.supplier_code === formData.supplier_code && primarySource.external_product_id === formData.external_product_id && !primarySource.last_error && Number(primarySource.last_checked_at || 0) >= Date.now() / 1000 - 900 ? primarySource : null
+  const supplierPrice = checkedPrice ? { amount: checkedPrice.price, currency: checkedPrice.currency } : cachedPrice ? { amount: Number(cachedPrice.cached_price), currency: cachedPrice.currency } : null
 
   const getCategoryName = (id: string) => { const category=categories.find(c => c.id === id); return category?.path?.join(" / ") || category?.name || "-" }
 
@@ -687,7 +695,7 @@ export default function AdminProductsPage() {
       )}
 
       {/* Add/Edit Product Modal */}
-      <Modal open={showModal} onClose={handleCloseModal} className="flex max-h-[92vh] w-[min(1040px,calc(100vw-24px))] max-w-5xl flex-col overflow-hidden">
+      {showModal && <RmbRateProvider><Modal open={showModal} onClose={handleCloseModal} className="flex max-h-[92vh] w-[min(1040px,calc(100vw-24px))] max-w-5xl flex-col overflow-hidden">
             <div className="flex shrink-0 items-center justify-between border-b border-border/70 bg-card px-5 py-4 sm:px-6">
               <div className="flex items-center gap-3"><span className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/10 text-primary"><PackagePlus className="h-5 w-5" /></span><div><h2 className="text-lg font-semibold text-foreground">
                 {editingProduct ? t("admin.editProduct") : t("admin.addProduct")}
@@ -769,7 +777,8 @@ export default function AdminProductsPage() {
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className="flex flex-col gap-1.5">
                   <label className="text-sm font-medium text-foreground">{t("admin.basePriceReq")}</label>
-                  <input ref={basePriceRef} type="number" step="0.000001" className={cn("h-10 rounded-lg border bg-background px-3 text-sm text-foreground focus:outline-none focus:ring-2", formErrors.base_price ? "border-destructive ring-destructive/20" : "border-input focus:ring-ring")} placeholder="0.000000" value={formData.base_price} onChange={(e) => { setFormData({ ...formData, base_price: e.target.value }); setFormErrors(prev => ({ ...prev, base_price: false })) }} />
+                  <input ref={basePriceRef} type="text" inputMode="decimal" className={cn("h-10 rounded-lg border bg-background px-3 text-sm text-foreground focus:outline-none focus:ring-2", formErrors.base_price ? "border-destructive ring-destructive/20" : "border-input focus:ring-ring")} placeholder="0.000000" value={formData.base_price} onChange={(e) => { if (!validPriceInput(e.target.value)) return; setFormData({ ...formData, base_price: e.target.value }); setFormErrors(prev => ({ ...prev, base_price: false })) }} />
+                  {formData.delivery_type === "API" && (supplierPrice && Number.isFinite(supplierPrice.amount) && supplierPrice.amount > 0 ? <p className="flex flex-wrap items-baseline gap-x-1.5 text-xs leading-5 text-muted-foreground"><span>供应商原价：{getCurrencySymbol(supplierPrice.currency)}{supplierPrice.amount.toLocaleString("zh-CN", { maximumFractionDigits: 6 })}</span><RmbReference amount={supplierPrice.amount} currency={supplierPrice.currency} className="inline text-xs" /></p> : <p className="text-xs leading-5 text-muted-foreground">检测商品后显示供应商原价</p>)}
                 </div>
                 <div className="flex flex-col gap-1.5">
                   <label className="text-sm font-medium text-foreground">{t("admin.coverUrl")}</label>
@@ -962,12 +971,13 @@ export default function AdminProductsPage() {
                           }}
                         />
                         <input
-                          type="number"
-                          step="0.01"
+                          type="text"
+                          inputMode="decimal"
                           className="h-9 w-32 rounded-lg border border-input bg-background px-3 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
                           placeholder="价格"
                           value={spec.price}
                           onChange={(e) => {
+                            if (!validPriceInput(e.target.value)) return
                             const next = [...formSpecs]
                             next[idx] = { ...next[idx], price: e.target.value }
                             setFormSpecs(next)
@@ -1057,14 +1067,13 @@ export default function AdminProductsPage() {
                           onChange={event => setFormWholesaleRules(current => current.map((item, itemIndex) => itemIndex === index ? { ...item, min_quantity: event.target.value } : item))}
                         />
                         <input
-                          type="number"
-                          min="0"
-                          step={formData.currency === "CNY" ? "0.01" : "0.000001"}
+                          type="text"
+                          inputMode="decimal"
                           aria-label={`第 ${index + 1} 档优惠单价`}
                           className="h-9 rounded-lg border border-input bg-background px-3 text-sm text-foreground outline-none focus:ring-2 focus:ring-ring"
                           placeholder="低于上一档"
                           value={rule.unit_price}
-                          onChange={event => setFormWholesaleRules(current => current.map((item, itemIndex) => itemIndex === index ? { ...item, unit_price: event.target.value } : item))}
+                          onChange={event => { if (validPriceInput(event.target.value)) setFormWholesaleRules(current => current.map((item, itemIndex) => itemIndex === index ? { ...item, unit_price: event.target.value } : item)) }}
                         />
                         <button type="button" aria-label={`删除第 ${index + 1} 档优惠`} className="flex h-9 w-9 items-center justify-center rounded-lg text-muted-foreground hover:bg-destructive/10 hover:text-destructive" onClick={() => setFormWholesaleRules(current => current.filter((_, itemIndex) => itemIndex !== index))}><X className="h-4 w-4" /></button>
                       </div>
@@ -1147,7 +1156,7 @@ export default function AdminProductsPage() {
               <button type="button" className="inline-flex h-10 items-center gap-2 rounded-xl bg-primary px-5 text-sm font-semibold text-primary-foreground hover:bg-primary/90 transition-colors disabled:opacity-50" onClick={handleSave} disabled={saving}>{saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}{saving ? t("admin.saving") : t("admin.save")}</button>
             </div>
             </div>
-      </Modal>
+      </Modal></RmbRateProvider>}
 
       {/* Delete Confirmation */}
       <Modal open={showDeleteConfirm !== null} onClose={() => setShowDeleteConfirm(null)} className="max-w-md">
