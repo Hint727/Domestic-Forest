@@ -80,6 +80,7 @@ export default function AdminUsersPage() {
   const totalPages = Math.ceil(total / ITEMS_PER_PAGE)
 
   const handleToggleStatus = async (user: AdminUserItem) => {
+    if (!currentUser || user.id === currentUser.id) return
     const newStatus: 0 | 1 = user.is_deleted === 0 ? 1 : 0
     try {
       await withMockFallback(
@@ -175,8 +176,12 @@ export default function AdminUsersPage() {
                     </td>
                     <td className="px-4 py-3">
                       <div className="flex items-center justify-end">
+                        {user.id === currentUser?.id ? (
+                          <span className="px-2.5 py-1.5 text-xs text-muted-foreground">当前账号</span>
+                        ) : (
                         <button
                           type="button"
+                          disabled={!currentUser}
                           className={cn(
                             "flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors",
                             user.is_deleted === 0
@@ -197,6 +202,7 @@ export default function AdminUsersPage() {
                             </>
                           )}
                         </button>
+                        )}
                       </div>
                     </td>
                   </tr>
