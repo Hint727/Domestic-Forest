@@ -175,8 +175,7 @@ export default function AdminRiskPage() {
                 <div className="grid gap-3 sm:grid-cols-2">{([
                   ["turnstile_login_enabled","登录"],["turnstile_register_enabled","注册"],
                   ["turnstile_order_enabled","提交订单（直接购买及购物车）"],["turnstile_query_enabled","查询订单"],
-                  ["turnstile_deliver_enabled","领取卡密"],["turnstile_refresh_enabled","查款（手动刷新及自动查款）"],
-                  ["turnstile_txid_enabled","提交交易哈希（TXID）"],
+                  ["turnstile_deliver_enabled","领取卡密"],
                 ] as const).map(([key,label])=><label key={key} className="flex items-center gap-2 text-sm"><input type="checkbox" checked={config[key] !== false} onChange={()=>void handleToggle(key)} className="h-4 w-4 accent-primary"/>{label}</label>)}</div>
               </fieldset>
               {config.turnstile_configured === false && <div className="mt-4 rounded-lg border border-amber-500/30 bg-amber-500/5 p-3 text-xs leading-5 text-muted-foreground">

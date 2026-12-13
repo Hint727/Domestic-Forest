@@ -242,6 +242,7 @@ globalThis.window={dispatchEvent(event){
 }};
 const challengeApi=compile('apps/web/services/api.ts');
 globalThis.fetch=async(url,options={})=>{
+ if(String(url).endsWith('/refresh')||String(url).endsWith('/txid-verify'))return Response.json({code:0,data:{status:'PENDING'}});
  if(String(url).endsWith('/status'))return Response.json({code:0,data:{status:'PENDING'}});
  protectedCalls++;
  const token=new Headers(options.headers).get('X-Turnstile-Token');
@@ -249,12 +250,12 @@ globalThis.fetch=async(url,options={})=>{
 };
 try{
  for(const operation of [()=>challengeApi.orderApi.create({}),()=>challengeApi.orderApi.createFromCart({}),()=>challengeApi.orderApi.query({}),()=>challengeApi.orderApi.deliver({order_ids:[]}),()=>challengeApi.orderApi.refreshStatus('order1'),()=>challengeApi.orderApi.submitTxid('order1','test-txid')])await operation();
- assert.equal(prompted,6);assert.equal(protectedCalls,12);pass('all protected storefront actions obtain a fresh proof and retry only after validation');
- const beforePrompts=prompted;await assert.rejects(()=>challengeApi.orderApi.refreshStatus('order1',true));assert.equal(prompted,beforePrompts);pass('background chain polling never opens a verification dialog');
+ assert.equal(prompted,4);assert.equal(protectedCalls,8);pass('all protected storefront actions obtain a fresh proof and retry only after validation');
+ const beforePrompts=prompted;await challengeApi.orderApi.refreshStatus('order1',true);assert.equal(prompted,beforePrompts);pass('background chain polling never opens a verification dialog');
  cancelProof=true;await assert.rejects(()=>challengeApi.orderApi.query({}),/请完成人机验证/);cancelProof=false;pass('cancelled verification stops the original operation');
  forceRejection=true;const beforeLoop=protectedCalls;await assert.rejects(()=>challengeApi.orderApi.query({}));assert.equal(protectedCalls-beforeLoop,2);forceRejection=false;pass('rejected proof cannot cause an infinite verification retry loop');
  challengeApi.setTurnstileHeaders('single-use-inline-proof');await challengeApi.orderApi.getStatus('order1');assert.equal(challengeApi.hasTurnstileToken(),true);
- await challengeApi.orderApi.refreshStatus('order1',true);assert.equal(challengeApi.hasTurnstileToken(),false);assert.equal(consumedTokens,1);pass('ordinary status polling preserves the proof and chain refresh consumes it exactly once');
+ await challengeApi.orderApi.refreshStatus('order1',true);assert.equal(challengeApi.hasTurnstileToken(),true);assert.equal(consumedTokens,0);await challengeApi.orderApi.query({});assert.equal(challengeApi.hasTurnstileToken(),false);assert.equal(consumedTokens,1);pass('payment polling preserves proofs for protected actions without requiring verification');
 }finally{globalThis.fetch=challengeFetch;delete globalThis.window;delete globalThis.localStorage;}
 const {TurnstileChallenges}=compile('apps/web/components/shared/turnstile-challenges.ts');
 const proofResults=[],queueChanges=[];
@@ -292,7 +293,7 @@ try{
  const client=compile('apps/web/services/api.ts');
  await client.orderApi.query({order_ids:['test-order']});await client.orderApi.deliver({order_ids:['test-order']});
  await Promise.all([client.orderApi.query({order_ids:['parallel-query']}),client.orderApi.submitTxid('test-order','test-txid')]);
- assert.equal(completedActions.length,4);assert.equal(usedProofs.size,4);
+ assert.equal(completedActions.length,4);assert.equal(usedProofs.size,3);
  assert.deepEqual(JSON.parse(completedActions[0].body),{order_ids:['test-order']});assert.deepEqual(JSON.parse(completedActions[1].body),{order_ids:['test-order']});
  pass('fresh successful proofs survive the real proxy and Worker guard, continuing sequential and concurrent operations exactly once');
  const guardedRequest=()=>{const c=ctx('/api/orders/query','POST',{});c.env=guardEnv;c.request.headers.set('X-Turnstile-Token','fresh-timeout-proof');return c;};
@@ -311,12 +312,13 @@ for(const [scene,key] of Object.entries(turnstileScenes)){
  for(const setting of Object.values(turnstileScenes))sceneSetting(setting,true);
  for(const route of sceneRoutes[scene]){
   const sceneContext=ctx(route,'POST',{});sceneContext.env=guardEnv;
+  if(scene==='refresh'||scene==='txid'){assert.equal(await requestGuard(sceneContext),null);continue;}
   assert.equal((await requestGuard(sceneContext)).status,403);
   sceneSetting(key,false);assert.equal(await requestGuard(sceneContext),null);
   sceneSetting(key,true);
  }
 }
-pass('each of seven independent scenes gates only its own routes, including both checkout routes');
+pass('five protected scenes gate their own routes while payment refresh and TXID need no challenge even with legacy flags enabled');
 sceneSetting('turnstile_refresh_enabled',false);sceneSetting('turnstile_deliver_enabled',false);
 const masterContext={...readyContext,request:new Request(readyContext.url,{method:'PUT',body:JSON.stringify({turnstile_enabled:false})})};
 assert.equal((await updateRisk(masterContext)).status,200);
@@ -365,8 +367,8 @@ globalThis.fetch=async(url,options={})=>{const proof=new Headers(options.headers
 try{
  const isolated=compile('apps/web/services/api.ts');isolated.setTurnstileHeaders('refresh-only-proof','refresh');
  await isolated.orderApi.query({});assert.equal(queryProofs,0);assert.equal(isolated.hasTurnstileToken('refresh'),true);
- await isolated.orderApi.refreshStatus('example',true);assert.equal(refreshProofs,1);assert.equal(isolated.hasTurnstileToken('refresh'),false);
- pass('an unrelated query cannot consume the payment page chain-check proof');
+ await isolated.orderApi.refreshStatus('example',true);assert.equal(refreshProofs,0);assert.equal(isolated.hasTurnstileToken('refresh'),true);
+ pass('payment refresh does not send or consume a pending verification proof');
 }finally{globalThis.fetch=scopedFetch;delete globalThis.window;delete globalThis.localStorage;}
 const diagnosticsFetch=globalThis.fetch;
 try{

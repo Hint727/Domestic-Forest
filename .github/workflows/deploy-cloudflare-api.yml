@@ -13,6 +13,23 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - name: Validate storefront URL
+        env:
+          FOREST_WEB_URL: ${{ vars.FOREST_WEB_URL }}
+        run: |
+          node --input-type=module <<'NODE'
+          import { appendFileSync } from 'node:fs';
+          const raw = (process.env.FOREST_WEB_URL || '').trim();
+          let url;
+          try { url = new URL(raw); } catch {
+            throw new Error('Set repository variable FOREST_WEB_URL to your public storefront URL, e.g. https://lumaoshop.vip');
+          }
+          if (url.protocol !== 'https:' || url.username || url.password || url.pathname !== '/' || url.search || url.hash || url.hostname === 'localhost' || url.hostname.endsWith('.invalid')) {
+            throw new Error('FOREST_WEB_URL must be the public HTTPS storefront origin without a path, query or credentials');
+          }
+          appendFileSync(process.env.GITHUB_ENV, `FOREST_DEPLOY_ORIGIN=${url.origin}\n`);
+          console.log(`Storefront origin: ${url.origin}`);
+          NODE
       - uses: pnpm/action-setup@v4
         with:
           version: 11.23.0
@@ -37,7 +54,7 @@ jobs:
           QINIU_BUCKET: ${{ vars.FOREST_QINIU_BUCKET }}
           QINIU_PUBLIC_BASE_URL: ${{ vars.FOREST_QINIU_PUBLIC_BASE_URL }}
           QINIU_UPLOAD_URL: ${{ vars.FOREST_QINIU_UPLOAD_URL }}
-        run: jq --arg id "$D1_DATABASE_ID" --arg origin "${FOREST_WEB_URL:-https://placeholder.invalid}" --arg turnstile "$TURNSTILE_SITE_KEY" --arg bucket "$QINIU_BUCKET" --arg public_url "$QINIU_PUBLIC_BASE_URL" --arg upload_url "${QINIU_UPLOAD_URL:-https://upload.qiniup.com}" '.d1_databases[0].database_id=$id | .vars.CORS_ALLOWED_ORIGIN=$origin | .vars.TURNSTILE_SITE_KEY=$turnstile | .vars.QINIU_BUCKET=$bucket | .vars.QINIU_PUBLIC_BASE_URL=$public_url | .vars.QINIU_UPLOAD_URL=$upload_url' wrangler.jsonc > wrangler.ci.jsonc
+        run: jq --arg id "$D1_DATABASE_ID" --arg origin "$FOREST_DEPLOY_ORIGIN" --arg turnstile "$TURNSTILE_SITE_KEY" --arg bucket "$QINIU_BUCKET" --arg public_url "$QINIU_PUBLIC_BASE_URL" --arg upload_url "${QINIU_UPLOAD_URL:-https://upload.qiniup.com}" '.d1_databases[0].database_id=$id | .vars.CORS_ALLOWED_ORIGIN=$origin | .vars.TURNSTILE_SITE_KEY=$turnstile | .vars.QINIU_BUCKET=$bucket | .vars.QINIU_PUBLIC_BASE_URL=$public_url | .vars.QINIU_UPLOAD_URL=$upload_url' wrangler.jsonc > wrangler.ci.jsonc
       - name: Apply D1 schema
         working-directory: apps/worker
         env:

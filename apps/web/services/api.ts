@@ -236,8 +236,6 @@ function turnstileScene(path: string, method: string): string | undefined {
   if(route === "/orders" || route === "/orders/from-cart")return "order"
   if(route === "/orders/query")return "query"
   if(route === "/orders/deliver")return "deliver"
-  if(/^\/orders\/[^/]+\/refresh$/.test(route))return "refresh"
-  if(/^\/orders\/[^/]+\/txid-verify$/.test(route))return "txid"
   return undefined
 }
 function askTurnstile(signal?: AbortSignal | null, siteKey?: string): Promise<string | null> {

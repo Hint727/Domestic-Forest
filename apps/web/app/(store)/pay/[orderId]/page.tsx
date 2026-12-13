@@ -19,8 +19,7 @@ import {
 import { QRCodeSVG } from "qrcode.react"
 import { toast } from "sonner"
 import { useLocale, useCart, useSiteConfig } from "@/lib/context"
-import { PaymentTurnstile } from "@/components/shared/turnstile-gate"
-import { hasTurnstileToken, orderApi } from "@/services/api"
+import { orderApi } from "@/services/api"
 import type { OrderStatus } from "@/types"
 import { cn, detectPaymentDevice, isMobileDevice } from "@/lib/utils"
 import { PaymentIcon, getPaymentLabel, getPaymentBrandColor, getPaymentScanHint } from "@/components/shared/payment-icon"
@@ -163,7 +162,6 @@ export default function PaymentPage({ params }: { params: Promise<{ orderId: str
   useEffect(() => {
     if (!verified || status !== "PENDING" || !isUsdtPayment) return
     const detect = async () => {
-      if ((config as unknown as {turnstile_site_key?:string;turnstile_scenes?:{refresh?:boolean}})?.turnstile_site_key && (config as unknown as {turnstile_scenes?:{refresh?:boolean}}).turnstile_scenes?.refresh !== false && !hasTurnstileToken("refresh")) return
       try {
         const result = await orderApi.refreshStatus(orderId, true)
         setChainCheckStatus(result.chain_check_status || null)
@@ -182,7 +180,7 @@ export default function PaymentPage({ params }: { params: Promise<{ orderId: str
     detect()
     const timer = setInterval(detect, CHAIN_POLL_INTERVAL)
     return () => clearInterval(timer)
-  }, [verified, status, orderId, isUsdtPayment, refreshCart, config])
+  }, [verified, status, orderId, isUsdtPayment, refreshCart])
 
   // Manual refresh cooldown
   useEffect(() => {
@@ -343,7 +341,6 @@ export default function PaymentPage({ params }: { params: Promise<{ orderId: str
   // Pending state
   return (
     <div className="mx-auto flex max-w-lg flex-col items-center gap-6 py-8">
-      {status === "PENDING" && isUsdtPayment && <PaymentTurnstile />}
       {/* 外层卡片框 — 标题/倒计时/品牌卡/订单信息统一收纳 */}
       <div className="flex w-full flex-col items-center gap-4 rounded-xl border border-border bg-card p-6 shadow-sm">
 
