@@ -50,3 +50,14 @@ NUL
 
 # Uploads
 uploads/
+
+# Domestic local artifacts
+*.sqlite*
+*.db
+*.dump
+*.backup
+*.secrets.json
+wrangler.ci.jsonc
+admin-audit-*/
+design-audit-*/
+design-qa-artifacts/

@@ -37,10 +37,10 @@ async function request(env: Env, method: "GET" | "POST", path: string, query = "
   const canonical = [method, path, query, timestamp, nonce, rawBody ? await digest(rawBody) : ""].join("\n");
   const headers: Record<string, string> = {
     "Accept": "application/json",
-    "User-Agent": "Forest-HStora/1.0 (+https://lumaoshop.vip)",
+    "User-Agent": "Forest-HStora/1.0 (+https://aitown.shop)",
     "Cache-Control": "no-cache",
-    "Origin": "https://lumaoshop.vip",
-    "Referer": "https://lumaoshop.vip/",
+    "Origin": "https://aitown.shop",
+    "Referer": "https://aitown.shop/",
     "X-API-Key": auth.key,
     "X-Timestamp": timestamp,
     "X-Nonce": nonce,

@@ -6,9 +6,9 @@
   "scripts": {
     "typecheck": "tsc --noEmit",
     "dev": "wrangler dev",
-    "deploy": "wrangler deploy",
-    "db:local": "wrangler d1 execute forest-db --local --file=../../deploy/cloudflare/schema.sql",
-    "db:remote": "wrangler d1 execute forest-db --remote --file=../../deploy/cloudflare/schema.sql"
+    "deploy": "node ../../deploy/cloudflare/check-domestic-target.mjs --remote && wrangler deploy",
+    "db:local": "wrangler d1 migrations apply domestic-forest-db --local",
+    "db:remote": "node ../../deploy/cloudflare/check-domestic-target.mjs --remote && wrangler d1 migrations apply domestic-forest-db --remote"
   },
   "devDependencies": {
     "typescript": "5.7.3",

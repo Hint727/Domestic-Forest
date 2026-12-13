@@ -31,7 +31,7 @@ function cli(args,input){
   return result.stdout;
 }
 export function main(){
-  const records=JSON.parse(cli(['d1','execute','forest-db','--remote','--json','--command','SELECT config_json,signature,tripped_at FROM purchase_control WHERE id=1']));
+  const records=JSON.parse(cli(['d1','execute','domestic-forest-db','--remote','--json','--command','SELECT config_json,signature,tripped_at FROM purchase_control WHERE id=1']));
   const row=records.flatMap(r=>r.results||[])[0];
   const names=JSON.parse(cli(['secret','list']));
   const plan=preparePolicy(row,names,process.env);
@@ -43,7 +43,7 @@ export function main(){
     try{
       const file=join(directory,'initialize.sql');
       writeFileSync(file,`UPDATE purchase_control SET config_json=${quote(plan.payload)},signature=${quote(plan.signature)},updated_at=unixepoch() WHERE id=1 AND config_json='{}' AND signature IS NULL AND tripped_at IS NULL;`,{mode:0o600});
-      cli(['d1','execute','forest-db','--remote','--file',file]);
+      cli(['d1','execute','domestic-forest-db','--remote','--file',file]);
     }finally{rmSync(directory,{recursive:true,force:true});}
   }
   console.log(plan.initialize?'Procurement protection initialized; automatic procurement enabled.':'Existing procurement settings and signing key preserved.');

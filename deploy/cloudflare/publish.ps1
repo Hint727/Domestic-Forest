@@ -10,18 +10,30 @@ function Invoke-Checked([scriptblock]$Command) {
 }
 
 $remote = & git remote get-url origin
-if ($LASTEXITCODE -ne 0 -or $remote -notin @('https://github.com/Hint727/Forest.git','git@github.com:Hint727/Forest.git')) {
-    throw 'Unexpected Git remote. Expected Hint727/Forest.'
+if ($LASTEXITCODE -ne 0 -or $remote -notin @('https://github.com/Hint727/Domestic-Forest.git','git@github.com:Hint727/Domestic-Forest.git')) {
+    throw 'Unexpected Git remote. Expected Hint727/Domestic-Forest.'
 }
 $branch = & git branch --show-current
 if ($LASTEXITCODE -ne 0 -or $branch -ne 'main') { throw 'Switch to the intended main branch before publishing.' }
 
+Invoke-Checked { node deploy/cloudflare/check-domestic-target.mjs }
+Invoke-Checked { python deploy/cloudflare/verify-domestic-db.py }
 Invoke-Checked { git diff --check }
 Invoke-Checked { node --experimental-transform-types apps/worker/tests/security-regression.mjs }
 Invoke-Checked { node --experimental-transform-types apps/worker/tests/purchase-safety-regression.mjs }
 
 $paths = @(
     '.gitignore',
+    'DEPLOY_CLOUDFLARE.md',
+    'DEPLOY_FREE.md',
+    'deploy/cloudflare/README.md',
+    '.github/workflows/cicd.yml',
+    'apps/worker/wrangler.jsonc',
+    'apps/worker/package.json',
+    'apps/web/wrangler.jsonc',
+    'deploy/cloudflare/domestic-migrations',
+    'deploy/cloudflare/check-domestic-target.mjs',
+    'deploy/cloudflare/verify-domestic-db.py',
     '.github/workflows/deploy-cloudflare-api.yml',
     '.github/workflows/deploy-cloudflare-web.yml',
     'apps/web/app',
@@ -70,7 +82,7 @@ foreach ($file in $staged) {
 }
 if ($staged.Count -gt 0) { Invoke-Checked { git commit -m $Message } }
 Invoke-Checked { git push origin main }
-Write-Host 'Code uploaded to Hint727/Forest main.' -ForegroundColor Green
+Write-Host 'Code uploaded to Hint727/Domestic-Forest main.' -ForegroundColor Green
 Write-Host 'Deploy API first (its workflow applies pending D1 migrations), then deploy Web:'
-Write-Host 'https://github.com/Hint727/Forest/actions/workflows/deploy-cloudflare-api.yml'
-Write-Host 'https://github.com/Hint727/Forest/actions/workflows/deploy-cloudflare-web.yml'
+Write-Host 'https://github.com/Hint727/Domestic-Forest/actions/workflows/deploy-cloudflare-api.yml'
+Write-Host 'https://github.com/Hint727/Domestic-Forest/actions/workflows/deploy-cloudflare-web.yml'

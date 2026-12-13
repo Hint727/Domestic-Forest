@@ -1,3 +1,5 @@
+> 国内版警告：此文为复制的历史说明，包含海外资源，禁止直接执行。国内部署以根目录 DEPLOY_CLOUDFLARE.md 为准。
+
 # Forest 零服务器部署目标
 
 此目录保存 Cloudflare Workers + D1 迁移资产。`schema.sql` 使用整数分币、唯一

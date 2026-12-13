@@ -1,4 +1,4 @@
-name: Deploy Forest API to Cloudflare
+name: Deploy Domestic Forest API to Cloudflare
 
 on:
   workflow_dispatch:
@@ -8,6 +8,7 @@ permissions:
 
 jobs:
   deploy:
+    if: github.repository == 'Hint727/Domestic-Forest'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -22,7 +23,7 @@ jobs:
           const raw = (process.env.FOREST_WEB_URL || '').trim();
           let url;
           try { url = new URL(raw); } catch {
-            throw new Error('Set repository variable FOREST_WEB_URL to your public storefront URL, e.g. https://lumaoshop.vip');
+            throw new Error('Set repository variable FOREST_WEB_URL to your public storefront URL, e.g. https://aitown.shop');
           }
           if (url.protocol !== 'https:' || url.username || url.password || url.pathname !== '/' || url.search || url.hash || url.hostname === 'localhost' || url.hostname.endsWith('.invalid')) {
             throw new Error('FOREST_WEB_URL must be the public HTTPS storefront origin without a path, query or credentials');
@@ -30,6 +31,12 @@ jobs:
           appendFileSync(process.env.GITHUB_ENV, `FOREST_DEPLOY_ORIGIN=${url.origin}\n`);
           console.log(`Storefront origin: ${url.origin}`);
           NODE
+      - name: Validate domestic deployment target
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_D1_DATABASE_ID: ${{ vars.CLOUDFLARE_D1_DATABASE_ID }}
+          FOREST_WEB_URL: ${{ vars.FOREST_WEB_URL }}
+        run: node deploy/cloudflare/check-domestic-target.mjs --remote
       - uses: pnpm/action-setup@v4
         with:
           version: 11.23.0
@@ -48,6 +55,7 @@ jobs:
       - name: Inject D1 database id
         working-directory: apps/worker
         env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           D1_DATABASE_ID: ${{ vars.CLOUDFLARE_D1_DATABASE_ID }}
           FOREST_WEB_URL: ${{ vars.FOREST_WEB_URL }}
           TURNSTILE_SITE_KEY: ${{ vars.FOREST_TURNSTILE_SITE_KEY }}
@@ -55,19 +63,13 @@ jobs:
           QINIU_BUCKET: ${{ vars.FOREST_QINIU_BUCKET }}
           QINIU_PUBLIC_BASE_URL: ${{ vars.FOREST_QINIU_PUBLIC_BASE_URL }}
           QINIU_UPLOAD_URL: ${{ vars.FOREST_QINIU_UPLOAD_URL }}
-        run: jq --arg id "$D1_DATABASE_ID" --arg origin "$FOREST_DEPLOY_ORIGIN" --arg ellaix_currency "${ELLAIX_CURRENCY:-USDT}" --arg turnstile "$TURNSTILE_SITE_KEY" --arg bucket "$QINIU_BUCKET" --arg public_url "$QINIU_PUBLIC_BASE_URL" --arg upload_url "${QINIU_UPLOAD_URL:-https://upload.qiniup.com}" '.d1_databases[0].database_id=$id | .vars.CORS_ALLOWED_ORIGIN=$origin | .vars.TURNSTILE_SITE_KEY=$turnstile | .vars.ELLAIX_CURRENCY=$ellaix_currency | .vars.QINIU_BUCKET=$bucket | .vars.QINIU_PUBLIC_BASE_URL=$public_url | .vars.QINIU_UPLOAD_URL=$upload_url' wrangler.jsonc > wrangler.ci.jsonc
-      - name: Apply D1 schema
-        working-directory: apps/worker
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_DEPLOY_TOKEN || secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: pnpm wrangler d1 execute forest-db --config wrangler.ci.jsonc --remote --file=../../deploy/cloudflare/schema.sql
+        run: jq --arg account "$CLOUDFLARE_ACCOUNT_ID" --arg id "$D1_DATABASE_ID" --arg origin "$FOREST_DEPLOY_ORIGIN" --arg ellaix_currency "${ELLAIX_CURRENCY:-USDT}" --arg turnstile "$TURNSTILE_SITE_KEY" --arg bucket "$QINIU_BUCKET" --arg public_url "$QINIU_PUBLIC_BASE_URL" --arg upload_url "${QINIU_UPLOAD_URL:-https://upload.qiniup.com}" '.account_id=$account | .d1_databases[0].database_id=$id | .vars.CORS_ALLOWED_ORIGIN=$origin | .vars.TURNSTILE_SITE_KEY=$turnstile | .vars.ELLAIX_CURRENCY=$ellaix_currency | .vars.QINIU_BUCKET=$bucket | .vars.QINIU_PUBLIC_BASE_URL=$public_url | .vars.QINIU_UPLOAD_URL=$upload_url' wrangler.jsonc > wrangler.ci.jsonc
       - name: Apply D1 migrations
         working-directory: apps/worker
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_DEPLOY_TOKEN || secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: pnpm wrangler d1 migrations apply forest-db --config wrangler.ci.jsonc --remote
+        run: pnpm wrangler d1 migrations apply domestic-forest-db --config wrangler.ci.jsonc --remote
       - name: Upload Worker secrets
         working-directory: apps/worker
         env:

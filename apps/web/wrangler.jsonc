@@ -1,21 +1,32 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "forest-web",
+  "name": "domestic-forest-web",
   "main": "worker.mjs",
   "compatibility_date": "2026-08-25",
-  "compatibility_flags": ["nodejs_compat"],
+  "compatibility_flags": [
+    "nodejs_compat"
+  ],
   "vars": {
-    "BACKEND_URL": "https://forest-api.1910210716.workers.dev"
+    "BACKEND_URL": "http://localhost:8787"
   },
-  "services": [{
-    "binding": "FOREST_API",
-    "service": "forest-api"
-  }],
+  "services": [
+    {
+      "binding": "FOREST_API",
+      "service": "domestic-forest-api"
+    }
+  ],
   "assets": {
     "directory": ".open-next/assets",
     "binding": "ASSETS"
   },
   "observability": {
     "enabled": true
-  }
+  },
+  "account_id": "2c6a7576dd2713cffaec9a37facfeeff",
+  "routes": [
+    {
+      "pattern": "aitown.shop",
+      "custom_domain": true
+    }
+  ]
 }

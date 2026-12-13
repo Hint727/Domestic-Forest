@@ -1,25 +1,36 @@
 {
   "$schema": "../../node_modules/wrangler/config-schema.json",
-  "name": "forest-api",
+  "name": "domestic-forest-api",
   "main": "src/index.ts",
   "compatibility_date": "2026-08-25",
-  "compatibility_flags": ["nodejs_compat"],
-  "observability": { "enabled": true },
-  "triggers": { "crons": ["*/5 * * * *"] },
-  "d1_databases": [{
-    "binding": "DB",
-    "database_name": "forest-db",
-    "database_id": "70845ce6-9b7f-4e96-bd2f-e82e1fb544b6",
-    "migrations_dir": "../../deploy/cloudflare/migrations"
-  }],
+  "compatibility_flags": [
+    "nodejs_compat"
+  ],
+  "observability": {
+    "enabled": true
+  },
+  "triggers": {
+    "crons": [
+      "*/5 * * * *"
+    ]
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "domestic-forest-db",
+      "database_id": "e2607e01-79b0-45f7-b49a-7774da5d876b",
+      "migrations_dir": "../../deploy/cloudflare/domestic-migrations"
+    }
+  ],
   "vars": {
-    "TRC20_WALLET_ADDRESS": "TJNUPCkn4feLgEmGWZMqfXdkj6Krqmdwb5",
-    "BEP20_WALLET_ADDRESS": "0x5ad73a46e1af2594b9af5bf6692d1327c0e3bafd",
+    "TRC20_WALLET_ADDRESS": "",
+    "BEP20_WALLET_ADDRESS": "",
     "CNY_PER_USDT": "7.20",
     "BSC_CONFIRMATIONS": "12",
-    "CORS_ALLOWED_ORIGIN": "http://localhost:3000",
+    "CORS_ALLOWED_ORIGIN": "https://aitown.shop",
     "QINIU_BUCKET": "",
     "QINIU_PUBLIC_BASE_URL": "",
     "QINIU_UPLOAD_URL": "https://upload.qiniup.com"
-  }
+  },
+  "account_id": "2c6a7576dd2713cffaec9a37facfeeff"
 }

@@ -1,0 +1,4 @@
+ALTER TABLE products ADD COLUMN currency TEXT NOT NULL DEFAULT 'CNY'
+  CHECK(currency IN ('CNY', 'USDT'));
+ALTER TABLE products ADD COLUMN initial_sales INTEGER NOT NULL DEFAULT 0;
+

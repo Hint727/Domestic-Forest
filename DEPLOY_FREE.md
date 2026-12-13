@@ -1,3 +1,5 @@
+> 国内版警告：此文为复制的历史说明，包含海外资源，禁止直接执行。国内部署以根目录 DEPLOY_CLOUDFLARE.md 为准。
+
 # Forest 免费上线操作手册
 
 目标架构：Cloudflare Workers 托管前端，Koyeb Free Instance 托管 Spring API，

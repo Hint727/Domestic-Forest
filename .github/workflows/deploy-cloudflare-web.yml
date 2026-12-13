@@ -1,4 +1,4 @@
-name: Deploy Forest Web to Cloudflare
+name: Deploy Domestic Forest Web to Cloudflare
 
 on:
   workflow_dispatch:
@@ -8,11 +8,18 @@ permissions:
 
 jobs:
   deploy:
+    if: github.repository == 'Hint727/Domestic-Forest'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - name: Validate domestic deployment target
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_D1_DATABASE_ID: ${{ vars.CLOUDFLARE_D1_DATABASE_ID }}
+          FOREST_WEB_URL: ${{ vars.FOREST_WEB_URL }}
+        run: node deploy/cloudflare/check-domestic-target.mjs --remote
       - uses: pnpm/action-setup@v4
         with:
           version: 11.23.0
@@ -21,6 +28,11 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - name: Set domestic account
+        working-directory: apps/web
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: node -e "const fs=require('fs');const p='wrangler.jsonc';const c=JSON.parse(fs.readFileSync(p));c.account_id=process.env.CLOUDFLARE_ACCOUNT_ID;fs.writeFileSync(p,JSON.stringify(c,null,2))"
       - name: Build and deploy OpenNext Worker
         working-directory: apps/web
         env:
