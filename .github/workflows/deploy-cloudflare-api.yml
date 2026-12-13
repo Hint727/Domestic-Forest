@@ -52,6 +52,7 @@ jobs:
         run: |
           node --experimental-transform-types apps/worker/tests/security-regression.mjs
           node --experimental-transform-types apps/worker/tests/purchase-safety-regression.mjs
+          node --experimental-transform-types apps/worker/tests/domestic-settings-regression.mjs
       - name: Inject D1 database id
         working-directory: apps/worker
         env:
