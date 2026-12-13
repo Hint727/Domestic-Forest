@@ -1,3 +1,7 @@
+# Domestic-Forest
+
+Forest 国内独立运营版本，正式域名为 `aitown.shop`。部署请以 [国内部署说明](DEPLOY_CLOUDFLARE.md) 为准。
+
 <div align="center">
 
 # Forest
