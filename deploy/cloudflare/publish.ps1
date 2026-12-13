@@ -36,6 +36,7 @@ $paths = @(
     'apps/web/components/admin/purchase-safety.tsx',
     'apps/web/components/admin/ellaix-catalog.tsx',
     'apps/web/next.config.mjs',
+    'apps/web/worker.mjs',
     'apps/web/services/api.ts',
     'apps/web/types/index.ts',
     'apps/worker/.dev.vars.example',

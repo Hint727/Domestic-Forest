@@ -180,6 +180,18 @@ try{
  }
  pass('rate timeout, redirect and invalid response hide optional estimates without failing the page');
 }finally{globalThis.fetch=savedFetch;}
+// Exercise the actual deployed Worker entry, not only the Next route handler.
+let nextCalls=0,apiCalls=0;
+const entry=compile('apps/web/worker.mjs',{'./.open-next/worker.js':{__esModule:true,default:{fetch:async request=>{nextCalls++;assert.equal(new URL(request.url).pathname,'/api/reference-rate');return Response.json({available:true,rate:7})}}}}).default;
+const entryEnv={FOREST_API:{fetch:async()=>{apiCalls++;return Response.json({code:0,data:{ok:true}})}}};
+for(const path of ['/api/reference-rate','/api/reference-rate?refresh=1']){
+ const response=await entry.fetch(new Request(`https://example.test${path}`),entryEnv,{});
+ assert.equal(response.status,200);assert.equal((await response.json()).available,true);
+}
+assert.equal(nextCalls,2);assert.equal(apiCalls,0);
+const health=await entry.fetch(new Request('https://example.test/api/health'),entryEnv,{});
+assert.equal(health.status,200);assert.equal(apiCalls,1);assert.equal(nextCalls,2);
+pass('deployed Web Worker sends the reference rate to Next and keeps other API routes on the API service');
 const {resolvePaymentRate,validPaymentRateConfig}=await import('../src/payment-rate.ts');
 const fxFetch=globalThis.fetch;
 try{

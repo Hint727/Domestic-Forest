@@ -23,6 +23,7 @@ export function ProductCard({ product }: ProductCardProps) {
   const [modalOpen, setModalOpen] = useState(false)
   const [loadingAction, setLoadingAction] = useState(false)
   const inStock = product.stock_available > 0
+  const soldCount = Math.max(0, Number(product.sales_count) || 0) + Math.max(0, Number(product.initial_sales) || 0)
   const productUrl = `/product/${product.id}`
   const preview = product.description ? descriptionPreview(product.description) : ""
 
@@ -58,6 +59,7 @@ export function ProductCard({ product }: ProductCardProps) {
           {product.supplier_delivery_type !== "manual" && <span className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-semibold text-primary"><Zap className="h-3 w-3" />{t("home.instantDelivery")}</span>}
           {product.supplier_delivery_type==="manual" && <span className="text-xs text-amber-600">人工交付 · 付款后等待</span>}
           {inStock && product.supplier_delivery_type!=="manual" && <span className="rounded-full bg-emerald-500/10 px-2 py-0.5 text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">{locale === "zh" ? `库存 ${product.stock_available}` : `${product.stock_available} in stock`}</span>}
+          <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium tabular-nums text-muted-foreground">{locale === "zh" ? "已售" : "Sold"} {soldCount.toLocaleString(locale === "zh" ? "zh-CN" : "en-US")}</span>
         </div>
         {preview && <p className="mt-2 line-clamp-3 min-h-12 text-xs leading-4 text-muted-foreground">{preview}</p>}
 

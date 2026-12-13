@@ -103,6 +103,11 @@ async function proxyApi(request, env, ctx) {
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url)
+    // This endpoint belongs to Next, not the API Worker. Forwarding it through
+    // the general API proxy produces a 404 and hides every RMB reference price.
+    if (url.pathname === "/api/reference-rate") {
+      return openNextWorker.fetch(request, env, ctx)
+    }
     if (url.pathname === "/api" || url.pathname.startsWith("/api/")) {
       try {
         return await proxyApi(request, env, ctx)
