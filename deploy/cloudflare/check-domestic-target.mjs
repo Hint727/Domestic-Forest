@@ -15,6 +15,7 @@ assert(api.name === 'domestic-forest-api' && web.name === 'domestic-forest-web',
 assert(api.d1_databases[0].database_name === 'domestic-forest-db', 'Wrong D1 name');
 assert(api.d1_databases[0].migrations_dir.endsWith('/domestic-migrations'), 'Wrong migration directory');
 assert(web.services[0].service === api.name, 'Wrong service binding');
+assert(api.workers_dev === false && api.preview_urls === false && !api.routes?.length, 'API must use internal service bindings only');
 assert(web.routes.some(r => r.pattern === 'aitown.shop' && r.custom_domain), 'Wrong domain');
 if (process.argv.includes('--remote')) {
   const account = process.env.CLOUDFLARE_ACCOUNT_ID || api.account_id;
